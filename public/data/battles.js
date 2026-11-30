@@ -17,31 +17,33 @@
 //   block   enemy's next move is blocked automatically
 //   gamble  half the time it lands for `power`; otherwise it backfires and the enemy heals `heal`
 //   leave   lands, then this member leaves the battle for good (shown walking off)
+//
+// `desc` is the small line under the move's name on its button: what it does. All twelve approved 30 Nov.
 
 export const MOVES = {
   copywriter: [ // approved
-    { id: 'redpen', name: 'Red Pen', power: 2, effect: 'cut' },
-    { id: 'longstory', name: 'Long Story Short', power: 3 },
+    { id: 'redpen', name: 'Red Pen', power: 2, effect: 'cut', desc: 'Hits. Halves his next move.' },
+    { id: 'longstory', name: 'Long Story Short', power: 3, desc: 'Hits hard.' },
   ],
   artdirector: [
-    { id: 'squint', name: 'Squint', power: 2, effect: 'weaken' },
-    { id: 'stare', name: 'Silent Stare', power: 3 },
+    { id: 'squint', name: 'Squint', power: 2, effect: 'weaken', desc: 'Hits. Next two hits land harder.' },
+    { id: 'stare', name: 'Silent Stare', power: 3, desc: 'Hits hard.' },
   ],
   suit: [
-    { id: 'hardstop', name: 'Hard Stop', power: 3 },
-    { id: 'loopin', name: 'Loop In Later', power: 1, effect: 'time', minutes: 15 },
+    { id: 'hardstop', name: 'Hard Stop', power: 3, desc: 'Hits hard.' },
+    { id: 'loopin', name: 'Loop In Later', power: 1, effect: 'time', minutes: 15, desc: 'Light hit. 15 minutes back.' },
   ],
   strategist: [
-    { id: 'reframe', name: 'Reframe', power: 2, effect: 'weaken' },
-    { id: 'offline', name: 'Take It Offline', power: 3 },
+    { id: 'reframe', name: 'Reframe', power: 2, effect: 'weaken', desc: 'Hits. Next two hits land harder.' },
+    { id: 'offline', name: 'Take It Offline', power: 3, desc: 'Hits hard.' },
   ],
   technologist: [ // approved
-    { id: 'mute', name: 'You\'re On Mute', power: 1, effect: 'skip' },
-    { id: 'headphones', name: 'Headphones On', power: 1, effect: 'block' },
+    { id: 'mute', name: 'You\'re On Mute', power: 1, effect: 'skip', desc: 'Light hit. He skips a turn.' },
+    { id: 'headphones', name: 'Headphones On', power: 1, effect: 'block', desc: 'Light hit. Blocks his next move.' },
   ],
   ceo: [ // approved
-    { id: 'thought', name: 'Has A Thought', power: 6, effect: 'gamble', heal: 3 },
-    { id: 'gottarun', name: 'Gotta Run', power: 5, effect: 'leave' },
+    { id: 'thought', name: 'Has A Thought', power: 6, effect: 'gamble', heal: 3, desc: 'Huge, half the time. Or it backfires.' },
+    { id: 'gottarun', name: 'Gotta Run', power: 5, effect: 'leave', desc: 'Huge. Then the CEO leaves.' },
   ],
 };
 

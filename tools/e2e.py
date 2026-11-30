@@ -600,6 +600,54 @@ with sync_playwright() as p:
         sp = spage('?skip=ending'); sp.wait_for_timeout(400); sshot(sp, '9-ending'); fits(sp, 'ending'); sp.close()
         sctx.close()
 
+    # Move buttons: name + desc inside the button, two lines at most, at every phone size.
+    # And the numbers: a landed hit pops a damage number off the enemy; a drain pops off the clock.
+    import re as _re
+    for (vw, vh) in [(390, 740), (390, 664), (375, 667), (360, 640)]:
+        dctx = b.new_context(viewport={'width': vw, 'height': vh}, has_touch=True, is_mobile=True, device_scale_factor=2)
+        tag = '%dx%d' % (vw, vh)
+        for party in (['copywriter', 'artdirector', 'suit', 'strategist'], ['technologist', 'ceo', 'suit', 'copywriter']):
+            dp = dctx.new_page()
+            dp.on('pageerror', lambda e: errors.append('pageerror(desc %s): %s' % (tag, e)))
+            dp.on('console', lambda m: errors.append('console(desc %s): %s' % (tag, m.text)) if m.type == 'error' else None)
+            dp.goto(URL + '?skip=room'); dp.wait_for_function('typeof window.__game !== "undefined"', timeout=10000); dp.wait_for_timeout(700)
+            dp.evaluate('__game.debug.unlockAudio()')
+            dp.evaluate("__game.state.party = %s; __game.debug.startFight('gotasec')" % json.dumps(party))
+            pwait(dp, "__game.sceneObj.phase === 'choose'", 8)
+            for i, job in enumerate(party):
+                dp.evaluate('__game.sceneObj.b.next = %d' % i); dp.wait_for_timeout(120)
+                if dp.evaluate('__game.sceneObj.actor.id') != job: check(False, '%s desc: could not make %s act' % (tag, job)); continue
+                bm = sorted([b_ for b_ in dp.evaluate('__game.buttons()') if b_['id'].startswith('move')], key=lambda q: q['id'])
+                bad = []
+                for b_ in bm:
+                    d, n = b_.get('descBox'), b_.get('nameBox')
+                    inside = lambda r: r and r['x'] >= b_['x'] + 5 and r['x'] + r['w'] <= b_['x'] + b_['w'] - 5 and r['y'] >= b_['y'] + 5 and r['y'] + r['h'] <= b_['y'] + b_['h'] - 5
+                    if not (d and n and inside(d) and inside(n) and d['lines'] <= 2 and d['px'] >= 13 and n['px'] >= 14 and n['y'] + n['h'] <= d['y'] and b_['h'] >= 72):
+                        bad.append((b_['id'], b_['x'], b_['y'], b_['w'], b_['h'], n, d))
+                check(len(bm) == 2 and not bad, '%s %s: both move names and descs drawn inside their buttons %s' % (tag, job, bad))
+            # A landed hit pops a damage number off the enemy, drawn in the view.
+            if party[0] == 'copywriter':
+                dp.evaluate('__game.sceneObj.b.next = 0'); dp.wait_for_timeout(80)
+                dp.evaluate('__game.sceneObj.pick(1)'); dp.wait_for_timeout(120)
+                kept = dp.evaluate("(() => { const s = __game.sceneObj; const b = s.moveRects()[1]; const e = __game.buttons().find(q => q.id === 'move1'); return !!(e && e.descBox && e.descBox.y >= b.y); })()")
+                check(kept, '%s: aiming, the chosen move still shows its desc' % tag)
+                dp.evaluate('__game.sceneObj.land(__game.audio.nearestBeat().t)'); dp.wait_for_timeout(150)
+                nums = dp.evaluate('__game.sceneObj.nums'); lay = dp.evaluate('__game.layout()')
+                hit = [n for n in nums if n['at'] == 'enemy']
+                check(hit and _re.fullmatch(r'-\d+', hit[0]['text']) and hit[0]['tone'] == 'perfect' and hit[0].get('drawn') and hit[0]['drawn']['y'] < lay['viewY'] + lay['viewH'] and 0 < hit[0]['drawn']['x'] < vw,
+                      '%s: a PERFECT hit pops a yellow damage number off the enemy %s' % (tag, hit))
+                check(dp.evaluate("__game.sceneObj.popups.some(p => p.text === 'PERFECT' && p.tag === '+1')"), '%s: PERFECT shows its +1' % tag)
+                pwait(dp, "__game.sceneObj.phase === 'choose'", 8); dp.evaluate('__game.sceneObj.pick(0)'); dp.evaluate('__game.sceneObj.land(null)')
+                dp.wait_for_timeout(120)
+                g = [n for n in dp.evaluate('__game.sceneObj.nums') if n['at'] == 'enemy' and n['tone'] == 'hit']
+                check(g and _re.fullmatch(r'-\d+', g[-1]['text']), '%s: a GOOD hit pops a plain damage number %s' % (tag, g))
+                check(pwait(dp, "__game.sceneObj.phase === 'enemyResult'", 15), '%s: the enemy move lands undefended' % tag)
+                dp.wait_for_timeout(100)
+                dr = [n for n in dp.evaluate('__game.sceneObj.nums') if n['at'] == 'clock']
+                check(dr and _re.fullmatch(r'-\d+:\d\d', dr[0]['text']) and dr[0]['tone'] == 'drain' and dr[0].get('drawn') and dr[0]['drawn']['x'] > 0, '%s: the drain pops off the clock %s' % (tag, dr))
+            dp.close()
+        dctx.close()
+
     # Skips.
     for q, want in [('?skip=studio', 'room'), ('?skip=boardroom', 'room'), ('?skip=ending', 'ending'), ('?skip=card', 'card')]:
         pg = newpage(q)

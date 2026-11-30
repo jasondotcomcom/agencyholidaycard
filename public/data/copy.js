@@ -22,7 +22,7 @@ export const COPY = {
   },
 
   // Shown small on the title screen, under the title.
-  opening: ['It\'s December.', 'Nobody has started the holiday card.'],
+  opening: ['It\'s December.', 'You still owe everyone a card.'],   // approved 30 Nov
 
   // Gathering the team in the room. No menus.
   pickYou: 'Who are you?',
@@ -93,7 +93,7 @@ export const COPY = {
     tone:   { funny: 'funny',     sincere: 'sincere' },
     era:    { nostalgic: 'nostalgic', modern: 'modern' },
     volume: { loud: 'loud',       quiet: 'quiet' },
-    about:  { us: 'about us',     them: 'about them' },
+    about:  { us: 'about you',    them: 'about whoever opens it' },   // approved 30 Nov. us = the sender, them = the person who gets the card
   },
 
 

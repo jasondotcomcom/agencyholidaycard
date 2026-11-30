@@ -9,9 +9,9 @@ import { audio } from './audio.js';
 import { Battle } from './battle.js';
 import {
   judgeTap, createBattle, currentActor, enemyDue, partyMove, enemyTurn, enemyLands, activeMembers,
-  formOf, fill, clockText, copyAt, copyLines, runAdd, runBlock,
+  formOf, fill, clockText, copyAt, copyLines, runAdd, runBlock, battleNumbers, perfectCounted,
 } from './logic.js';
-import { screen, VIEW_W, C, windowBox, text, fitText, button, spriteCv, bigCv, presentView, viewToCss, reducedMotion } from './render.js';
+import { screen, VIEW_W, C, windowBox, text, fitText, button, buttonNeeds, fitDesc, BTN, spriteCv, bigCv, presentView, viewToCss, reducedMotion, font } from './render.js';
 
 const BEATS = { intro: 2.5, result: 1.6, say: 1.6, defend: 3, enemyResult: 1.6, form: 2.5, aim: 4, skipped: 1.2 };
 const PX = 148;            // party column (view px)
@@ -19,6 +19,9 @@ const STEP = 14;           // how far the acting member steps forward
 const py = (i) => 32 + i * 30; // feet line of member i
 const FLOOR = 122;         // enemy feet line (view px)
 
+const NUM_LIFE = 0.8;     // how long a damage / heal / clock number stays up (seconds, game clock)
+const GHOST_HOLD = 0.3;    // the lost HP stays lit this long, then drains
+const MOVE_PX = 18;        // move names on their buttons
 const CARRY = 0.35;        // a tap this close before a choice opens carries into it (seconds)
 const asLine = (v) => (Array.isArray(v) ? v.join(' ') : String(v || ''));
 
@@ -43,6 +46,10 @@ export class TurnBattle extends Battle {
     this.leaving = this.party.map(() => -1); // walk-off progress per member
     this.hurt = 0;
     this.cardPulse = 0;
+    this.nums = [];           // numbers popping off the enemy or the clock
+    this.hpGhost = 0;         // lost HP still shown (fraction of the bar), draining after a hit
+    this.hpHold = 0;
+    this.hpFlash = 0;
     this.log = [];            // for tests: every step that happened
     this.result = null;
   }
@@ -89,10 +96,25 @@ export class TurnBattle extends Battle {
     return r.findIndex((b) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h);
   }
   moveRects() {
-    const L = screen.L, pad = 8, X = L.panelX, W = L.panelW, P = L.panelY, H = L.panelH;
-    const btnH = Math.max(72, Math.min(100, Math.floor(H * 0.22)));
-    const btnY = P + H - pad - btnH, bw = (W - pad * 3) / 2;
-    return [0, 1].map((i) => ({ x: X + pad + i * (bw + pad), y: btnY, w: bw, h: btnH }));
+    const { X, bpad, btnY, btnH, bw } = this.panelLayout();
+    return [0, 1].map((i) => ({ x: X + bpad + i * (bw + bpad), y: btnY, w: bw, h: btnH }));
+  }
+  // Panel layout. The move buttons are as tall as the tallest name + desc of any job needs
+  // (so they don't change size from turn to turn), never less than before.
+  panelLayout() {
+    const L = screen.L, pad = 8, bpad = 6, X = L.panelX, W = L.panelW, P = L.panelY, H = L.panelH;
+    const bw = (W - bpad * 3) / 2;   // a little tighter than the panel padding: room for the descs
+    const key = `${W}x${H}`;
+    if (!this.layoutCache || this.layoutCache.key !== key) {
+      let btnH = Math.max(72, Math.min(100, Math.floor(H * 0.22)));
+      const ctx = screen.ctx;
+      for (const list of Object.values(MOVES)) {
+        for (const m of list) if (m.desc) btnH = Math.max(btnH, buttonNeeds(ctx, bw, m.name, m.desc, MOVE_PX));
+      }
+      this.layoutCache = { key, btnH };
+    }
+    const btnH = this.layoutCache.btnH;
+    return { L, pad, bpad, X, W, P, H, bw, btnH, btnY: P + H - bpad - btnH };
   }
 
   pick(i) {
@@ -118,15 +140,17 @@ export class TurnBattle extends Battle {
     }
     const idx = this.b.members.indexOf(a);
     const name = (COPY.jobs[a.id] && COPY.jobs[a.id].name) || a.id;
+    const before = this.hpFrac();
     const r = partyMove(this.b, this.move, perfect, this.rng);
     this.log.push({ kind: 'party', who: a.id, move: this.move.id, perfect, damage: r.damage, effect: r.effect, missed: r.missed, gamble: r.gamble });
     audio.stinger(perfect ? 'perfect' : 'good');
-    this.popups.push({ text: perfect ? BATTLE_COPY.perfect : BATTLE_COPY.good, life: 0.9, max: 0.9, big: perfect });
+    this.popups.push({ text: perfect ? BATTLE_COPY.perfect : BATTLE_COPY.good, life: 0.9, max: 0.9, big: perfect, tag: perfectCounted(r) ? '+1' : null });
     this.hops[idx] = 1;
     if (r.damage > 0) { this.hurt = 0.2; this.doFlash(perfect ? 0.6 : 0.3); }
     this.msg = [fill(BATTLE_COPY.uses, { who: name, move: this.move.name }), this.effectLine(r, name)];
     if (r.effect === 'leave') this.leaving[idx] = 0;
     this.result = r;
+    this.showNumbers(r, before);
     this.go('result');
   }
 
@@ -146,6 +170,19 @@ export class TurnBattle extends Battle {
   }
   // (a form that fell during this move has already been swapped out; find the miss line anyway)
   findMiss() { const f = this.b.forms.find((x) => x.miss); return f ? f.miss : ''; }
+
+  // The enemy's HP bar as a fraction. A form that just fell reads empty until the next form steps in.
+  hpFrac() {
+    if (this.phase === 'result' && this.result && this.result.nextForm) return 0;
+    return Math.max(0, this.b.hp) / this.b.maxHp;
+  }
+  // Pop the numbers for a landed move, and light up the HP bar if it changed.
+  showNumbers(r, before) {
+    for (const n of battleNumbers(r)) this.nums.push({ ...n, life: NUM_LIFE, max: NUM_LIFE });
+    const after = r.formDown ? 0 : this.hpFrac();
+    if (after < before) { this.hpGhost = Math.max(this.hpGhost, before); this.hpHold = GHOST_HOLD; }
+    if (after !== before) this.hpFlash = 0.35;
+  }
 
   afterResult() {
     const r = this.result;
@@ -185,7 +222,9 @@ export class TurnBattle extends Battle {
   landEnemy() {
     const m = this.pending;
     const tweaks = this.opts.tweaks || [];
+    const before = this.hpFrac();
     const r = enemyLands(this.b, m, this.defended, tweaks);
+    this.showNumbers(r, before);
     if (this.opts.tweaks) runBlock(this.game.run, r);   // the Committee: what got stopped, what got through
     this.log.push({ kind: 'enemy', move: m.id, blocked: r.blocked, auto: r.auto, drain: r.drain, tweak: r.tweak, saved: r.saved });
     this.bubble = null;
@@ -223,6 +262,11 @@ export class TurnBattle extends Battle {
     this.updateShared(dt);
     this.hurt = Math.max(0, this.hurt - dt);
     this.cardPulse = Math.max(0, this.cardPulse - dt * 1.2);
+    for (const n of this.nums) n.life -= dt;
+    this.nums = this.nums.filter((n) => n.life > 0);
+    this.hpFlash = Math.max(0, this.hpFlash - dt);
+    if (this.hpHold > 0) this.hpHold -= dt;
+    else if (this.hpGhost > 0) this.hpGhost = Math.max(0, this.hpGhost - dt * 1.5);
     this.shownClock += (this.b.clock - this.shownClock) * Math.min(1, dt * 6);
     this.leaving = this.leaving.map((p) => (p < 0 ? p : p + dt));
     const n = this.beatsIn();
@@ -295,7 +339,7 @@ export class TurnBattle extends Battle {
     this.drawHurt(v, key, cv, ex, ey, w, h, this.hurt);
     v.globalAlpha = 1;
     this.enemyBox = { x: ex, y: ey, w, h };
-    this.drawHp(v, 8, 146, 80, this.b.hp, this.b.maxHp);
+    this.drawEnemyHp(v, 8, 146, 80);
     // Party column, the acting member stepped forward.
     // The acting member: whoever is choosing/aiming, or whoever just acted.
     const actor = ['choose', 'aim'].includes(this.phase) ? this.actor
@@ -317,6 +361,53 @@ export class TurnBattle extends Battle {
       }
     });
     this.drawFlash(v);
+  }
+
+  // The enemy's HP bar, with the lost part lit up and draining after a hit, and a brief flash.
+  drawEnemyHp(v, x, y, w) {
+    const f = this.hpFrac();
+    this.drawHp(v, x, y, w, f, 1);
+    if (this.hpGhost > f) {
+      const g0 = Math.round(w * f), g1 = Math.round(w * Math.min(1, this.hpGhost));
+      v.fillStyle = this.hpHold > 0 ? C.white : C.red;
+      v.fillRect(x + g0, y, g1 - g0, 4);
+    }
+    if (this.hpFlash > 0) {
+      v.fillStyle = C.white;
+      v.fillRect(x - 1, y - 2, w + 2, 1); v.fillRect(x - 1, y + 5, w + 2, 1);
+      v.fillRect(x - 2, y - 1, 1, 6); v.fillRect(x + w + 1, y - 1, 1, 6);
+    }
+  }
+
+  // A popping number: big, outlined, rising and fading (still, under reduced motion).
+  drawNum(ctx, n, x, y, px) {
+    const k = 1 - n.life / n.max;
+    const rise = reducedMotion() ? 0 : Math.round(k * 22);
+    const a = Math.min(1, (n.life / n.max) * 3);
+    const col = n.tone === 'perfect' ? C.yellow : n.tone === 'heal' ? C.green : n.tone === 'drain' ? C.red : C.white;
+    ctx.globalAlpha = a;
+    ctx.font = font(px);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(3, Math.round(px / 7));
+    ctx.strokeStyle = C.ink;
+    const X = Math.round(x), Y = Math.round(y - rise);
+    ctx.strokeText(n.text, X, Y);
+    ctx.fillStyle = col;
+    ctx.fillText(n.text, X, Y);
+    ctx.globalAlpha = 1;
+    n.drawn = { x: X, y: Y, px };
+  }
+  drawEnemyNums(ctx, L) {
+    const e = this.enemyBox || { x: 24, y: 60, w: 48, h: 48 };
+    let k = 0;
+    for (const n of this.nums) {
+      if (n.at !== 'enemy') continue;
+      const px = n.tone === 'perfect' ? 46 : 34;
+      // Just off the enemy's shoulder, in the gap before the party (clear of his face).
+      const c = viewToCss(Math.min(e.x + e.w + 20, PX - STEP - 22), e.y + 14);
+      this.drawNum(ctx, n, c.x, c.y + k * 40, px);
+      k++;
+    }
   }
 
   draw(now) {
@@ -353,6 +444,7 @@ export class TurnBattle extends Battle {
         ctx.globalAlpha = 1;
       }
     }
+    this.drawEnemyNums(ctx, L);
     this.drawPanel(ctx, L, now);
   }
 
@@ -365,13 +457,16 @@ export class TurnBattle extends Battle {
     const ships = this.opts.shipsAt;
     const shown = ships ? ships - this.shownClock : this.shownClock;
     text(ctx, clockText(shown), X + W - pad - 4, P + 6, { px: 18, color: C.yellow, align: 'right' });
-    const bx = X + pad + 4, bw = W - pad * 2 - 8, by = P + 30;
-    ctx.fillStyle = C.ink; ctx.fillRect(bx - 2, by - 2, bw + 4, 12);
-    ctx.fillStyle = C.slate; ctx.fillRect(bx, by, bw, 8);
+    ctx.font = font(18);
+    const clockW = ctx.measureText('0:00').width;
+    for (const n of this.nums) if (n.at === 'clock') this.drawNum(ctx, n, X + W - pad - 4 - clockW - 40, P + 15, 22);
+    const bx = X + pad + 4, barW = W - pad * 2 - 8, by = P + 30;
+    ctx.fillStyle = C.ink; ctx.fillRect(bx - 2, by - 2, barW + 4, 12);
+    ctx.fillStyle = C.slate; ctx.fillRect(bx, by, barW, 8);
     const left = Math.max(0, this.shownClock / this.b.maxClock);
     const frac = ships ? 1 - left : left;   // the day fills toward the ship time
     ctx.fillStyle = left > 0.5 ? C.cyan : left > 0.25 ? C.yellow : C.red;
-    ctx.fillRect(bx, by, Math.round(bw * frac), 8);
+    ctx.fillRect(bx, by, Math.round(barW * frac), 8);
 
     if (this.phase === 'end' || this.phase === 'done') {
       this.game.dialogue.draw(ctx, X + pad, P + 52, W - pad * 2, Math.min(190, H - 60), now);
@@ -400,8 +495,7 @@ export class TurnBattle extends Battle {
     }
 
     // Bottom: the acting member's name and two moves, or DEFEND.
-    const btnH = Math.max(72, Math.min(100, Math.floor(H * 0.22)));
-    const btnY = P + H - pad - btnH;
+    const { btnH, btnY, bw, bpad } = this.panelLayout();
     const nameY = btnY - 34;
     const ringY = Math.round((boxY + boxH + nameY) / 2) + 2;
     const ringR = Math.min(44, (nameY - boxY - boxH) / 2 - 2);
@@ -410,16 +504,17 @@ export class TurnBattle extends Battle {
       const a = this.actor;
       const moves = MOVES[a.id] || [];
       text(ctx, (COPY.jobs[a.id] && COPY.jobs[a.id].name) || a.id, X + W / 2, nameY, { px: 24, color: C.yellow, align: 'center' });
-      const bw = (W - pad * 3) / 2;
+      // Both descs of a pair at the same size: the largest that keeps each to two lines.
+      const descPx = Math.min(BTN.descMax, ...moves.filter((m) => m.desc).map((m) => fitDesc(ctx, m.desc, bw - BTN.descPad * 2).px));
       moves.forEach((m, i) => {
         const lit = this.phase === 'choose' || this.sel === i;
-        button(ctx, 'move' + i, X + pad + i * (bw + pad), btnY, bw, btnH, m.name, { px: 20, lit, focus: this.phase === 'choose' ? this.sel === i : this.sel === i });
+        button(ctx, 'move' + i, X + bpad + i * (bw + bpad), btnY, bw, btnH, m.name, { px: m.desc ? MOVE_PX : 20, lit, focus: this.sel === i, desc: m.desc || null, descPx });
       });
     }
     if (this.phase === 'aim') this.drawRing(ctx, X + W / 2, ringY, 20, ringR);
     if (this.phase === 'defend') {
       this.drawRing(ctx, X + W / 2, ringY, 20, ringR);
-      button(ctx, 'defend', X + pad, btnY, W - pad * 2, btnH, BATTLE_COPY.defend, { px: 26 });
+      button(ctx, 'defend', X + bpad, btnY, W - bpad * 2, btnH, BATTLE_COPY.defend, { px: 26 });
     }
     this.drawPopups(ctx, X + W * 0.19, ringY);
   }

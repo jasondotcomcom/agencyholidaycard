@@ -117,7 +117,12 @@ export class Battle {
       const a = Math.min(1, p.life / p.max * 2);
       const rise = (1 - p.life / p.max) * 18;
       ctx.globalAlpha = a;
-      text(ctx, p.text, cx, cy - rise, { px: p.big ? 24 : 18, color: p.big ? C.yellow : C.white, align: 'center', base: 'middle' });
+      const px = p.big ? 24 : 18;
+      text(ctx, p.text, cx, cy - rise, { px, color: p.big ? C.yellow : C.white, align: 'center', base: 'middle' });
+      if (p.tag) { // a small tag after the word, e.g. '+1' next to PERFECT
+        const w = ctx.measureText(p.text).width;
+        text(ctx, p.tag, cx + w / 2 + 4, cy - rise - 4, { px: 16, color: C.yellow, base: 'middle' });
+      }
       ctx.globalAlpha = 1;
     }
   }

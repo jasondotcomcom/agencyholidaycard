@@ -95,7 +95,7 @@ const near = (a, b, e = 1e-9) => Math.abs(a - b) <= e;
   ok(w.tone === 'funny', 'tie goes to first-listed side');
   ok(w.volume === 'quiet' && w.about === 'us', 'winners');
   const line = tasteLine(COPY.taste, { tone: { funny: 2, sincere: 0 }, era: { nostalgic: 0, modern: 1 }, volume: { loud: 1, quiet: 0 }, about: { us: 0, them: 3 } }, AXES);
-  ok(line === 'Your card will be funny, modern, loud and about them.', 'taste line: ' + line);
+  ok(line === 'Your card will be funny, modern, loud and about whoever opens it.', 'taste line: ' + line);
 }
 
 // ---- deck ----

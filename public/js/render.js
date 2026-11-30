@@ -233,15 +233,61 @@ export function face(ctx, id, x, y, size = 64) {
 // Scenes draw buttons each frame; the input layer hit-tests the last frame's list.
 export const ui = { buttons: [], pressed: null };
 export function resetButtons() { ui.buttons = []; }
-export function button(ctx, id, x, y, w, h, label, { lit = true, px = 20, sub = null, focus = true } = {}) {
-  ui.buttons.push({ id, x, y, w, h, enabled: lit });
+export function button(ctx, id, x, y, w, h, label, { lit = true, px = 20, sub = null, focus = true, desc = null, descPx = BTN.descMax } = {}) {
+  const entry = { id, x, y, w, h, enabled: lit };
+  ui.buttons.push(entry);
   const down = ui.pressed === id;
-  windowBox(ctx, x, y + (down ? 2 : 0), w, h, { fill: lit ? C.navy : C.ink, border: lit ? C.white : C.mid, glow: lit && focus && !down });
-  const fitted = fitText(ctx, label, w - 20, h - 12, px, Math.min(px, MIN_TEXT), 1.15, 2);
-  const lh = fitted.px * 1.15;
-  const top = y + (down ? 2 : 0) + h / 2 - (fitted.lines.length * lh) / 2;
-  fitted.lines.forEach((ln, i) => text(ctx, ln, x + w / 2, top + i * lh, { px: fitted.px, color: lit ? C.white : C.mid, align: 'center' }));
+  const dy = down ? 2 : 0;
+  windowBox(ctx, x, y + dy, w, h, { fill: lit ? C.navy : C.ink, border: lit ? C.white : C.mid, glow: lit && focus && !down });
+  if (desc) {
+    // Name on top, the desc under it: smaller, lighter, regular weight, at most two lines.
+    const fit = fitButton(ctx, w, h, label, desc, px, descPx);
+    const nlh = fit.name.px * BTN.nameLh, dlh = fit.desc.px * BTN.descLh;
+    const block = fit.name.lines.length * nlh + BTN.gap + fit.desc.lines.length * dlh;
+    const top = Math.round(y + dy + h / 2 - block / 2);
+    fit.name.lines.forEach((ln, i) => text(ctx, ln, x + w / 2, top + i * nlh, { px: fit.name.px, color: lit ? C.white : C.mid, align: 'center' }));
+    const dTop = top + fit.name.lines.length * nlh + BTN.gap;
+    fit.desc.lines.forEach((ln, i) => text(ctx, ln, x + w / 2, dTop + i * dlh, { px: fit.desc.px, color: lit ? C.light : C.mid, align: 'center', weight: 400, shadow: false }));
+    // For tests: where the two blocks landed.
+    entry.nameBox = { x: x + w / 2 - fit.name.w / 2, y: top, w: fit.name.w, h: fit.name.lines.length * nlh, px: fit.name.px, lines: fit.name.lines.length };
+    entry.descBox = { x: x + w / 2 - fit.desc.w / 2, y: dTop, w: fit.desc.w, h: fit.desc.lines.length * dlh, px: fit.desc.px, lines: fit.desc.lines.length };
+  } else {
+    const fitted = fitText(ctx, label, w - 20, h - 12, px, Math.min(px, MIN_TEXT), 1.15, 2);
+    const lh = fitted.px * 1.15;
+    const top = y + dy + h / 2 - (fitted.lines.length * lh) / 2;
+    fitted.lines.forEach((ln, i) => text(ctx, ln, x + w / 2, top + i * lh, { px: fitted.px, color: lit ? C.white : C.mid, align: 'center' }));
+  }
   if (sub) sub(ctx, x, y, w, h);
+}
+
+// Two-line buttons (a name and a desc under it).
+export const BTN = { pad: 10, descPad: 6, inset: 9, gap: 4, nameLh: 1.1, descLh: 1.2, descMax: 15, descMin: 13, nameMin: 14 };
+const widest = (ctx, lines) => Math.max(0, ...lines.map((l) => ctx.measureText(l).width));
+// The desc: largest size from descMax down to descMin that wraps to two lines or fewer.
+export function fitDesc(ctx, desc, maxW, max = BTN.descMax) {
+  for (let px = Math.max(BTN.descMin, max); px >= BTN.descMin; px--) {
+    ctx.font = font(px, 400);
+    const lines = wrap(ctx, desc, maxW);
+    if (lines.length <= 2 || px === BTN.descMin) return { px, lines, w: widest(ctx, lines) };
+  }
+  return null;
+}
+// How a name + desc sit in a w x h button. The desc gives first (down to its floor);
+// the name keeps px unless the height really can't take it.
+export function fitButton(ctx, w, h, label, desc, px = 20, descPx = BTN.descMax) {
+  const maxW = w - BTN.pad * 2;
+  const d = fitDesc(ctx, desc, w - BTN.descPad * 2, descPx);
+  const dH = d.lines.length * d.px * BTN.descLh;
+  const n = fitText(ctx, label, maxW, h - BTN.inset * 2 - BTN.gap - dH, px, Math.min(px, BTN.nameMin), BTN.nameLh, 2);
+  ctx.font = font(n.px);
+  return { name: { ...n, w: widest(ctx, n.lines) }, desc: d };
+}
+// The height a name + desc button needs to show both without shrinking the name below namePx.
+export function buttonNeeds(ctx, w, label, desc, namePx = 20) {
+  const maxW = w - BTN.pad * 2;
+  const d = fitDesc(ctx, desc, w - BTN.descPad * 2);
+  const n = fitText(ctx, label, maxW, Infinity, namePx, Math.min(namePx, BTN.nameMin), BTN.nameLh, 2);
+  return Math.ceil(BTN.inset * 2 + n.lines.length * n.px * BTN.nameLh + BTN.gap + d.lines.length * d.px * BTN.descLh);
 }
 // A tappable area with no drawing of its own.
 export function hotspot(id, x, y, w, h, enabled = true) { ui.buttons.push({ id, x, y, w, h, enabled }); }

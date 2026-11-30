@@ -459,6 +459,24 @@ export const fill = (s, vars) => String(s).replace(/\{(\w+)\}/g, (m, k) => (vars
 // Minutes -> "1:05"
 export const clockText = (min) => `${Math.floor(Math.max(0, min) / 60)}:${String(Math.max(0, Math.round(min)) % 60).padStart(2, '0')}`;
 
+// The numbers that pop off a landed move (party or enemy result). Digits and signs only.
+// at: 'enemy' (off the enemy) or 'clock' (off the clock). tone: 'hit' | 'perfect' | 'heal' | 'drain'.
+export function battleNumbers(r) {
+  const out = [];
+  if (!r) return out;
+  if (r.damage > 0) out.push({ at: 'enemy', text: '-' + r.damage, tone: r.perfect ? 'perfect' : 'hit' });
+  if (r.healed > 0) out.push({ at: 'enemy', text: '+' + r.healed, tone: 'heal' });
+  if (r.minutes > 0) out.push({ at: 'clock', text: '+' + clockText(r.minutes), tone: 'heal' });
+  if (r.drain > 0) out.push({ at: 'clock', text: '-' + clockText(r.drain), tone: 'drain' });
+  return out;
+}
+// Did the PERFECT bonus actually add to this hit's damage? (Not when it missed, backfired, or the
+// enemy had less HP left than the move would do anyway.)
+export function perfectCounted(r) {
+  if (!r || !r.perfect || !r.move || !(r.damage > 0)) return false;
+  return r.damage > (r.move.power || 0) + (r.weakened ? 1 : 0);
+}
+
 // 'gotasec.win' -> COPY.gotasec.win (a string or a list of lines). Missing paths give [].
 export function copyAt(copy, path) {
   const v = String(path).split('.').reduce((o, k) => (o && o[k] !== undefined ? o[k] : undefined), copy);

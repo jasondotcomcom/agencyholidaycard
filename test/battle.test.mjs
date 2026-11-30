@@ -1,7 +1,7 @@
 // Run: node test/battle.test.mjs
 import {
   createBattle, currentActor, enemyDue, partyMove, enemyTurn, enemyLands, activeMembers, formOf,
-  fill, clockText, copyAt, copyLines,
+  fill, clockText, copyAt, copyLines, battleNumbers, perfectCounted,
 } from '../public/js/logic.js';
 import { MOVES, ENEMIES, BATTLE_COPY } from '../public/data/battles.js';
 import { COPY } from '../public/data/copy.js';
@@ -186,6 +186,52 @@ const PARTY = ['copywriter', 'artdirector', 'suit', 'ceo'];
   ok(copyLines(COPY, ['nope.nope']).length === 0, 'missing path is empty');
   for (const f of ENEMIES.committee.forms) for (const m of f.moves) if (m.tweak) ok(CARD.tweaks[m.tweak] && CARD.tweaks[m.tweak].note, 'tweak note exists ' + m.tweak);
   for (const job of Object.keys(MOVES)) ok(MOVES[job].length === 2, 'two moves for ' + job);
+}
+
+// ---- the numbers that pop (damage, heal, clock) ----
+{
+  const only = (list) => list.map((n) => `${n.at}:${n.text}:${n.tone}`).join(' ');
+  const b = createBattle(ENEMIES.gotasec, PARTY);
+  const hp0 = b.hp, clock0 = b.clock;
+  const r = partyMove(b, mv('copywriter', 'longstory'), false);
+  ok(only(battleNumbers(r)) === 'enemy:-3:hit', 'a GOOD hit pops -3 off the enemy');
+  ok(!perfectCounted(r), 'no +1 on a GOOD hit');
+  const r2 = partyMove(b, mv('artdirector', 'squint'), true);
+  ok(only(battleNumbers(r2)) === 'enemy:-3:perfect' && perfectCounted(r2), 'a PERFECT pops -3 (power 2 + 1), perfect tone, +1 counted');
+  ok(b.hp === hp0 - 6 && b.clock === clock0, 'showing numbers changes nothing');
+  const e = enemyTurn(b);
+  const er = enemyLands(b, e.move, false);
+  ok(only(battleNumbers(er)) === 'clock:-0:15:drain', 'an undefended drain pops -0:15 off the clock');
+  const b2 = createBattle(ENEMIES.gotasec, PARTY); enemyLands(b2, ENEMIES.gotasec.moves[2], false);
+  const er2 = enemyLands(b2, ENEMIES.gotasec.moves[0], true);
+  ok(battleNumbers(er2).length === 0, 'a blocked move pops nothing');
+  // time back (only what actually came back)
+  const r3 = partyMove(b2, mv('suit', 'loopin'), false);
+  ok(only(battleNumbers(r3)) === 'enemy:-1:hit clock:+0:15:heal', 'Loop In Later: -1 and +0:15');
+  const b3 = createBattle(ENEMIES.gotasec, PARTY);
+  b3.next = 2;
+  ok(only(battleNumbers(partyMove(b3, mv('suit', 'loopin'), false))) === 'enemy:-1:hit', 'no time number when the clock was already full');
+  // gamble backfire: no damage number, a green heal
+  const b4 = createBattle(ENEMIES.gotasec, PARTY); b4.hp = 5; b4.next = 3;
+  const g = partyMove(b4, mv('ceo', 'thought'), true, () => 0.9);
+  ok(only(battleNumbers(g)) === 'enemy:+3:heal' && !perfectCounted(g), 'a backfire pops +3 heal and no damage, no +1');
+  // the perfect-only last form: a miss shows nothing
+  const c = createBattle(ENEMIES.committee, PARTY); c.form = 2; c.hp = 3; c.maxHp = 3;
+  const miss = partyMove(c, mv('copywriter', 'longstory'), false);
+  ok(miss.missed && battleNumbers(miss).length === 0, 'a miss on the perfect-only form pops nothing');
+  // enemy heal (One More Round)
+  const c2 = createBattle(ENEMIES.committee, PARTY); c2.form = 1; c2.maxHp = 10; c2.hp = 5;
+  const heal = enemyLands(c2, ENEMIES.committee.forms[1].moves[1], false);
+  ok(only(battleNumbers(heal)) === 'enemy:+3:heal clock:-0:10:drain', 'One More Round: -0:10 and +3');
+  // the +1 only when it counted: a capped hit
+  const b5 = createBattle(ENEMIES.gotasec, PARTY); b5.hp = 2;
+  ok(!perfectCounted(partyMove(b5, mv('copywriter', 'longstory'), true)), 'no +1 when the hit was capped by HP left');
+  const b6 = createBattle(ENEMIES.gotasec, PARTY); b6.mods.weaken = 2;
+  const w = partyMove(b6, mv('copywriter', 'longstory'), true);
+  ok(w.damage === 5 && perfectCounted(w), 'weakened PERFECT: 5, +1 counted');
+  ok(battleNumbers(null).length === 0, 'nothing in, nothing out');
+  // every move has a desc (the button line)
+  for (const job of Object.keys(MOVES)) for (const m of MOVES[job]) ok(typeof m.desc === 'string' && m.desc.length > 0, 'desc for ' + m.id);
 }
 
 console.log(`${pass} passed, ${fail} failed`);
