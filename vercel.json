@@ -1,6 +1,5 @@
 {
   "outputDirectory": "public",
-  "cleanUrls": true,
-  "redirects": [{ "source": "/", "destination": "/soon", "permanent": false }],
+  "redirects": [{ "source": "/", "destination": "/soon.html", "permanent": false }],
   "rewrites": [{ "source": "/test", "destination": "/index.html" }]
 }
