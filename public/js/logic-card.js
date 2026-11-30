@@ -1,0 +1,502 @@
+// The card's pure pieces: reading the card out of a state, wrapping text for the pixel fonts,
+// laying the card out, the cache key, the share link, and which song layers a card has earned.
+// No DOM, no canvas: node can import this (test/card.test.mjs).
+import { CARD, CARD_W, CARD_H, lineKey } from '../data/card.js';
+import { toLink } from './state.js';
+
+export const MAX_AGENCY = 28;
+export { CARD_W, CARD_H };
+
+const ids = (list) => list.map((o) => o.id);
+const has = (list, id) => typeof id === 'string' && ids(list).includes(id);
+const arr = (a) => (Array.isArray(a) ? a : []);
+
+// What the person typed -> the agency name kept in state (trimmed, spaces collapsed, at most
+// MAX_AGENCY characters counted as code points so emoji and CJK are not cut in half). '' -> null.
+export function cleanAgency(s) {
+  const t = String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim();
+  if (!t) return null;
+  return [...t].slice(0, MAX_AGENCY).join('').trim() || null;
+}
+
+// Which side of a taste axis won. Ties go to the first-listed side, like lineKey().
+export function tasteSide(taste, axis, a, b) {
+  const t = taste && taste[axis];
+  return t && (Number(t[b]) || 0) > (Number(t[a]) || 0) ? b : a;
+}
+
+// A state -> the plain facts the card is drawn from. Anything unknown or malformed is dropped,
+// so a hand-edited or old link still draws something sensible.
+export function readCard(state, icons = null) {
+  const s = state && typeof state === 'object' ? state : {};
+  const c = s.card && typeof s.card === 'object' ? s.card : {};
+  const key = lineKey(s.taste);
+  const lines = CARD.lines[key] || [];
+  const li = Number.isInteger(c.line) && c.line >= 0 && c.line < lines.length ? c.line : null;
+  const steps = CARD.steps;
+  const tweaks = Object.keys(CARD.tweaks).filter((t) => arr(c.tweaks).includes(t));
+  const crooked = steps.filter((t) => arr(c.crooked).includes(t));
+  const seen = new Set();
+  const loot = arr(s.loot).filter((id) => typeof id === 'string' && !seen.has(id) && seen.add(id) && (!icons || icons[id])).slice(0, 4);
+  const party = arr(s.party).filter((j) => typeof j === 'string').slice(0, 4);
+  const agency = typeof s.agency === 'string' ? cleanAgency(s.agency) : null;
+  return {
+    bg: has(CARD.bg, c.bg) ? c.bg : null,
+    pic: has(CARD.pic, c.pic) ? c.pic : null,
+    finish: has(CARD.finish, c.finish) ? c.finish : null,
+    lineKey: key,
+    line: li,
+    lineText: li === null ? null : lines[li],
+    // The longest line on offer: room is kept for it while the line is still to come, so the
+    // picture doesn't jump when the line lands.
+    longestLine: lines.reduce((a, b) => (b.length > a.length ? b : a), ''),
+    crooked, tweaks, loot, party, agency,
+    era: tasteSide(s.taste, 'era', 'nostalgic', 'modern'),
+    volume: tasteSide(s.taste, 'volume', 'loud', 'quiet'),
+  };
+}
+
+export function signoffText(agency) {
+  return agency ? CARD.signoff.replace(/\{agency\}/g, agency.toUpperCase()) : CARD.signoffNoName;
+}
+// The sign-off split around the name: { lead: 'Happy holidays from', name: 'ACME' } (null name: no agency).
+export function signoffParts(agency) {
+  if (!agency) return { lead: CARD.signoffNoName, name: null };
+  const [a, b = ''] = CARD.signoff.split('{agency}');
+  return { lead: (a + b).trim(), name: agency.toUpperCase() };
+}
+export const legalText = () => (CARD.tweaks.legal && CARD.tweaks.legal.text) || '';
+
+// One string that changes whenever anything drawn on the card changes.
+export function cardKey(state, icons = null) {
+  const r = readCard(state, icons);
+  return JSON.stringify([r.bg, r.pic, r.finish, r.lineKey, r.line, r.crooked, r.tweaks, r.loot,
+    r.pic === 'team' ? r.party : 0, r.agency, r.era, r.volume]);
+}
+
+// The link someone is sent.
+export function shareUrl(origin, pathname, state) {
+  return String(origin || '') + String(pathname || '/') + toLink(state);
+}
+// The page with no card in it (play again / make your own).
+export const homeUrl = (origin, pathname) => String(origin || '') + String(pathname || '/');
+
+// Layers a received card has earned: every layer in order, except a Con's layer when the
+// sender's state says that Con wasn't won. Layers that aren't Cons (the bells) always play.
+export function earnedLayers(state, layerOrder) {
+  const cons = state && state.cons && typeof state.cons === 'object' ? state.cons : {};
+  return arr(layerOrder).filter((name) => !(name in cons) || !!cons[name]);
+}
+
+// ---- text ------------------------------------------------------------------------
+// Greedy word wrap. measure(str) -> width in pixels. A word wider than the line is broken
+// between characters (long agency names with no spaces).
+export function wrapText(text, maxW, measure) {
+  const out = [];
+  const words = String(text || '').split(/\s+/).filter(Boolean);
+  let line = '';
+  const pushWord = (w) => {
+    if (measure(w) <= maxW) return w;
+    // break the word: as many characters as fit per line
+    let chunk = '';
+    for (const ch of [...w]) {
+      if (chunk && measure(chunk + ch) > maxW) { out.push(chunk); chunk = ch; } else chunk += ch;
+    }
+    return chunk;
+  };
+  for (const w of words) {
+    const t = line ? line + ' ' + w : w;
+    if (measure(t) <= maxW) { line = t; continue; }
+    if (line) out.push(line);
+    line = pushWord(w);
+  }
+  if (line) out.push(line);
+  return out;
+}
+
+// Same number of lines as the greedy wrap, but as even as possible (no orphan word): of all the
+// ways to split the words into that many lines that fit, the one with the smallest sum of
+// squared line widths.
+export function wrapBalanced(text, maxW, measure) {
+  const lines = wrapText(text, maxW, measure);
+  if (lines.length < 2) return lines;
+  const words = String(text || '').split(/\s+/).filter(Boolean);
+  if (lines.join(' ') !== words.join(' ')) return lines; // a word had to be broken: keep greedy
+  const n = words.length, k = lines.length;
+  const width = (i, j) => measure(words.slice(i, j).join(' '));
+  // cost[j][i]: best cost of the first i words in j lines
+  const INF = Infinity;
+  const cost = Array.from({ length: k + 1 }, () => Array(n + 1).fill(INF));
+  const from = Array.from({ length: k + 1 }, () => Array(n + 1).fill(-1));
+  cost[0][0] = 0;
+  for (let j = 1; j <= k; j++) for (let i = 1; i <= n; i++) for (let h = j - 1; h < i; h++) {
+    if (cost[j - 1][h] === INF) continue;
+    const w = width(h, i);
+    if (w > maxW) continue;
+    const c = cost[j - 1][h] + w * w;
+    if (c < cost[j][i]) { cost[j][i] = c; from[j][i] = h; }
+  }
+  if (cost[k][n] === INF) return lines;
+  const out = [];
+  for (let j = k, i = n; j > 0; j--) { const h = from[j][i]; out.unshift(words.slice(h, i).join(' ')); i = h; }
+  return out;
+}
+
+// ---- colour ----------------------------------------------------------------------
+export function hexToRgb(hex) {
+  const h = String(hex).replace('#', '');
+  const f = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
+  return [parseInt(f.slice(0, 2), 16), parseInt(f.slice(2, 4), 16), parseInt(f.slice(4, 6), 16)];
+}
+export function luminance([r, g, b]) {
+  const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+export function contrast(a, b) {
+  const la = luminance(a), lb = luminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+// Text colours for a background colour. pal: { ink, paper, gold, red, ice, navy } as hex.
+// Light text (with an ink drop shadow) on dark or saturated backgrounds, ink on light ones.
+// The accent (sign-off) follows era: nostalgic is warm, modern is cool. It falls back to
+// the main text colour if it doesn't stand out enough.
+export function textColours(bgRgb, era, pal) {
+  const light = luminance(bgRgb) < 0.3;
+  const main = light ? pal.paper : pal.ink;
+  // a 1px halo in the other tone, so stars and speckle in the art never touch the letters
+  const shadow = light ? pal.ink : pal.paper;
+  let accent = light ? (era === 'modern' ? pal.ice : pal.gold) : (era === 'modern' ? pal.navy : pal.red);
+  if (contrast(hexToRgb(accent), bgRgb) < (light ? 2.2 : 3)) accent = main;
+  return { main, shadow, accent, light };
+}
+
+// ---- layout ----------------------------------------------------------------------
+// Everything is in card pixels (160 x 112).
+export const M = { side: 8, top: 8, bottom: 6, gapPic: 4, gapText: 4, gapLegal: 2 };
+export const STICKER = 16, DOG = 32;
+
+const overlapsY = (o, y0, y1) => o.y < y1 && o.y + o.h > y0;
+const overlaps = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
+// The horizontal room at a vertical span, given things stuck on the card. Stickers and tape
+// pinch both sides equally, so text stays centred on the card; the dog only pinches its side.
+export const FULL_BOX = { l: M.side, t: M.top, r: CARD_W - M.side, b: CARD_H - M.bottom };
+export function rowRange(obstacles, y0, y1, box = FULL_BOX) {
+  let L = box.l, R = box.r;
+  for (const o of obstacles) {
+    if (!overlapsY(o, y0, y1)) continue;
+    const pinch = o.x + o.w / 2 < CARD_W / 2 ? o.x + o.w + 2 : CARD_W - (o.x - 2);
+    if (o.kind === 'dog') { if (o.x + o.w / 2 >= CARD_W / 2) R = Math.min(R, o.x - 2); else L = Math.max(L, o.x + o.w + 2); }
+    else { L = Math.max(L, pinch); R = Math.min(R, CARD_W - pinch); }
+  }
+  return { L, R };
+}
+
+// The part of the card it's safe to write on, found from the art itself so the designer can
+// redraw it freely. bg(x, y) -> [r, g, b] (or null); fin(x, y) -> true where the finish is solid.
+// Background: walking out from the middle, the first sharp change in the average colour of a
+// row (or column) is a frame edge, a horizon or a border. Finish: rows/columns with any solid
+// pixel across the middle are its border, string or ribbon.
+export function safeBox(bg, fin, { w = CARD_W, h = CARD_H, finDx = 0, finDy = 0, sharp = 30 } = {}) {
+  const box = { l: 0, t: 0, r: w, b: h };
+  if (bg) {
+    const avg = (pts) => { const s = [0, 0, 0]; let n = 0; for (const [x, y] of pts) { const c = bg(x, y); if (!c) continue; s[0] += c[0]; s[1] += c[1]; s[2] += c[2]; n++; } return n ? s.map((v) => v / n) : null; };
+    const dist = (a, b) => (a && b ? Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) : 0);
+    const xs = []; for (let x = Math.round(w * 0.3); x < Math.round(w * 0.7); x++) xs.push(x);
+    const ys = []; for (let y = Math.round(h * 0.32); y < Math.round(h * 0.68); y++) ys.push(y);
+    const row = (y) => avg(xs.map((x) => [x, y])), col = (x) => avg(ys.map((y) => [x, y]));
+    const cy = Math.floor(h / 2), cx = Math.floor(w / 2);
+    for (let y = cy, prev = row(cy); y < h; y++) { const a = row(y); if (dist(a, prev) > sharp) { box.b = y; break; } prev = a; }
+    for (let y = cy, prev = row(cy); y >= 0; y--) { const a = row(y); if (dist(a, prev) > sharp) { box.t = y + 1; break; } prev = a; }
+    for (let x = cx, prev = col(cx); x < w; x++) { const a = col(x); if (dist(a, prev) > sharp) { box.r = x; break; } prev = a; }
+    for (let x = cx, prev = col(cx); x >= 0; x--) { const a = col(x); if (dist(a, prev) > sharp) { box.l = x + 1; break; } prev = a; }
+  }
+  if (fin) {
+    const solid = (x, y) => { const fx = x - finDx, fy = y - finDy; return fx >= 0 && fy >= 0 && fx < w && fy < h && fin(fx, fy); };
+    const rowHit = (y) => { for (let x = Math.round(w * 0.25); x < Math.round(w * 0.75); x++) if (solid(x, y)) return true; return false; };
+    const colHit = (x) => { for (let y = Math.round(h * 0.27); y < Math.round(h * 0.73); y++) if (solid(x, y)) return true; return false; };
+    for (let y = 0; y < Math.round(h * 0.36); y++) if (rowHit(y)) box.t = Math.max(box.t, y + 1);
+    for (let y = h - 1; y > Math.round(h * 0.64); y--) if (rowHit(y)) box.b = Math.min(box.b, y);
+    for (let x = 0; x < Math.round(w * 0.31); x++) if (colHit(x)) box.l = Math.max(box.l, x + 1);
+    for (let x = w - 1; x > Math.round(w * 0.69); x--) if (colHit(x)) box.r = Math.min(box.r, x);
+  }
+  // Breathing room inside whatever was found, and never closer to the edge than the margins.
+  return {
+    l: Math.max(M.side, box.l + 3), t: Math.max(M.top, box.t + 3),
+    r: Math.min(CARD_W - M.side, box.r - 3), b: Math.min(CARD_H - M.bottom, box.b - 3),
+  };
+}
+
+// Where the stuck-on things go: the dog, the loot stickers, the masking tape. Corners first.
+export function placeStickers({ loot = 0, dog = false, tape = false, bottom = CARD_H - 3, dogUp = null } = {}) {
+  // bottom: the row below the lowest pixel stuck-on things may reach
+  const out = { dog: null, stickers: [], tape: null };
+  // dogUp: a row to put the dog at instead (it climbs up beside the picture when space is short)
+  if (dog) out.dog = { kind: 'dog', x: CARD_W - DOG - 4, y: dogUp !== null ? dogUp : bottom - DOG, w: DOG, h: DOG };
+  const corners = {
+    tl: { x: 3, y: 3 }, tr: { x: CARD_W - STICKER - 3, y: 3 },
+    bl: { x: 3, y: bottom - STICKER }, br: { x: CARD_W - STICKER - 3, y: bottom - STICKER },
+    // with the dog in the bottom right: the right edge above it
+    r: dogUp !== null ? { x: CARD_W - STICKER - 3, y: bottom - STICKER } : { x: CARD_W - STICKER - 2, y: bottom - DOG - STICKER - 2 },
+  };
+  corners.tm = { x: 44, y: 2 }; // top edge, left of centre (when the dog has the top right)
+  const order = !dog ? ['tl', 'tr', 'bl', 'br'] : dogUp === null ? ['tl', 'tr', 'bl', 'r'] : ['tl', 'bl', 'br', 'tm'];
+  for (let i = 0; i < loot; i++) {
+    const c = corners[order[i]];
+    out.stickers.push({ kind: 'sticker', slot: order[i], x: c.x, y: c.y, w: STICKER, h: STICKER });
+  }
+  if (tape) {
+    // The first free corner (the bg can't be crooked, so it was taped down).
+    const used = new Set(out.stickers.map((s) => s.slot));
+    if (dog) used.add(dogUp === null ? 'br' : 'tr');
+    const free = ['tl', 'tr', 'bl', 'br'].find((k) => !used.has(k));
+    const T = 20;
+    if (free) {
+      const x = free[1] === 'l' ? 0 : CARD_W - T, y = free[0] === 't' ? 0 : CARD_H - T;
+      out.tape = { kind: 'tape', corner: free, x, y, w: T, h: T };
+    } else {
+      // every corner has a sticker: a strip across the top edge instead, between them
+      out.tape = { kind: 'tape', corner: 'top', x: CARD_W / 2 - 12, y: 0, w: 24, h: 7 };
+    }
+  }
+  return out;
+}
+
+// Lay out one text block whose bottom sits at `bottom`. font: { measure(str), h, lh } at 1x.
+function textBlock(str, font, scale, bottom, obstacles, box) {
+  const lh = font.lh * scale, gh = font.h * scale;
+  const height = (n) => (n ? (n - 1) * lh + gh : 0);
+  const m = (s) => font.measure(s) * scale;
+  let lines = [str], range = rowRange(obstacles, bottom - gh, bottom, box);
+  // Wrap, see how tall that is, re-measure the room at that height (stickers and the dog
+  // pinch some rows), and wrap again, evenly, until it settles.
+  for (let i = 0; i < 6; i++) {
+    range = rowRange(obstacles, bottom - height(lines.length), bottom, box);
+    const next = wrapBalanced(str, range.R - range.L, m);
+    const same = next.length === lines.length && i > 0;
+    lines = next;
+    if (same) break;
+  }
+  const h = height(lines.length);
+  const top = bottom - h;
+  const placed = lines.map((t, i) => {
+    const w = font.measure(t) * scale;
+    const y = top + i * lh;
+    // the whole block centres on one axis (the room at its tightest row)
+    return { text: t, x: Math.round(range.L + (range.R - range.L - w) / 2), y, w };
+  });
+  const tooWide = placed.some((l) => l.w > range.R - range.L);
+  // a word had to be split across lines (fine at 1x as a last resort, ugly at 2x)
+  const broke = lines.join(' ') !== String(str).split(/\s+/).filter(Boolean).join(' ');
+  return { lines: placed, top, h, scale, font, tooWide, broke };
+}
+
+// Fit the picture into [top, bottom]: the largest scale up to cap that fits between whatever
+// is stuck on the card, nearer the top than the bottom.
+// tuck: how far above `top` the picture may go (under a ribbon), as a share of its height,
+// but never above `limit`.
+function fitPic(pic, top0, bottom, obstacles, box, tuck = 0, limit = top0) {
+  if (!pic) return { ok: true, box: null };
+  for (let s = pic.max; s >= pic.min; s--) {
+    const w = pic.w * s, h = pic.h * s;
+    const top = Math.max(limit, top0 - Math.floor(h * tuck));
+    if (h > bottom - top) continue;
+    const ideal = top + Math.floor((bottom - top - h) * 0.45);
+    const tries = [];
+    for (let y = ideal; y <= bottom - h; y++) tries.push(y);
+    for (let y = ideal - 1; y >= top; y--) tries.push(y);
+    for (const y of tries) {
+      const r = rowRange(obstacles, y, y + h, box);
+      if (r.R - r.L >= w) return { ok: true, box: { x: Math.round(r.L + (r.R - r.L - w) / 2), y, w, h, scale: s } };
+    }
+  }
+  return { ok: false, box: null };
+}
+
+// The whole card. spec:
+//   pic: { w, h, min, max } native size at 1x and allowed scales, or null
+//   line: string or null; ghostLine: string to keep room for when line is null
+//   signoff: string or null; legal: string or null; logo, dog: booleans; loot: count; tape: boolean
+//   fonts: { main, tiny }, each { measure(str), h, lh } at 1x (tiny is drawn uppercase)
+// Tries the preferred look first, then gives the picture more room until everything fits.
+function layoutCore(spec) {
+  const { fonts } = spec;
+  const box = spec.box || FULL_BOX;
+  const corners = (box.corners || []).map((c) => ({ ...c }));
+  const signFont = fonts[spec.signFont || 'tiny'];
+  // The fine print goes along the very bottom, inside the safe box (it was added last).
+  const legalAt = (b) => {
+    if (!spec.legal) return null;
+    const t = textBlock(spec.legal, fonts.tiny, 1, b, corners, { ...box, b });
+    return { ...t, h: b - t.top };
+  };
+  // In the last-resort layouts the fine print may drop to the very bottom (past a horizon in
+  // the art, inside the finish's border).
+  const looseB = spec.looseBottom !== undefined && spec.looseBottom > box.b ? spec.looseBottom : box.b;
+  const stick = (legal, dogUp = null) => {
+    const st = placeStickers({ loot: spec.loot || 0, dog: !!spec.dog, tape: !!spec.tape, bottom: legal ? legal.top - 4 : CARD_H - 3, dogUp });
+    const obs = [...st.stickers, ...(st.dog ? [st.dog] : []), ...(st.tape ? [st.tape] : [])];
+    return { stuck: st, obstacles: obs, textObstacles: [...obs, ...corners], legal, bottom0: legal ? legal.top - M.gapLegal - 1 : box.b };
+    // (the dog and bottom stickers sit at least 2px above the fine print: see placeStickers' bottom)
+  };
+  const legal0 = legalAt(box.b), legalLow = legalAt(looseB); // last resort: below a horizon, inside the border
+  const low = stick(legal0), lowLoose = stick(legalLow);
+  const high = spec.dog ? stick(legalLow, Math.max(3, (spec.looseTop ?? box.t) - 6)) : null;
+  // The room kept for the line is the tallest of every line the player could have picked, so
+  // the picture is placed once and doesn't move or resize when the line lands.
+  const room = (spec.lineRoom && spec.lineRoom.length ? spec.lineRoom : [spec.line]).filter(Boolean);
+  if (spec.line && !room.includes(spec.line)) room.push(spec.line);
+
+  // Preferred first. With the logo tweak the sign-off is double size and the line gives way.
+  const configs = spec.logo
+    ? [{ line: 'main', sign: 2 }, { line: 'tiny', sign: 2 }, { line: 'main', sign: 'name' }, { line: 'tiny', sign: 'name' }, { line: 'tiny', sign: 1 }]
+    : [{ line: 'main', sign: 1 }, { line: 'tiny', sign: 1 }];
+  // Last resort: the picture may tuck up under the finish (a ribbon across the top is drawn
+  // over it, like a wrapped present), keeping only the background's own edge.
+  if ((spec.looseTop !== undefined && spec.looseTop < box.t) || looseB > box.b) {
+    for (const c of configs.slice()) configs.push({ ...c, loose: true });
+  }
+  if (high) configs.push({ line: 'tiny', sign: spec.logo ? 'name' : 1, loose: true, dogUp: true }, { line: 'tiny', sign: 1, loose: true, dogUp: true });
+  // the very last: tighter gaps, and only the chosen line's own height kept for it
+  for (const c of [{ line: 'tiny', sign: spec.logo ? 'name' : 1 }, { line: 'tiny', sign: 1 }]) {
+    configs.push({ ...c, loose: true, tight: true });
+    if (high) configs.push({ ...c, loose: true, tight: true, dogUp: true });
+  }
+  let best = null;
+  for (const cfg of configs) {
+    const { stuck, obstacles, textObstacles, legal, bottom0 } = cfg.dogUp ? high : cfg.loose ? lowLoose : low;
+    let bottom = bottom0;
+    let sign = null;
+    if (spec.signoff && cfg.sign === 'name') {
+      // Only the name (the logo) at double size, under the rest of the sign-off at 1x.
+      if (!spec.signName) continue;
+      const name = textBlock(spec.signName, signFont, 2, bottom, textObstacles, box);
+      const lead = spec.signLead ? textBlock(spec.signLead, signFont, 1, name.top - 2, textObstacles, box) : null;
+      const lines = [...(lead ? lead.lines.map((l) => ({ ...l, scale: 1 })) : []), ...name.lines.map((l) => ({ ...l, scale: 2 }))];
+      // (both in the sign-off's font)
+      sign = { lines, top: lead ? lead.top : name.top, h: bottom - (lead ? lead.top : name.top), scale: 2, font: signFont, tooWide: name.tooWide || (lead && lead.tooWide), broke: name.broke };
+    } else if (spec.signoff && signFont !== fonts.tiny && spec.signName && spec.signLead) {
+      // A name the capitals can't spell: the lead stays in small capitals, only the name is bigger.
+      const sc = cfg.sign === 1 ? 1 : 2;
+      const name = textBlock(spec.signName, signFont, 1, bottom, textObstacles, box);
+      const lead = textBlock(spec.signLead, fonts.tiny, sc, name.top - 2, textObstacles, box);
+      const lines = [...lead.lines.map((l) => ({ ...l, scale: sc, font: 'tiny' })), ...name.lines.map((l) => ({ ...l, scale: 1, font: 'main' }))];
+      sign = { lines, top: lead.top, h: bottom - lead.top, scale: 1, font: signFont, tooWide: name.tooWide || lead.tooWide, broke: false };
+    } else if (spec.signoff) sign = textBlock(spec.signoff, signFont, cfg.sign, bottom, textObstacles, box);
+    const gapText = cfg.tight || spec.tightGaps ? 2 : M.gapText, gapPic = cfg.tight || spec.tightGaps ? 2 : M.gapPic;
+    // Room for a two-line sign-off is kept from the start, so a name that wraps doesn't push
+    // the card around when it arrives (the last-resort layouts don't keep it).
+    if (sign && spec.signRoom && !cfg.tight && !cfg.loose) {
+      const sc = cfg.sign === 1 ? 1 : 2;
+      const f = signFont === fonts.tiny ? fonts.tiny : signFont;
+      const reserve = (spec.signRoom - 1) * f.lh * sc + f.h * sc;
+      if (sign.h < reserve) { sign.reserveTop = sign.top + sign.h - reserve; }
+    }
+    if (sign) bottom = (sign.reserveTop !== undefined ? Math.min(sign.top, sign.reserveTop) : sign.top) - gapText;
+    let roomBlock = null;
+    for (const str of (cfg.tight && spec.line ? [spec.line] : room)) {
+      const b = textBlock(str, fonts[cfg.line], 1, bottom, textObstacles, box);
+      if (!roomBlock || b.top < roomBlock.top || b.tooWide) roomBlock = b.tooWide ? { ...b, tooWide: true } : b;
+    }
+    const lineBottom = bottom;
+    const line = spec.line ? textBlock(spec.line, fonts[cfg.line], 1, bottom, textObstacles, box) : null;
+    if (roomBlock) bottom = roomBlock.top - gapPic;
+    const pic = spec.pinPic
+      ? { ok: spec.pinPic.y + spec.pinPic.h <= bottom + gapPic - 2, box: spec.pinPic }
+      : fitPic(spec.pic, box.t, bottom, obstacles, box, cfg.loose ? 0.3 : 0, cfg.loose ? spec.looseTop : box.t);
+    const out = { cfg, sign, line, lineBottom, roomTop: roomBlock ? roomBlock.top : null, legal, pic: pic.box, ghost: false, picTop: box.t, picBottom: bottom, stuck, box, signFont, textObstacles,
+      ok: pic.ok && !(sign && sign.tooWide) && !(roomBlock && roomBlock.tooWide) && !(sign && sign.broke && cfg.sign !== 1) };
+    if (out.ok) return out;
+    best = best || out;
+  }
+  // Nothing fits (shouldn't happen with the data as it is): smallest picture at the top.
+  const last = best;
+  if (spec.pic && !last.pic) last.pic = { x: Math.round((box.l + box.r - spec.pic.w) / 2), y: box.t, w: spec.pic.w, h: spec.pic.h, scale: 1 };
+  return last;
+}
+
+
+// The whole card, kept steady as it's made: first laid out with the sign-off as it reads with no
+// name yet; when the name arrives, the sign-off (the smaller thing) finds room below, and only if
+// it can't does the card lay itself out again.
+export function layoutCard(spec) {
+  const noName = spec.signoffBase !== undefined;
+  const baseSpec = noName ? { ...spec, signoff: spec.signoffBase, signLead: spec.signoffBase, signName: null, signFont: 'tiny' } : spec;
+  // Keep room for a two-line name only if that doesn't cost the picture its size.
+  let base = layoutCore(baseSpec);
+  if (spec.signRoom) {
+    const open = layoutCore({ ...baseSpec, signRoom: 0 });
+    if (open.ok && (!base.ok || (open.pic && base.pic && open.pic.scale > base.pic.scale))) base = open;
+  }
+  if (!spec.signoff || spec.signoffBase === undefined || spec.signoff === spec.signoffBase || !base.ok || !base.sign) {
+    return spec.signoffBase !== undefined && spec.signoff !== spec.signoffBase ? layoutCore(spec) : base;
+  }
+  const { fonts } = spec;
+  const font = fonts[spec.signFont || 'tiny'];
+  const scale = base.cfg.sign === 'name' || base.cfg.sign === 2 ? 2 : 1;
+  const box = base.box;
+  const limit = base.legal ? base.legal.top - M.gapLegal - 1 : Math.max(box.b, spec.looseBottom || 0);
+  const ceiling = (base.roomTop !== null ? base.lineBottom : (base.pic ? base.pic.y + base.pic.h : box.t)) + 2;
+  const fits = (sign) => sign && sign.top >= ceiling && !sign.tooWide && !(scale === 2 && sign.broke)
+    && !base.stuck.stickers.concat(base.stuck.dog ? [base.stuck.dog] : []).some((o) => sign.lines.some((l) => l.x < o.x + o.w && l.x + l.w > o.x && l.y < o.y + o.h && l.y + font.h * scale > o.y));
+  // 1) same scale, below the base sign-off's top, down into the spare rows
+  const roomTop = base.sign.reserveTop !== undefined ? Math.min(base.sign.top, base.sign.reserveTop) : base.sign.top;
+  if (base.cfg.sign !== 'name') {
+    for (let b = base.sign.top + base.sign.h; b <= limit; b++) {
+      const sign = textBlock(spec.signoff, font, scale, b, base.textObstacles, { ...box, b: Math.max(box.b, b) });
+      if (sign.top >= roomTop - 2 && fits(sign)) return { ...base, sign };
+    }
+  }
+  // 2) the picture stays; the line and sign-off are laid out again under it
+  const again = layoutCore(spec);
+  const samePic = (o) => o.ok && base.pic && o.pic && o.pic.scale === base.pic.scale && o.pic.y === base.pic.y && o.pic.x === base.pic.x;
+  if (samePic(again) && again.cfg.line === base.cfg.line) return again;
+  if (base.pic) {
+    // the picture stays exactly where it was; the words close up under it
+    for (const [tightGaps, grow] of [[false, 0], [true, 0], [true, 2]]) {
+      // grow: the sign-off may use 2 of the 3 spare pixels above a frame (never the frame itself)
+      const pinned = layoutCore({ ...spec, signRoom: 0, pinPic: base.pic, tightGaps, box: { ...spec.box, b: (spec.box || FULL_BOX).b + (spec.legal ? 0 : grow) } });
+      if (pinned.ok && pinned.cfg.line === base.cfg.line) return pinned;
+    }
+    // still no room: the line goes to the small font before the picture would shrink
+    const small = layoutCore({ ...spec, signRoom: 0, pinPic: base.pic, tightGaps: true });
+    if (small.ok) return small;
+  }
+  if (samePic(again)) return again;
+  return again;
+}
+
+// Boxes that must not overlap each other on a finished card (for tests and the gallery).
+export function layoutBoxes(lay) {
+  const out = [];
+  if (lay.pic) out.push({ what: 'pic', ...lay.pic });
+  for (const [what, b] of [['line', lay.line], ['sign', lay.sign], ['legal', lay.legal]]) {
+    if (!b || (what === 'line' && lay.ghost)) continue;
+    for (const l of b.lines) out.push({ what, x: l.x, y: l.y, w: l.w, h: (l.font === 'tiny' ? 5 : l.font === 'main' ? 9 : b.font.h) * (l.scale || b.scale) });
+  }
+  for (const s of lay.stuck.stickers) out.push({ what: 'sticker', ...s });
+  if (lay.stuck.dog) out.push({ what: 'dog', ...lay.stuck.dog });
+  return out;
+}
+export function layoutProblems(lay) {
+  const boxes = layoutBoxes(lay);
+  const bad = [];
+  for (const b of boxes) if (b.x < 0 || b.y < 0 || b.x + b.w > CARD_W || b.y + b.h > CARD_H) bad.push(`${b.what} off the card`);
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+    const a = boxes[i], b = boxes[j];
+    if (a.what === b.what && a.what !== 'sticker') continue;
+    if (overlaps(a, b)) bad.push(`${a.what} overlaps ${b.what}`);
+  }
+  return bad;
+}
+
+// ---- motion ----------------------------------------------------------------------
+export const clamp01 = (t) => Math.max(0, Math.min(1, t));
+export const easeOutCubic = (t) => 1 - (1 - clamp01(t)) ** 3;
+// Rises with a small settle at the end: overshoots by a pixel or two and comes back.
+export function riseY(from, to, t) {
+  const k = clamp01(t);
+  const e = 1 - (1 - k) ** 3;
+  const settle = k > 0.75 ? Math.sin((k - 0.75) / 0.25 * Math.PI) * 2 : 0;
+  return Math.round(from + (to - from) * e - Math.sign(from - to) * settle);
+}

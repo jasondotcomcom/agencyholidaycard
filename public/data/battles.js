@@ -1,0 +1,121 @@
+// Turn-based battles. Owned by the designer. The engine reads, never edits.
+// ALL NAMES AND LINES ARE DRAFT until Jason approves, except where marked approved.
+//
+// How a battle runs:
+// - Party members act in order. The acting member's two moves show as two big buttons.
+// - Pick a move, then a beat ring closes: tap on the beat for PERFECT (power + 1), otherwise GOOD.
+// - After every two party turns the enemy takes a turn (unless skipped).
+// - Enemy moves never hurt the party. They drain the CLOCK (minutes). When an enemy move lands,
+//   a DEFEND ring closes: tap on the beat to block it (blocked = no drain and no tweak).
+// - Nobody can lose. If the clock runs out the battle ends on its `timeout` lines.
+//
+// Move effects:
+//   cut     enemy's next move drains half
+//   weaken  the party's next two hits each do +1
+//   time    puts `minutes` back on the clock
+//   skip    enemy loses its next turn
+//   block   enemy's next move is blocked automatically
+//   gamble  half the time it lands for `power`; otherwise it backfires and the enemy heals `heal`
+//   leave   lands, then this member leaves the battle for good (shown walking off)
+
+export const MOVES = {
+  copywriter: [ // approved
+    { id: 'redpen', name: 'Red Pen', power: 2, effect: 'cut' },
+    { id: 'longstory', name: 'Long Story Short', power: 3 },
+  ],
+  artdirector: [
+    { id: 'squint', name: 'Squint', power: 2, effect: 'weaken' },
+    { id: 'stare', name: 'Silent Stare', power: 3 },
+  ],
+  suit: [
+    { id: 'hardstop', name: 'Hard Stop', power: 3 },
+    { id: 'loopin', name: 'Loop In Later', power: 1, effect: 'time', minutes: 15 },
+  ],
+  strategist: [
+    { id: 'reframe', name: 'Reframe', power: 2, effect: 'weaken' },
+    { id: 'offline', name: 'Take It Offline', power: 3 },
+  ],
+  technologist: [ // approved
+    { id: 'mute', name: 'You\'re On Mute', power: 1, effect: 'skip' },
+    { id: 'headphones', name: 'Headphones On', power: 1, effect: 'block' },
+  ],
+  ceo: [ // approved
+    { id: 'thought', name: 'Has A Thought', power: 6, effect: 'gamble', heal: 3 },
+    { id: 'gottarun', name: 'Gotta Run', power: 5, effect: 'leave' },
+  ],
+};
+
+// What a move says when it lands. {who} is the job name, {move} the move name.
+export const BATTLE_COPY = {
+  uses: '{who}: {move}!',
+  perfect: 'PERFECT',
+  good: 'GOOD',
+  defend: 'DEFEND',
+  blocked: 'BLOCKED',
+  cut: 'His next move is cut short.',
+  weaken: 'He\'s second-guessing himself.',
+  time: 'You get {minutes} minutes back.',
+  skip: 'He can\'t unmute.',
+  block: 'Can\'t hear a thing.',
+  gambleWin: 'It\'s brilliant.',
+  gambleLose: 'It is not. He likes it.',
+  leave: '{who} has another thing.',
+  clock: 'TIME LEFT',
+};
+
+export const ENEMIES = {
+  // The side encounter. Short: about four party turns.
+  gotasec: {
+    sprite: 'gotasec', // a walking sprite from art.js, drawn large
+    name: 'GOT A SEC?',
+    hp: 10,
+    clock: 60, // minutes
+    open: 'gotasec.open', // COPY path, said as the fight starts
+    moves: [
+      { id: 'circles', name: 'Circles Back', drain: 15, say: 'So, circling back.' },
+      { id: 'question', name: 'Quick Question', drain: 10, say: 'Quick question. It has four parts.' },
+      { id: 'screen', name: 'Shares His Screen', drain: 20, say: 'Let me share my screen.' },
+    ],
+    win: ['gotasec.win', 'gotasec.loot'], // COPY paths
+    loot: 'invite',
+    timeout: ['gotasec.timeout'],
+  },
+
+  // The final boss, in three forms. Each form is fought in turn; the clock carries over.
+  // A move with `tweak` changes the card if it isn't blocked (each tweak can only happen once;
+  // if it already happened, the move just drains). Tweaks are recorded in state.card.tweaks.
+  committee: {
+    clock: 120, // it is 3:00. The card ships at 5:00 no matter what.
+    shipsAt: 300, // minutes past noon. Show the time of day (shipsAt - minutes left), counting up to 5:00, not the minutes left.
+    clockLabel: 'consensus.clock',
+    forms: [
+      {
+        id: 'committee', name: 'THE COMMITTEE', big: 'committee', hp: 14,
+        intro: 'consensus.form1',
+        moves: [
+          { id: 'dog', name: 'Add My Dog', drain: 10, tweak: 'dog', say: 'What if my dog was on it?' },
+          { id: 'legal', name: 'Redline', drain: 10, tweak: 'legal', say: 'Legal has a small addition.' },
+          { id: 'logo', name: 'Make The Logo Bigger', drain: 10, tweak: 'logo', say: 'Can the logo be bigger?' },
+          { id: 'pop', name: 'Make It Pop', drain: 10, tweak: 'pop', say: 'It needs to pop.' },
+        ],
+      },
+      {
+        id: 'aligned', name: 'THE COMMITTEE, ALIGNED', big: 'aligned', hp: 10,
+        intro: 'consensus.form2',
+        moves: [
+          { id: 'client', name: 'Loop In The Client', drain: 20, say: 'Let\'s see what the client thinks.' },
+          { id: 'round', name: 'One More Round', drain: 10, heal: 3, say: 'One more round of feedback.' },
+        ],
+      },
+      {
+        // Tiny. Only a PERFECT hit lands, until the sixth try, when anything does.
+        id: 'tweak', name: 'ONE SMALL TWEAK', big: 'tweak', hp: 3, perfectOnly: true, mercyAfter: 6,
+        intro: 'consensus.form3',
+        miss: 'Almost. One more tweak.',
+        moves: [{ id: 'thing', name: 'Just One Thing', drain: 5, say: 'Just one thing.' }],
+      },
+    ],
+    win: ['consensus.win'],
+    timeout: ['consensus.timeout'], // 5:00. It ships as it is.
+  },
+};

@@ -1,0 +1,141 @@
+// Shared battle frame: layout, beat ring, timed-hit judging, party column, flashes.
+// Each fight (fight-*.js) extends Battle and adds its own enemy, panel and rules.
+import * as ART from '../data/art.js';
+import { audio } from './audio.js';
+import { judgeTap } from './logic.js';
+import { screen, VIEW_W, VIEW_H, C, spriteCv, whiteOf, text, reducedMotion, viewToCss } from './render.js';
+
+export const PARTY_X = 156;
+export const partyY = (i) => 24 + i * 32;
+
+export class Battle {
+  constructor(game, id) {
+    this.game = game;
+    this.id = id;
+    this.name = 'battle:' + id;
+    this.party = game.state.party.slice();
+    this.turn = 0;
+    this.hops = this.party.map(() => 0);
+    this.flash = 0;
+    this.flashMax = 1;
+    this.popups = [];
+    this.usedBeats = new Set();
+    this.phase = 'fight';
+    this.hits = []; // for tests: every judged hit
+    this.t = 0;
+  }
+
+  enter() { audio.setMode('battle'); }
+
+  // Judge a tap against the audio clock. One hit per beat. Returns null if this beat was used.
+  judge(t) {
+    const { prev, next } = audio.beats(t);
+    const j = judgeTap(t, prev.t, next.t);
+    j.index = j.useNext ? next.i : prev.i;
+    if (this.usedBeats.has(j.index)) return null;
+    this.usedBeats.add(j.index);
+    this.hits.push({ t, delta: j.delta, perfect: j.perfect });
+    return j;
+  }
+
+  // Shared feedback for a landed hit. Returns the acting party member's index.
+  landHit(j, label) {
+    const who = this.turn++ % this.party.length;
+    if (j.perfect) this.hops[who] = 1;
+    this.doFlash(j.perfect ? 0.7 : 0.3);
+    audio.stinger(j.perfect ? 'perfect' : 'good');
+    this.popups.push({ text: label, life: 0.8, max: 0.8, big: j.perfect });
+    return who;
+  }
+
+  doFlash(a) { if (!reducedMotion()) { this.flash = a; this.flashMax = a; } }
+
+  updateShared(dt) {
+    this.t += dt;
+    this.game.dialogue.update(dt);
+    this.flash = Math.max(0, this.flash - dt * 3);
+    this.hops = this.hops.map((h) => Math.max(0, h - dt * 3.5));
+    for (const p of this.popups) p.life -= dt;
+    this.popups = this.popups.filter((p) => p.life > 0);
+  }
+
+  // ---- drawing -------------------------------------------------------------
+  drawBackdrop(v) {
+    v.fillStyle = C.navy; v.fillRect(0, 0, VIEW_W, VIEW_H);
+    v.fillStyle = C.slate; v.fillRect(0, 118, VIEW_W, VIEW_H - 118);
+    v.fillStyle = C.ink; v.fillRect(0, 117, VIEW_W, 1);
+    // A few floor lines for depth.
+    v.fillStyle = C.navy;
+    for (const y of [126, 138, 152]) v.fillRect(0, y, VIEW_W, 1);
+  }
+
+  drawParty(v, now, actorIdx = -1) {
+    this.party.forEach((id, i) => {
+      const hop = this.hops[i];
+      const x = PARTY_X - Math.round(Math.sin(hop * Math.PI) * 14);
+      const y = partyY(i) - Math.round(Math.sin(hop * Math.PI) * 4);
+      const frame = (actorIdx === i || hop > 0) ? Math.floor(now * 6) % 2 : 0;
+      { const cv = spriteCv(id, 'left', frame); v.drawImage(cv, x, y - (cv.height - 16)); }
+    });
+  }
+
+  drawHp(v, x, y, w, hp, max) {
+    v.fillStyle = C.ink; v.fillRect(x - 1, y - 1, w + 2, 6);
+    v.fillStyle = C.slate; v.fillRect(x, y, w, 4);
+    const f = Math.max(0, hp) / max;
+    v.fillStyle = f > 0.5 ? C.green : f > 0.25 ? C.yellow : C.red;
+    v.fillRect(x, y, Math.round(w * f), 4);
+  }
+
+  drawFlash(v) {
+    if (this.flash <= 0) return;
+    v.fillStyle = `rgba(255,255,255,${(this.flash * 0.6).toFixed(3)})`;
+    v.fillRect(0, 0, VIEW_W, VIEW_H);
+  }
+
+  // The beat ring, drawn from the audio clock. Closes onto the target on every beat.
+  drawRing(ctx, cx, cy, r0 = 22, r1 = 48) {
+    const now = audio.now();
+    const ph = audio.phase(now);
+    const r = r0 + (r1 - r0) * (1 - ph);
+    const near = Math.abs(audio.offsetFromBeat(now)) < 0.09;
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = C.ink;
+    ctx.beginPath(); ctx.arc(cx, cy, r0, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = near ? C.yellow : C.white;
+    ctx.beginPath(); ctx.arc(cx, cy, r0, 0, Math.PI * 2); ctx.stroke();
+    if (near) { ctx.fillStyle = 'rgba(242,193,78,0.35)'; ctx.beginPath(); ctx.arc(cx, cy, r0 - 2, 0, Math.PI * 2); ctx.fill(); }
+    ctx.strokeStyle = C.yellow; ctx.lineWidth = 3;
+    ctx.globalAlpha = 0.35 + 0.65 * ph;
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  drawPopups(ctx, cx, cy) {
+    for (const p of this.popups) {
+      const a = Math.min(1, p.life / p.max * 2);
+      const rise = (1 - p.life / p.max) * 18;
+      ctx.globalAlpha = a;
+      text(ctx, p.text, cx, cy - rise, { px: p.big ? 24 : 18, color: p.big ? C.yellow : C.white, align: 'center', base: 'middle' });
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // A sprite with an optional white hit flash, in view pixels.
+  drawHurt(v, key, cv, x, y, w, h, hurt) {
+    v.drawImage(hurt > 0 ? whiteOf(key, cv) : cv, Math.round(x), Math.round(y), w, h);
+  }
+
+  partyCss(i) { return viewToCss(PARTY_X + 8, partyY(i) + 8); }
+
+  // Leave the fight: back to walk mode and the room.
+  leave() { audio.setMode('walk'); this.game.returnToRoom(); }
+
+  // Dialogue tap / use in end phases
+  onTap() { if (this.game.dialogue.active) this.game.dialogue.advance(); }
+  onKey(k) { if (k === 'use' && this.game.dialogue.active) this.game.dialogue.advance(); }
+
+  // The big-sprite helpers for subclasses
+  static big(id) { return ART.BIG[id]; }
+}

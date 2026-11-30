@@ -1,0 +1,274 @@
+// Boot, scene switching, the frame loop, transitions, and the test hook.
+import { COPY } from '../data/copy.js';
+import * as ART from '../data/art.js';
+import { AXES } from '../data/ideas.js';
+import { ROOM as BULLPEN } from '../data/rooms/bullpen.js';
+import { ROOM as STUDIO } from '../data/rooms/studio.js';
+import { ROOM as BOARDROOM } from '../data/rooms/boardroom.js';
+import { audio } from './audio.js';
+import { input } from './input.js';
+import { createState, toLink, fromLink } from './state.js';
+import { initScreen, resize, screen, beginFrame, resetButtons, hotspot, C, reducedMotion, windowBox, ui } from './render.js';
+import { Dialogue } from './dialogue.js';
+import { RoomScene } from './room.js';
+import { TitleScene } from './menus.js';
+import { ConceptFight } from './fight-concept.js';
+import { GotasecFight } from './fight-gotasec.js';
+import { CommitteeFight } from './fight-committee.js';
+import { EndingScene } from './ending.js';
+import { consShown } from './card.js';
+import { ConstructScene } from './construct.js';
+import { CardScene } from './cardscene.js';
+
+const FIGHTS = { concept: ConceptFight, gotasec: GotasecFight, committee: CommitteeFight };
+const ROOMS = { bullpen: BULLPEN, studio: STUDIO, boardroom: BOARDROOM };
+const TRANS = 0.5; // seconds for a full screen transition
+
+const canvas = document.getElementById('game');
+initScreen(canvas);
+input.attach(canvas);
+
+const game = {
+  state: createState({ axes: AXES }),
+  dialogue: null,
+  audio,
+  scene: null,
+  room: null,
+  trans: null,
+
+  setScene(s) {
+    if (this.scene && this.scene.exit) this.scene.exit();
+    this.scene = s;
+    input.release();
+    if (s.enter) s.enter();
+  },
+  // Close the screen, swap, open it again.
+  transition(then) {
+    input.enabled = false;
+    this.trans = { t: 0, then, switched: false };
+  },
+
+  // Straight into the bullpen. With `party` given (tests), it arrives already gathered.
+  startRoom(party = null) {
+    const st = this.state;
+    if (party) {
+      st.party = party.slice(0, BULLPEN.partySize || 4);
+      st.bench = ART.JOBS.filter((j) => !st.party.includes(j)).slice(0, 2);
+    }
+    this.goRoom('bullpen');
+  },
+  // Into a room by id; a room without recruits puts the party at its start, in a line.
+  goRoom(id) {
+    const R = ROOMS[id];
+    if (!R) return;
+    this.room = new RoomScene(this, R);
+    this.roomId = id;
+    this.transition(() => this.setScene(this.room));
+  },
+  // An exit's `to`: the next room, or the ending.
+  ride(to) {
+    if (to === 'ending') this.startEnding();
+    else this.goRoom(to);
+  },
+  startEnding() { this.transition(() => this.setScene(new EndingScene(this))); },
+  returnToRoom() { this.transition(() => this.setScene(this.room)); },
+
+  fightWon(id) { return FIGHTS[id] ? FIGHTS[id].won(this.state) : false; },
+  fightIntro(id) { return FIGHTS[id] && FIGHTS[id].intro ? FIGHTS[id].intro() : []; },
+  startFight(id, after) {
+    const F = FIGHTS[id];
+    if (!F) return;
+    this.transition(() => this.setScene(new F(this, after)));
+  },
+  startEncounter(id, after) {
+    audio.stinger('encounter');
+    this.startFight(id, after);
+  },
+  // Construction: a scene of its own (drag pieces onto the card). `after` runs when it is done.
+  startConstruct(after) { this.transition(() => this.setScene(new ConstructScene(this, after))); },
+  // The finished card. received: true when opened from somebody else's link.
+  startCard(opts = {}) { this.transition(() => this.setScene(new CardScene(this, opts))); },
+};
+game.dialogue = new Dialogue(() => game.state.agency, () => game.state.party);
+
+// Every user gesture: make sure audio is unlocked (iOS needs this inside the gesture).
+const unlockAudio = () => {
+  audio.unlock();
+  if (!audio.running) audio.start('walk');
+};
+input.firstGesture = unlockAudio;
+for (const ev of ['touchend', 'pointerup', 'keydown']) {
+  window.addEventListener(ev, () => { if (!audio.ctx || audio.ctx.state !== 'running') unlockAudio(); }, { passive: true });
+}
+
+// Route input: the speaker toggle first, then the scene.
+input.handler = {
+  onButton(id, t, p) {
+    if (id === 'mute') { audio.setMuted(!audio.muted); return; }
+    if (id.startsWith('choice:')) { game.dialogue.choose(id.slice(7)); return; }
+    game.scene && game.scene.onButton && game.scene.onButton(id, t, p);
+  },
+  onDown(p, t) { game.scene && game.scene.onDown && game.scene.onDown(p, t); },
+  onMove(p, t, start) { game.scene && game.scene.onMove && game.scene.onMove(p, t, start); },
+  onUp(p, t, start) { game.scene && game.scene.onUp && game.scene.onUp(p, t, start); },
+  onTap(p, t) { game.scene && game.scene.onTap && game.scene.onTap(p, t); },
+  onSwipe(d, t, s) { game.scene && game.scene.onSwipe && game.scene.onSwipe(d, t, s); },
+  onKey(k, t) {
+    if (game.dialogue.choosing && !game.trans) { game.dialogue.key(k); return; }
+    game.scene && game.scene.onKey && game.scene.onKey(k, t);
+  },
+};
+
+const onResize = () => { resize(); if (game.scene && game.scene.place) game.scene.place(); };
+window.addEventListener('resize', onResize);
+
+// ---- frame loop ---------------------------------------------------------------
+let last = performance.now();
+function frame(ms) {
+  const dt = Math.min(0.05, (ms - last) / 1000);
+  last = ms;
+  const now = ms / 1000;
+  const tr = game.trans;
+  if (tr) {
+    tr.t += dt;
+    if (!tr.switched && tr.t >= TRANS / 2) { tr.switched = true; tr.then(); }
+    if (tr.t >= TRANS) { game.trans = null; input.enabled = true; }
+  }
+  try {
+    if (game.scene && (!tr || tr.switched)) game.scene.update(dt, now);
+    beginFrame();
+    resetButtons();
+    if (game.scene) game.scene.draw(now);
+    drawSpeaker();
+    if (game.trans) drawTransition(game.trans.t / TRANS);
+  } catch (e) {
+    console.error(e);
+  }
+  requestAnimationFrame(frame);
+}
+
+function drawSpeaker() {
+  if (!game.scene) return;
+  const { ctx, L } = screen;
+  // Small, tucked into the top-right corner of the view, clear of the elevator tile.
+  const s = 28, x = L.viewX + L.viewW - s - 2, y = L.viewY + 2;
+  hotspot('mute', L.viewX + L.viewW - 44, L.viewY, 44, 44);
+  ctx.save();
+  ctx.translate(x, y); ctx.scale(s / 40, s / 40); ctx.translate(-x, -y);
+  ctx.globalAlpha = 0.85;
+  windowBox(ctx, x, y, 40, 40);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = audio.muted ? C.mid : C.white;
+  ctx.fillRect(x + 11, y + 16, 5, 8);
+  ctx.beginPath(); ctx.moveTo(x + 16, y + 16); ctx.lineTo(x + 23, y + 11); ctx.lineTo(x + 23, y + 29); ctx.lineTo(x + 16, y + 24); ctx.fill();
+  ctx.strokeStyle = audio.muted ? C.red : C.white; ctx.lineWidth = 2;
+  if (audio.muted) { ctx.beginPath(); ctx.moveTo(x + 26, y + 15); ctx.lineTo(x + 32, y + 25); ctx.moveTo(x + 32, y + 15); ctx.lineTo(x + 26, y + 25); ctx.stroke(); }
+  else { ctx.beginPath(); ctx.arc(x + 23, y + 20, 7, -0.8, 0.8); ctx.stroke(); }
+  ctx.restore();
+}
+
+// Bars close in from both sides, then open. Reduced motion: a plain fade.
+function drawTransition(p) {
+  const { ctx, L } = screen;
+  const k = p < 0.5 ? p * 2 : (1 - p) * 2; // 0 -> 1 -> 0
+  if (reducedMotion()) {
+    ctx.fillStyle = `rgba(20,18,31,${k.toFixed(3)})`;
+    ctx.fillRect(0, 0, L.cssW, L.cssH);
+    return;
+  }
+  const bars = 10, bh = Math.ceil(L.cssH / bars);
+  ctx.fillStyle = C.ink;
+  for (let i = 0; i < bars; i++) {
+    const w = Math.ceil(L.cssW * Math.min(1, k * 1.15));
+    ctx.fillRect(i % 2 ? L.cssW - w : 0, i * bh, w, bh);
+  }
+}
+
+// ---- boot ---------------------------------------------------------------------
+// Test skips: a full default party, earlier Cons won, a default card where needed.
+const DEFAULT_CARD = { bg: 'night', pic: 'team', line: 0, finish: 'gold', crooked: [], tweaks: [] };
+function preset(level) {
+  const st = game.state;
+  const order = (BULLPEN.recruits || []).map((r) => r.job);
+  st.party = (order.length ? order : ART.JOBS).slice(0, BULLPEN.partySize || 4);
+  st.bench = ART.JOBS.filter((j) => !st.party.includes(j)).slice(0, 2);
+  if (level >= 1) { st.cons.concept = true; audio.unlockLayer('concept'); st.taste.tone.funny = 2; st.taste.about.them = 1; }
+  if (level >= 2) { st.cons.construction = true; audio.unlockLayer('construction'); Object.assign(st.card, DEFAULT_CARD, { crooked: [], tweaks: [] }); }
+  if (level >= 3) { st.cons.consensus = true; audio.unlockLayer('consensus'); st.card.tweaks = ['dog']; st.loot = ['snowflake', 'invite']; }
+}
+
+const params = new URLSearchParams(location.search);
+const skip = params.get('skip');
+const linked = fromLink(location.hash);
+if (linked) {
+  // Opened from a card link: show that card. The card scene handles its own tap to open.
+  game.state = Object.assign(createState({ axes: AXES }), linked);
+  game.startCard({ received: true });
+} else if (skip === 'room') {
+  preset(0);
+  game.startRoom(game.state.party);
+} else if (skip === 'gather') {
+  game.startRoom();
+} else if (skip === 'studio') {
+  preset(1); game.goRoom('studio');
+} else if (skip === 'boardroom') {
+  preset(2); game.goRoom('boardroom');
+} else if (skip === 'ending') {
+  preset(3); game.startEnding();
+} else if (skip === 'card') {
+  preset(3); game.startCard();
+} else {
+  game.setScene(new TitleScene(game));
+}
+requestAnimationFrame(frame);
+
+// ---- test hook ------------------------------------------------------------------
+window.__game = {
+  get state() { return game.state; },
+  get scene() { return game.scene ? game.scene.name : null; },
+  get sceneObj() { return game.scene; },
+  get room() { return game.room; },
+  get dialogue() { return game.dialogue; },
+  get transitioning() { return !!game.trans; },
+  audio,
+  layout: () => screen.L,
+  buttons: () => ui.buttons.map((b) => ({ ...b })),
+  get roomId() { return game.roomId; },
+  consShown,
+  exitOpen: () => { const r = game.room; const t = r && r.room.things.find((q) => q.kind === 'exit'); return !!(t && r.isOpen(t)); },
+  exitAnnounced: () => { const r = game.room; return !!(r && r.announced && r.announced.has('elevator')); },
+  toLink: () => toLink(game.state),
+  fromLink,
+  debug: {
+    startFight(id) { game.startFight(id); },
+    goRoom(id) { game.goRoom(id); },
+    startEnding() { game.startEnding(); },
+    // Win the Concept fight without playing it (whatever shape fight-concept.js is in).
+    winConcept() {
+      const st = game.state;
+      st.cons.concept = true; audio.unlockLayer('concept');
+      game.dialogue.lines = []; game.dialogue.onDone = null;
+      audio.setMode('walk');
+      if (game.room) game.setScene(game.room);
+    },
+    // End the current turn battle now: 'win' or 'timeout'.
+    endBattle(kind = 'win') {
+      const s = game.scene;
+      if (s && s.b && s.end) { s.b.done = kind; if (kind === 'win') s.b.hp = 0; else s.b.clock = 0; s.end(kind); }
+    },
+    // Make the CEO's gamble come out a given way in the current turn battle.
+    rng(v) { if (game.scene) game.scene.rng = () => v; },
+    warp(x, y, dir) { if (game.room) game.room.warp(x, y, dir); },
+    // Pick a leader / add a member instantly (no walking, no dialogue).
+    pick(job) { const r = game.room && game.room.recruits.find((q) => q.job === job); return r ? game.room.pick(r) : false; },
+    recruit(job) { const r = game.room && game.room.recruits.find((q) => q.job === job); return r ? game.room.join(r) : false; },
+    tapTile(x, y) { return game.room ? game.room.tapTile(x, y) : false; },
+    // Answer/tap instantly in the current fight (not judged on the beat).
+    winFight() {
+      const s = game.scene;
+      if (s && s.hp !== undefined) { s.hp = 1; if (s.answer) s.answer(true, audio.nearestBeat().t); else s.hit(audio.nearestBeat().t); }
+    },
+    finishDialogue() { let n = 0; while (game.dialogue.active && n++ < 100) { game.dialogue.advance(); } },
+    unlockAudio,
+  },
+};

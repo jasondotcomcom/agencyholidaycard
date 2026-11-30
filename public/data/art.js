@@ -1,0 +1,1202 @@
+// The art. Owned by the designer. The engine reads, never edits.
+// 16-bit set: everything is rows of palette characters. Tiles and icons are 16x16; people are
+// SPRITE_W x SPRITE_H. '.' is transparent. A palette value may be any CSS colour.
+// The engine must only use these exports: TILE, SPRITE_W, SPRITE_H, PORTRAIT, PALETTE, TILES, JOBS, sprite(), portrait(), BIG, ICONS.
+
+export const TILE = 16;
+
+export const PALETTE = {
+  '.': null,
+  k: '#14121f', // ink
+  w: '#f4efe6', // paper
+  l: '#c9cbd6', // light grey
+  m: '#8a8fa3', // mid grey
+  f: '#6f7691', // carpet
+  h: '#3d4466', // slate
+  H: '#2b3050', // dark slate
+  s: '#f0c4a0', t: '#c08a62', u: '#7a4f35', // skin
+  d: '#6b4630', D: '#a9744a', // wood
+  r: '#d8383a', R: '#8f2130', // holiday red
+  g: '#2f9e5b', G: '#1c5c3c', // pine
+  b: '#3b6fd6', n: '#1f2a56', // blue, navy
+  y: '#f2c14e', o: '#e07b39', // gold, orange
+  p: '#8d5bd1', c: '#7fd0e0', // purple, ice
+};
+
+const mirror = (rows) => rows.map((r) => [...r].reverse().join(''));
+const blank = (n) => Array.from({ length: n }, () => '.'.repeat(16));
+
+// ---------------------------------------------------------------- tiles ----
+const WALL_FOOT = ['llllllllllllllll', 'DDDDDDDDDDDDDDDD', 'DDDDDDDDDDDDDDDD'];
+const DESK_BASE = [
+  'kkkkkkkkkkkkkkkk',
+  'kddddddddddddddk',
+  'kddddddddddddddk',
+  'kdkkkkkkkkkkkkdk',
+  'kk............kk',
+];
+
+const tableL = [
+  '................',
+  '................',
+  '................',
+  '..kkkkkkkkkkkkkk',
+  '.kDDDDDDDDDDDDDD',
+  'kDDyyDDDDDrrDDDD',
+  'kDDyyDDDDDrrDDDD',
+  'kDDDDDDccDDDDDDD',
+  'kDDDDDDccDDDDyyD',
+  'kDDDDDDDDDDDDyyD',
+  '.kDDDDDDDDDDDDDD',
+  '..kkkkkkkkkkkkkk',
+  '..kddddddddddddd',
+  '..kkkkkkkkkkkkkk',
+  '...kdk..........',
+  '...kkk..........',
+];
+
+export const TILES = {
+  floor: [
+    'ffffffffffffffff', 'ffffffffffffffff', 'fffmffffffffffff', 'ffffffffffffffff',
+    'ffffffffffffffff', 'ffffffffffhfffff', 'ffffffffffffffff', 'ffffffffffffffff',
+    'ffffffffffffffff', 'fffffmffffffffff', 'ffffffffffffffff', 'ffffffffffffmfff',
+    'ffffffffffffffff', 'ffhfffffffffffff', 'ffffffffffffffff', 'ffffffffffffffff',
+  ],
+  floor2: [
+    'ffffffffffffffff', 'fffffffffffmffff', 'ffffffffffffffff', 'ffffffffffffffff',
+    'ffhfffffffffffff', 'ffffffffffffffff', 'fffffffmffffffff', 'ffffffffffffffff',
+    'ffffffffffffffhf', 'ffffffffffffffff', 'fffmffffffffffff', 'ffffffffffffffff',
+    'ffffffffffffffff', 'fffffffffhffffff', 'ffffffffffffffff', 'fmffffffffffffff',
+  ],
+  rug: [
+    'RRRRRRRRRRRRRRRR', 'RrrrrrrrrrrrrrrR', 'RryrrrrrrrrrryrR', 'RrrrrrrrrrrrrrrR',
+    'RrrrrrrrrrrrrrrR', 'RrrrrrryyrrrrrrR', 'RrrrrryrryrrrrrR', 'RrrrryrrrryrrrrR',
+    'RrrrryrrrryrrrrR', 'RrrrrryrryrrrrrR', 'RrrrrrryyrrrrrrR', 'RrrrrrrrrrrrrrrR',
+    'RrrrrrrrrrrrrrrR', 'RryrrrrrrrrrryrR', 'RrrrrrrrrrrrrrrR', 'RRRRRRRRRRRRRRRR',
+  ],
+  wallTop: [
+    ...Array.from({ length: 14 }, () => 'nnnnnnnnnnnnnnnn'),
+    'HHHHHHHHHHHHHHHH', 'kkkkkkkkkkkkkkkk',
+  ],
+  wall: [
+    'llllllllllllllll',
+    ...Array.from({ length: 12 }, () => 'wwwwwwwwwwwwwwww'),
+    ...WALL_FOOT,
+  ],
+  window: [
+    'llllllllllllllll',
+    'wwwwwwwwwwwwwwww',
+    'wkkkkkkkkkkkkkkw',
+    'wknnnnnnknnwnnkw',
+    'wknwnnnnknnnnnkw',
+    'wknnnnwnknnnnwkw',
+    'wknnnnnnknwnnnkw',
+    'wkkkkkkkkkkkkkkw',
+    'wknnwnnnknnnnnkw',
+    'wknnnnnnknnnwnkw',
+    'wknnnnnwknwnnnkw',
+    'wkkkkkkkkkkkkkkw',
+    'wwwwwwwwwwwwwwww',
+    ...WALL_FOOT,
+  ],
+  boardL: [
+    'llllllllllllllll',
+    'wwwwwwwwwwwwwwww',
+    'wwkkkkkkkkkkkkkk',
+    'wwkwwwwwwwwwwwww',
+    'wwkwrrrwwwwgggww',
+    'wwkwrwwwwwwgwwww',
+    'wwkwrrrwwwwgggww',
+    'wwkwwwwwwwwwwwww',
+    'wwkwbbbbwbbbwbbw',
+    'wwkwwwwwwwwwwwww',
+    'wwkkkkkkkkkkkkkk',
+    'wwwwmmmmmmmmmmmm',
+    'wwwwwwwwwwwwwwww',
+    ...WALL_FOOT,
+  ],
+  boardR: [
+    'llllllllllllllll',
+    'wwwwwwwwwwwwwwww',
+    'kkkkkkkkkkkkkkww',
+    'wwwwwwwwwwwwwkww',
+    'wyyywwwwpppwwkww',
+    'wywwwwwwpwwwwkww',
+    'wyyywwwwpppwwkww',
+    'wwwwwwwwwwwwwkww',
+    'bwbbbbwbbwwwwkww',
+    'wwwwwwwwwwwwwkww',
+    'kkkkkkkkkkkkkkww',
+    'mmmmmmmmmmmmwwww',
+    'wwwwwwwwwwwwwwww',
+    ...WALL_FOOT,
+  ],
+  elevator: [
+    'llllllllllllllll',
+    'wwwwwwwyywwwwwww',
+    'wkkkkkkkkkkkkkkw',
+    ...Array.from({ length: 13 }, () => 'wklmmmmkkmmmmlkw'),
+  ],
+  plant: [
+    '................',
+    '......gg..g.....',
+    '....gGgg.gg.....',
+    '...gggGgggGg....',
+    '...gGggggGgg....',
+    '....ggGgggg.g...',
+    '...gggggGggGg...',
+    '....gGgggGgg....',
+    '.....ggGggg.....',
+    '......kddk......',
+    '....kkkkkkkk....',
+    '....kooooook....',
+    '....kooooook....',
+    '.....kooook.....',
+    '.....kooook.....',
+    '......kkkk......',
+  ],
+  coffee: [
+    '................',
+    '...kkkkkkkkkk...',
+    '...kmmmmmmmmk...',
+    '...kmkkkkkkmk...',
+    '...kmkcccckmk...',
+    '...kmkkkkkkmk...',
+    '...kmmmrmmymk...',
+    '...kmmmmmmmmk...',
+    '...kkkkkkkkkk...',
+    '...kHHkwwkHHk...',
+    '...kHHkwwkHHk...',
+    '...kkkkkkkkkk...',
+    '..kDDDDDDDDDDk..',
+    '..kDDDDDDDDDDk..',
+    '..kddddddddddk..',
+    '..kkkkkkkkkkkk..',
+  ],
+  tree: [
+    '.......yy.......',
+    '.......yy.......',
+    '......kggk......',
+    '.....kgggGk.....',
+    '.....kgrggk.....',
+    '....kggggGgk....',
+    '....kgGggyGk....',
+    '...kggggggGgk...',
+    '...kgyggGgrGk...',
+    '..kggGggggggGk..',
+    '..kgrgggyggGgk..',
+    '..kkkkkkkkkkkk..',
+    '......kddk......',
+    '......kddk......',
+    '.....krrrrk.....',
+    '.....kkkkkk.....',
+  ],
+  deskPC: [
+    '................',
+    '...kkkkkkkkkk...',
+    '...kcccccccck...',
+    '...kcwwccccck...',
+    '...kcccccccck...',
+    '...kkkkkkkkkk...',
+    '......kmmk......',
+    'kkkkkkkkkkkkkkkk',
+    'kDDDDDDDDDDDDDDk',
+    'kDDDDDDwwwDDDDDk',
+    'kDDDDDDDDDDDDDDk',
+    ...DESK_BASE,
+  ],
+  desk: [
+    '................',
+    '................',
+    '................',
+    '................',
+    '..........kkk...',
+    '..........krkk..',
+    '..........krk...',
+    'kkkkkkkkkkkkkkkk',
+    'kDwwwwDDDDDDDDDk',
+    'kDwwwwDDDDDDyyDk',
+    'kDDDDDDDDDDDDDDk',
+    ...DESK_BASE,
+  ],
+  chair: [
+    '................',
+    '................',
+    '....kkkkkkkk....',
+    '....kbbbbbbk....',
+    '....kbbbbbbk....',
+    '....kbbbbbbk....',
+    '....kbbbbbbk....',
+    '....kkkkkkkk....',
+    '...kbbbbbbbbk...',
+    '...kkkkkkkkkk...',
+    '.......kk.......',
+    '.......kk.......',
+    '....kkkkkkkk....',
+    '...kk..kk..kk...',
+    '...k...kk...k...',
+    '................',
+  ],
+  tableL,
+  tableR: mirror(tableL),
+  chest: [
+    '................',
+    '................',
+    '................',
+    '......yy.yy.....',
+    '.....y.yyy.y....',
+    '..kkkkkyykkkkk..',
+    '..krrrryyrrrrk..',
+    '..kkkkkyykkkkk..',
+    '..kRRRRyyRRRRk..',
+    '..krrrryyrrrrk..',
+    '..krrrryyrrrrk..',
+    '..krrrryyrrrrk..',
+    '..krrrryyrrrrk..',
+    '..kkkkkkkkkkkk..',
+    '................',
+    '................',
+  ],
+  chestOpen: [
+    '................',
+    '......y..y......',
+    '....y..yy..y....',
+    '.......yy.......',
+    '..kkkkkkkkkkkk..',
+    '..kwwwwwwwwwwk..',
+    '..kkkkkkkkkkkk..',
+    '..kRRRRyyRRRRk..',
+    '..krrrryyrrrrk..',
+    '..krrrryyrrrrk..',
+    '..krrrryyrrrrk..',
+    '..krrrryyrrrrk..',
+    '..kkkkkkkkkkkk..',
+    '................',
+    '................',
+    '................',
+  ],
+};
+
+// ----------------------------------------------------------- characters ----
+// 16-bit cast, drawn by hand. A walking sprite is 16 wide by 24 tall: a head (15 rows, three views)
+// on a shared body (9 rows), plus a few overlay rows where something hangs over the body (a beard,
+// a tie). Each character has their own small palette. Every character also has a 32x32 portrait
+// for dialogue, painted at double the detail.
+export const SPRITE_W = 16;
+export const SPRITE_H = 24;
+export const PORTRAIT = 32;
+
+const hx = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const toHex = (...v) => '#' + v.map((n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0')).join('');
+const mix = (a, b, t) => { const A = hx(a), B = hx(b); return toHex(...A.map((n, i) => n + (B[i] - n) * t)); };
+
+// Extra colours get their own palette characters as they are needed.
+let nextKey = 0xc0;
+const keyOf = new Map();
+function key(color) {
+  if (!keyOf.has(color)) { const ch = String.fromCharCode(nextKey++); keyOf.set(color, ch); PALETTE[ch] = color; }
+  return keyOf.get(color);
+}
+const SHADOW = { m: key('rgba(20,18,31,0.28)') };
+const INK = '#15121c';
+
+const SKINS = {
+  light: { a: '#ffd9b5', b: '#f0b78c', c: '#c98562', p: '#f08f86' },
+  tan: { a: '#e8b088', b: '#cf8f63', c: '#a36a45', p: '#e07a6a' },
+  deep: { a: '#b07a52', b: '#8d5a3a', c: '#6b4029', p: '#b0564a' },
+};
+const BASE = { k: INK, w: '#ffffff', e: '#1b1830', R: '#7a2f2a' };
+const NAVY = { J: '#4a5fb0', j: '#27356b', q: '#17204a' };
+
+const LEGS = ['..kJjjjkkjjjqk..', '..kJjjqk.kjjqk..', '..kWWsk..kWssk..', '..kkkkk..kkkkk..'];
+const LEGS_STEP = ['..kJjjjkkjjjqk..', '..kWWsk.kjjjqk..', '..kkkkk..kWssk..', '.........kkkkk..'];
+const SIDE = ['.....kJjjjqk....', '.....kJjjjqk....', '....kWWWsssk....', '....kkkkkkkk....'];
+const SIDE_STEP = ['....kJjjkjjqk...', '...kJjjk.kjjqk..', '..kWWsk...kWssk.', '..kkkkk...kkkkk.'];
+const FRONT = (sleeve) => ['.kTTtttttttttuk.', 'kTTtttttttttttuk', sleeve, 'kabkttttttttkbck', '.kktttttttttukk.'];
+const PROFILE = (arm) => ['....kTtttttuk...', '....kTtuuttuk...', arm, '....kTtbcttuk...', '....kkttttukk...'];
+const BODY = {
+  tee: { front: FRONT('kabTttttttttubck'), side: PROFILE('....kTtbcttuk...') },
+  long: { front: FRONT('kTttttttttttttuk'), side: PROFILE('....kTtuuttuk...') },
+};
+const UP_SHORT = ['kIHHHHHHHHHHHHhk', 'kIHHHHHHHHHHHHhk', 'kaHHHHHHHHHHHhak', 'kaHHHHHHHHHHHhak', '.khHHHHHHHHHHhk.', '.kchhhhhhhhhhck.', '..kcbbbbbbbbck..', '...kkcbbbbckk...', '....kkbbbbkk....'];
+const FACE = ['kabbwebbbbewbbak', 'kabbwebabbewbbak', '.kbpbbbbcbbbpbk.'];
+
+const CAST = {
+  // Jason: green ball cap, grey at the sides, tortoise glasses, big red beard, dark tee, white sneakers.
+  copywriter: {
+    skin: 'light', body: 'tee',
+    pal: { G: '#7fd69a', g: '#3fa66a', h: '#23704a', H: '#154a33', m: '#b9bccb', n: '#7d8196', d: '#4a3426', O: '#f7a45a', o: '#dd6f2c', r: '#a8461a', R: '#6e2a10', f: '#8a5630', F: '#3d2412', y: '#ffd24d', T: '#6b7088', t: '#474b61', u: '#2c2f42', J: '#5a6fb0', j: '#36457c', q: '#222c55', W: '#ffffff', s: '#cfd3de' },
+    down: ['................', '.....kkkkkk.....', '...kkGGGgggkk...', '..kGGGggggghhk..', '..kGgggyygghhk..', '.kkggggggggghkk.', '.kHhhhhhhhhhhHk.', '..kHHHHHHHHHHk..', '.kmFfffFFfffFmk.', 'kanFwebFFbewFnak', 'kaoFwebabbewFoak', '.kooFfFacFfFook.', '.koOOorrrroOork.', '.koOOooRRooOork.', '..koOooooooork..'],
+    left: ['................', '.....kkkkkk.....', '...kkGGgggggkk..', '..kGGggggggghhk.', '..kGggggggggghk.', '.kkggggggggghhk.', 'kHHhhhhhhhhhhhk.', '.kkkHHHHHHmmnk..', '..kFFFFabbmmnk..', '.kaFweFfffamnk..', 'kaaFweFbbbacnk..', '.kooFFFoobbbnk..', '.kOOooorooobk...', '.kOOoooroooork..', '..kOooooooork...'],
+    up: ['................', '.....kkkkkk.....', '...kkggggggkk...', '..kGggggggghhk..', '..kGgggggggghk..', '.kkggggggggghkk.', '.kghhhhhhhhhhgk.', '.kmmnddddddnmmk.', 'kamnddddddddnmak', 'kamnnddddddnnmak', '.kbnnnddddnnnbk.', '.kcbbbbbbbbbbck.', '..kcbbbbbbbbck..', '...kkcbbbbckk...', '....kkbbbbkk....'],
+    over: { down: { 15: '....koOoooork...', 16: '.....koOooork...', 17: '......koorrk....', 18: '.......kkkk.....' }, left: { 15: '...kOooork......', 16: '....koork.......', 17: '.....kkk........' } },
+    face: { hair: 'cap', cap: ['#7fd69a', '#3fa66a', '#23704a', '#154a33'], sides: ['#b9bccb', '#7d8196'], glasses: ['#8a5630', '#3d2412'], beard: ['#f7a45a', '#dd6f2c', '#a8461a', '#6e2a10'], top: 'tee' },
+  },
+  // Ice-blonde bob, round black glasses, black turtleneck, red shoes.
+  artdirector: {
+    skin: 'tan', body: 'long',
+    pal: { I: '#d6f4fa', H: '#8fd6e6', h: '#56a5c0', F: '#1f1c2b', T: '#4a4e66', t: '#2e3146', u: '#1c1e2e', J: '#3a3d52', j: '#23253a', q: '#15161f', W: '#ff6b6b', s: '#d8383a' },
+    down: ['................', '.....kkkkkk.....', '...kkIIIHHHkk...', '..kIIIHHHHHHhk..', '.kIIHHHHHHHHHhk.', '.kIHHHHHHHHHHhk.', 'kIHHHhHHHHhHHHhk', 'kIHHhbbhhbbhHHhk', 'kIHFFFFFFFFFFHhk', 'kIHFwebFFbewFHhk', 'kIHFwebabbewFHhk', 'kIHbFFFbcFFFbHhk', 'kIHbbbbRRbbbbHhk', 'kIHhbbbbbbbbhHhk', '.kkkkcbbbbckkkk.'],
+    left: ['................', '.....kkkkkk.....', '...kkIIHHHHkk...', '..kIIHHHHHHHhk..', '.kIIHHHHHHHHHhk.', '.kIHHHHHHHHHHhk.', '.kIHhHHHHHHHHhk.', '.khbbhHHHHHHHhk.', '.kFFFFHHHHHHHhk.', 'kaFweFFFHHHHHhk.', 'kaFweFbHHHHHHhk.', '.kbFFFbHHHHHHhk.', '.kbRbbbHHHHHHhk.', '.kbbbbbhHHHHhhk.', '..kkcbbkkkkkkk..'],
+    up: ['................', '.....kkkkkk.....', '...kkIIHHHHkk...', '..kIIHHHHHHHhk..', '.kIIHHHHHHHHHhk.', '.kIHHHHHHHHHHhk.', 'kIHHHHHHHHHHHHhk', 'kIHHHHHHHHHHHHhk', 'kIHHHhHHHHhHHHhk', 'kIHHHhHHHHhHHHhk', 'kIHHHHHHHHHHHHhk', 'kIHHHHHHHHHHHHhk', 'kIHHHHHHHHHHHhhk', 'khHHHHHHHHHHHhhk', '.kkkkkkkkkkkkkk.'],
+    face: { hair: 'bob', glasses: ['#2a2638', '#15121c'], mouth: 'smile', top: 'turtleneck' },
+  },
+  // Side part, big grin, navy suit, red tie.
+  suit: {
+    skin: 'light', body: 'long',
+    pal: { I: '#b9814f', H: '#7a4e2d', h: '#4f3019', r: '#e04848', x: '#a32a2a', T: '#4a5fb0', t: '#27356b', u: '#17204a', ...NAVY, W: '#7a4e2d', s: '#4f3019' },
+    down: ['................', '.....kkkkkk.....', '...kkIIHHHHkk...', '..kIIIHHHHHHhk..', '.kIIHHHHHHHHHhk.', '.kIHHHHHHHHHHhk.', 'kIHHHHHhhbbbHHhk', 'kHHhhhbbbbbbbHhk', 'kHbhhbbbbbhhbbhk', ...FACE, '.kbbbwwwwwwbbck.', '..kbbbRRRRbbck..', '...kkcbbbbckk...'],
+    left: ['................', '.....kkkkkk.....', '...kkIIHHHHkk...', '..kIIHHHHHHHhk..', '.kIIHHHHHHHHHhk.', '.kIHHHHHHHHHHhk.', '.kHhbbbhHHHHHhk.', '.kbbbbbbhHHHHhk.', '.kbhhbbbbhHHHhk.', 'kabwebbbbahHHhk.', 'kaawebbbbachHhk.', '.kbbpbbbbbbchhk.', '.kwwwbbbbbbck...', '..kRRbbbbbck....', '...kkcbbbkk.....'],
+    up: ['................', '.....kkkkkk.....', '...kkIIHHHHkk...', '..kIIHHHHHHHhk..', '.kIIHHHHHHHHHhk.', '.kIHHHHHHHHHHhk.', ...UP_SHORT],
+    over: { down: { 15: '......wrrw......', 16: '.......rr.......', 17: '.......rx.......' } },
+    face: { hair: 'sidepart', mouth: 'grin', top: 'suit' },
+  },
+  // Flat top, gold glasses, green sweater vest over a white shirt, khakis.
+  strategist: {
+    skin: 'deep', body: 'long',
+    pal: { I: '#55506a', H: '#2d2a3c', h: '#1a1826', F: '#f2c14e', l: '#cfd3de', T: '#6fd08d', t: '#2f9e5b', u: '#1f6e3f', J: '#d9b888', j: '#b08a5a', q: '#7d5f3a', W: '#8a5a3a', s: '#5a3a22' },
+    down: ['................', '................', '...kkkkkkkkkk...', '..kIIHHHHHHHhk..', '.kIIHHHHHHHHHhk.', '.kIHHHHHHHHHHhk.', 'kHHhhhhhhhhhhHhk', 'kHbbbbbbbbbbbbhk', 'kabFFFFbbFFFFbak', 'kabFweFFFFewFbak', 'kabFweFabFewFbak', '.kbpFFFbcFFFpbk.', '.kbbbbbRRbbbbck.', '..kbbbbbbbbbck..', '...kkcbbbbckk...'],
+    left: ['................', '................', '...kkkkkkkkkk...', '..kIIHHHHHHHhk..', '.kIIHHHHHHHHHhk.', '.kIHHHHHHHHHHhk.', '.kHhhhhhHHHHHhk.', '.kbbbbbbhHHHHhk.', '.kFFFFbbbhHHHhk.', 'kaFweFFFFahHHhk.', 'kaFweFbbbachHhk.', '.kbFFFpbbbbchhk.', '.kbRbbbbbbbck...', '..kbbbbbbbck....', '...kkcbbbkk.....'],
+    up: ['................', '................', '...kkkkkkkkkk...', '..kIIHHHHHHHhk..', '.kIIHHHHHHHHHhk.', '.kIHHHHHHHHHHhk.', ...UP_SHORT],
+    over: { down: { 15: '......wwww......', 16: 'kwww........wwlk', 17: 'kwww........wwlk' }, up: { 16: 'kwww........wwlk', 17: 'kwww........wwlk' }, left: { 16: '.......wl.......', 17: '.......wl.......' } },
+    face: { hair: 'flat', glasses: ['#f2c14e', '#b8862b'], mouth: 'smile', top: 'vest' },
+  },
+  // Purple hood, up.
+  technologist: {
+    skin: 'tan', body: 'long',
+    pal: { I: '#c4a5f0', H: '#8d5bd1', h: '#5e3a99', d: '#3a2a22', T: '#b18cf0', t: '#8d5bd1', u: '#5e3a99', J: '#4a5078', j: '#2b3050', q: '#1a1d33', W: '#ffffff', s: '#cfd3de' },
+    down: ['.....kkkkkk.....', '...kkIIHHHHkk...', '..kIIIHHHHHHhk..', '.kIIHHHHHHHHHhk.', '.kIHHHHHHHHHHhk.', 'kIHHHhhhhhhHHHhk', 'kIHHhddddddhHHhk', 'kIHhdbbbbbbdhHhk', 'kIHhbbbbbbbbhHhk', 'kIHhwebbbbewhHhk', 'kIHhwebabbewhHhk', 'kIHhpbbbcbbphHhk', 'kIHHhbbRRbbhHHhk', '.kHHHhhhhhhHHhk.', '..kkHHHHHHHHkk..'],
+    left: ['.....kkkkkk.....', '...kkIIHHHHkk...', '..kIIHHHHHHHhk..', '.kIIHHHHHHHHHhk.', '.kIHHHHHHHHHHHhk', '.kHhhhHHHHHHHHhk', '.khddhHHHHHHHHhk', '.kbbbbhHHHHHHHhk', '.kbbbbhHHHHHHHhk', 'kawebbhHHHHHHHhk', 'kawebbhHHHHHHHhk', 'kaapbbhHHHHHHhk.', '.kbRbbhHHHHHHhk.', '.kHhhhHHHHHHhk..', '..kkHHHHHHHkk...'],
+    up: ['.....kkkkkk.....', '...kkIIHHHHkk...', '..kIIHHHHHHHhk..', '.kIIHHHHHHHHHhk.', '.kIHHHHHHHHHHhk.', 'kIHHHHHHHHHHHHhk', 'kIHHHHHHHHHHHHhk', 'kIHHHHHHHHHHHHhk', 'kIHHHHHHHHHHHHhk', 'kIHHHHHHHHHHHHhk', 'kIHHHHHHHHHHHHhk', 'kIHHHHHHHHHHHHhk', 'kIHHHHHHhHHHHHhk', '.kHHHHHHhHHHHhk.', '..kkHHHHHHHHkk..'],
+    over: { down: { 15: '......w..w......', 16: '......w..w......', 18: '....kuuuuuuk....' } },
+    face: { hair: 'hood', tuft: '#3a2a22', mouth: 'smile', top: 'hoodie' },
+  },
+  // Top bun, red blazer, gold earrings.
+  ceo: {
+    skin: 'tan', body: 'long',
+    pal: { I: '#5a4f80', H: '#2b2440', h: '#171228', y: '#f2c14e', r: '#d8383a', T: '#ff7a7a', t: '#d8383a', u: '#9c1f2b', J: '#5a4f80', j: '#2b2440', q: '#171228', W: '#3a3355', s: '#171228' },
+    down: ['......kkkk......', '.....kIHHhk.....', '...kkkHHHhkkk...', '..kIIHHHHHHHhk..', '.kIIHHHHHHHHHhk.', '.kIHHHHHHHHHHhk.', 'kIHHHhhbbhhHHHhk', 'kHHhbbbbbbbbhHhk', 'kHbhhbbbbbhhbbhk', 'kabbwebbbbewbbak', 'kabbwebabbewbbak', 'ykbpbbbbcbbbpbky', '.kbbbbbrrbbbbck.', '..kbbbbbbbbbck..', '...kkcbbbbckk...'],
+    left: ['........kkkk....', '.......kIHHhk...', '...kkkkkHHhkk...', '..kIIHHHHHHHhk..', '.kIIHHHHHHHHHhk.', '.kIHHHHHHHHHHhk.', '.kHhbbbhHHHHHhk.', '.kbbbbbbhHHHHhk.', '.kbhhbbbbhHHHhk.', 'kabwebbbbahHHhk.', 'kaawebbbbachHhk.', '.kbbpbbbbybchhk.', '.krbbbbbbbbck...', '..kbbbbbbbck....', '...kkcbbbkk.....'],
+    up: ['......kkkk......', '.....kIHHhk.....', '...kkkHHHhkkk...', '..kIIHHHHHHHhk..', '.kIIHHHHHHHHHhk.', '.kIHHHHHHHHHHhk.', ...UP_SHORT],
+    over: { down: { 15: '......wwww......', 16: '.......ww.......', 17: '.......y........' } },
+    face: { hair: 'bun', mouth: 'lipstick', earrings: true, top: 'blazer' },
+  },
+  // Balding, orange polo, lanyard, mouth already open.
+  gotasec: {
+    skin: 'light', body: 'tee',
+    pal: { I: '#b9814f', H: '#7a4e2d', h: '#4f3019', T: '#ffa35c', t: '#e07b39', u: '#a8521f', ...NAVY, W: '#7a4e2d', s: '#4f3019' },
+    down: ['................', '.....kkkkkk.....', '...kkaaabbbkk...', '..kaaabbbbbbck..', '.kaabbbbbbbbbck.', '.kabbbbbbbbbbck.', 'kHhbbbbbbbbbbhHk', 'kHhbbbbbbbbbbhHk', 'kHbhhbbbbbhhbbHk', ...FACE, '.kbbbRRRRRRbbck.', '..kbbbRwwRbbck..', '...kkcbbbbckk...'],
+    left: ['................', '.....kkkkkk.....', '...kkaabbbbkk...', '..kaabbbbbbbck..', '.kaabbbbbbbbbck.', '.kabbbbbbbbbbck.', '.kbbbbbbbhHHHhk.', '.kbbbbbbbhHHHhk.', '.kbhhbbbbbhHHhk.', 'kabwebbbbahHHhk.', 'kaawebbbbachHhk.', '.kbbpbbbbbbchhk.', '.kRRRbbbbbbck...', '..kRwbbbbbck....', '...kkcbbbkk.....'],
+    up: ['................', '.....kkkkkk.....', '...kkaaabbbkk...', '..kaaabbbbbbck..', '.kaabbbbbbbbbck.', '.kabbbbbbbbbbck.', 'kHhbbbbbbbbbbhHk', 'kHHhhbbbbbbhhHHk', 'kaHHHhhhhhhHHHak', 'kaHHHHHHHHHHHhak', '.khHHHHHHHHHHhk.', '.kchhhhhhhhhhck.', '..kcbbbbbbbbck..', '...kkcbbbbckk...', '....kkbbbbkk....'],
+    over: { down: { 15: '.....w....w.....', 16: '.......w........', 17: '.......w........', 18: '......ww........' } },
+    face: { hair: 'balding', mouth: 'open', top: 'polo' },
+  },
+};
+
+export const JOBS = ['copywriter', 'artdirector', 'suit', 'strategist', 'technologist', 'ceo'];
+
+const palOf = (C) => ({ ...BASE, ...SKINS[C.skin], ...C.pal });
+const cache = new Map();
+// id: one of JOBS, or 'gotasec'. dir: 'down' | 'up' | 'left' | 'right'. frame: 0 | 1 (0 is standing).
+// Returns SPRITE_H rows of SPRITE_W characters.
+export function sprite(id, dir = 'down', frame = 0) {
+  const k = `${id}/${dir}/${frame ? 1 : 0}`;
+  if (cache.has(k)) return cache.get(k);
+  const C = CAST[id] || CAST.gotasec;
+  const view = dir === 'right' ? 'left' : dir;
+  const body = BODY[C.body];
+  let legs = view === 'left' ? (frame ? SIDE_STEP : SIDE) : (frame ? LEGS_STEP : LEGS);
+  if (view === 'up' && frame) legs = mirror(legs);
+  let rows = [...C[view], ...(view === 'left' ? body.side : body.front), ...legs];
+  const over = C.over && C.over[view];
+  if (over) for (const [r, s] of Object.entries(over)) rows[r] = [...rows[r]].map((ch, i) => (s[i] === '.' ? ch : s[i])).join('');
+  const pal = palOf(C);
+  rows = rows.map((r) => [...r].map((ch) => (ch === '.' ? '.' : key(pal[ch] || '#ff00ff'))).join(''));
+  if (dir === 'right') rows = mirror(rows);
+  cache.set(k, rows);
+  return rows;
+}
+
+// Portraits: 32x32, shown when someone speaks. Returns PORTRAIT rows of PORTRAIT characters.
+const HAIRS = { artdirector: ['#d6f4fa', '#8fd6e6', '#56a5c0'], suit: ['#b9814f', '#7a4e2d', '#4f3019'], strategist: ['#55506a', '#2d2a3c', '#1a1826'], technologist: ['#c4a5f0', '#8d5bd1', '#5e3a99'], ceo: ['#5a4f80', '#2b2440', '#171228'], gotasec: ['#b9814f', '#7a4e2d', '#4f3019'], copywriter: ['#6b4a36', '#4a3426', '#2e1f16'] };
+const pcache = new Map();
+export function portrait(id) {
+  if (pcache.has(id)) return pcache.get(id);
+  const C = CAST[id] || CAST.gotasec, F = C.face, S = SKINS[C.skin];
+  const [HI, HM, HD] = HAIRS[id] || HAIRS.gotasec;
+  const top = { T: C.pal.T, t: C.pal.t, u: C.pal.u };
+  const N = PORTRAIT, g = Array.from({ length: N }, () => Array(N).fill(null));
+  const set = (x, y, c) => { if (x >= 0 && y >= 0 && x < N && y < N) g[y][x] = c; };
+  const ell = (cx, cy, rx, ry, c, cond) => { for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1 && (!cond || cond(x, y))) g[y][x] = c; };
+  const rect = (x0, y0, x1, y1, c) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) set(x, y, c); };
+  const px = (pts, c) => { for (const [x, y] of pts) set(x, y, c); };
+  const WHITE = '#ffffff', EYE = '#1b1830', GOLD = '#f2c14e';
+
+  // shoulders and neck
+  ell(16, 34, 15, 8, top.t); ell(11, 33, 8, 6, top.T, (x, y) => y <= 28 && x <= 14); ell(24, 35, 8, 7, top.u, (x) => x >= 22);
+  rect(13, 24, 19, 27, S.c);
+  if (F.top === 'tee') ell(16, 27, 4, 2, S.c);
+  if (F.top === 'suit') { for (let y = 26; y < N; y++) rect(16 - (y - 25), y, 16 + (y - 25), y, WHITE); rect(15, 27, 17, 31, '#e04848'); px([[17, 29], [17, 30], [17, 31]], '#a32a2a'); }
+  if (F.top === 'blazer') { for (let y = 26; y < N; y++) rect(16 - (y - 25), y, 16 + (y - 25), y, WHITE); px([[15, 29], [16, 30], [17, 29]], GOLD); }
+  if (F.top === 'vest') { rect(11, 26, 21, 27, WHITE); for (let y = 28; y < N; y++) rect(16 - Math.max(0, 31 - y), y, 16 + Math.max(0, 31 - y), y, WHITE); }
+  if (F.top === 'turtleneck') { rect(12, 24, 20, 27, top.t); rect(12, 24, 20, 24, top.T); px([[20, 25], [20, 26], [20, 27]], top.u); }
+  if (F.top === 'hoodie') { px([[13, 28], [13, 29], [13, 30], [13, 31], [19, 28], [19, 29], [19, 30], [19, 31]], WHITE); }
+  if (F.top === 'polo') { rect(11, 26, 14, 27, WHITE); rect(18, 26, 21, 27, '#cfd3de'); px([[16, 28], [16, 29], [16, 30], [16, 31]], WHITE); }
+
+  // hair that sits behind the head
+  if (F.hair === 'bob') { ell(16, 15, 12.6, 12.6, HM, (x, y) => y <= 25); ell(16, 15, 12.6, 12.6, HD, (x, y) => y <= 25 && x >= 25); }
+  if (F.hair === 'hood') { ell(16, 14.5, 13.6, 14.2, HM); ell(10, 7, 7, 5, HI); ell(16, 14.5, 13.6, 14.2, HD, (x) => x >= 26); }
+
+  // head
+  ell(16, 15, 10, 10.5, S.b); ell(13, 13, 6, 6, S.a, (x, y) => y <= 18); ell(16, 15, 10, 10.5, S.c, (x) => x >= 24);
+  if (F.hair !== 'bob' && F.hair !== 'hood') { rect(5, 15, 6, 18, S.b); px([[5, 16], [5, 17]], S.c); rect(25, 15, 26, 18, S.c); }
+  if (F.hair === 'hood') { for (let y = 5; y <= 25; y++) for (let x = 5; x <= 26; x++) { const d = ((x - 16) / 10) ** 2 + ((y - 15) / 10.5) ** 2; if (d > 0.82 && d <= 1) set(x, y, HD); } }
+
+  // hair on top
+  if (F.hair === 'cap') {
+    const [c1, c2, c3, c4] = F.cap;
+    rect(6, 11, 7, 15, F.sides[0]); px([[7, 12], [7, 13], [7, 14], [7, 15]], F.sides[1]); rect(24, 11, 25, 15, F.sides[1]);
+    ell(16, 10, 10.3, 9, c2, (x, y) => y <= 10); ell(12, 6, 5.5, 4, c1, (x, y) => y <= 9); ell(16, 10, 10.3, 9, c3, (x, y) => y <= 10 && x >= 22);
+    px([[15, 0], [16, 0]], c3); for (let y = 2; y <= 10; y++) set(16, y, c3);
+    rect(14, 5, 17, 7, '#ffd24d'); px([[14, 5], [17, 7]], c2);
+    ell(16, 11.6, 11.6, 2.2, c3); ell(16, 12.4, 11, 1.3, c4);
+  }
+  if (F.hair === 'sidepart' || F.hair === 'bun') {
+    ell(16, 9, 10.6, 7.2, HM, (x, y) => y <= 9); ell(11, 6, 5.5, 2.6, HI); ell(16, 9, 10.6, 7.2, HD, (x, y) => y <= 9 && x >= 23);
+    rect(6, 9, 7, 14, HM); rect(24, 9, 25, 14, HD);
+    if (F.hair === 'sidepart') { for (let y = 3; y <= 8; y++) set(20, y, HD); ell(12, 9.5, 8, 2.4, HM); ell(10, 9, 4, 1.2, HI); }
+    else { for (let y = 3; y <= 9; y++) set(16, y, HD); ell(11, 10, 5, 1.6, HM); ell(21, 10, 5, 1.6, HM); ell(16, 2.2, 4.2, 3, HM); ell(14.5, 1.4, 2, 1.2, HI); ell(18, 3, 2, 1.6, HD); }
+  }
+  if (F.hair === 'flat') {
+    ell(16, 9.5, 10.6, 8.5, HM, (x, y) => y <= 9 && y >= 3); rect(10, 3, 19, 3, HI); ell(16, 9.5, 10.6, 8.5, HD, (x, y) => y <= 9 && y >= 3 && x >= 23);
+    rect(6, 9, 7, 12, HM); rect(24, 9, 25, 12, HD); rect(8, 10, 23, 10, HD);
+  }
+  if (F.hair === 'bob') {
+    ell(16, 8.5, 11.2, 7, HM, (x, y) => y <= 12); ell(11, 6, 6, 3, HI); ell(16, 8.5, 11.2, 7, HD, (x, y) => y <= 12 && x >= 24);
+    rect(4, 11, 7, 23, HM); rect(24, 11, 27, 23, HD); px([[10, 12], [13, 12], [18, 12], [21, 12]], HD);
+    for (let y = 12; y <= 22; y += 2) set(5, y, HI);
+  }
+  if (F.hair === 'hood') { ell(16, 7.4, 7.2, 2.8, F.tuft, (x, y) => y >= 5 && y <= 9); }
+  if (F.hair === 'balding') { rect(5, 11, 7, 17, HM); px([[5, 11], [5, 12], [6, 11]], HI); rect(24, 11, 26, 17, HD); ell(12, 7, 3.5, 1.6, mix(S.a, '#ffffff', 0.5)); }
+
+  // nose, blush
+  rect(15, 16, 16, 19, S.a); px([[17, 17], [17, 18], [17, 19], [16, 19], [14, 19]], S.c);
+  px([[8, 19], [9, 19], [22, 19], [23, 19]], S.p);
+
+  // eyes
+  if (F.glasses) {
+    const [fr, frd] = F.glasses;
+    for (const x0 of [8, 18]) {
+      rect(x0, 13, x0 + 6, 18, fr); rect(x0 + 1, 14, x0 + 5, 17, '#cfeaf2');
+      px([[x0, 13], [x0 + 6, 13], [x0, 18], [x0 + 6, 18]], S.b);
+      px([[x0 + 1, 13], [x0 + 2, 13]], frd);
+      rect(x0 + 2, 15, x0 + 4, 16, WHITE); px([[x0 + 3, 15], [x0 + 3, 16]], EYE); px([[x0 + 1, 14], [x0 + 2, 14]], WHITE);
+    }
+    px([[15, 14], [16, 14], [17, 14]], fr); px([[6, 14], [7, 14], [25, 14], [26, 14]], frd);
+  } else {
+    for (const x0 of [10, 20]) {
+      rect(x0, 14, x0 + 2, 16, WHITE); px([[x0 + 1, 14], [x0 + 1, 15], [x0 + 1, 16]], EYE);
+      rect(x0, 13, x0 + 2, 13, EYE); rect(x0 - 1, 11, x0 + 3, 11, HD);
+    }
+    if (F.mouth === 'lipstick') px([[9, 13], [23, 13]], EYE); // lashes
+  }
+
+  // mouth
+  const M = '#7a2f2a';
+  if (F.mouth === 'smile') { rect(13, 22, 19, 22, M); px([[12, 21], [20, 21]], M); }
+  if (F.mouth === 'lipstick') { rect(13, 22, 19, 22, '#d8383a'); px([[12, 21], [20, 21]], '#d8383a'); rect(14, 23, 18, 23, '#9c1f2b'); }
+  if (F.mouth === 'grin') { rect(11, 21, 21, 23, WHITE); rect(11, 20, 21, 20, M); rect(12, 24, 20, 24, M); px([[10, 21], [22, 21], [11, 23], [21, 23]], M); px([[14, 22], [18, 22]], '#cfd3de'); }
+  if (F.mouth === 'open') { ell(16, 22.2, 4, 2.4, M); rect(14, 21, 18, 21, WHITE); rect(15, 23, 17, 23, '#e07a6a'); }
+  if (F.earrings) px([[5, 19], [5, 20], [26, 19], [26, 20]], GOLD);
+
+  // beard
+  if (F.beard) {
+    const [b1, b2, b3, b4] = F.beard;
+    ell(16, 24, 10, 8.5, b2, (x, y) => y >= 19); rect(6, 17, 8, 21, b2); rect(23, 17, 25, 21, b2);
+    ell(11, 24, 5, 6, b1, (x, y) => y >= 20 && (x + y) % 3 !== 0); ell(21, 26, 5, 6, b3, (x, y) => x >= 20 && (x - y) % 3 !== 0);
+    ell(16, 31, 7, 2.5, b3);
+    ell(16, 20.6, 5.5, 1.9, b1); for (let x = 13; x <= 19; x++) set(x, 22, b3); for (let x = 14; x <= 18; x++) set(x, 23, b4); px([[15, 21], [16, 21], [17, 21]], b2);
+    px([[8, 19], [9, 19], [22, 19], [23, 19]], S.p);
+  }
+
+  // black outline
+  const rows = [];
+  for (let y = 0; y < N; y++) {
+    let row = '';
+    for (let x = 0; x < N; x++) {
+      if (g[y][x]) { row += key(g[y][x]); continue; }
+      const near = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => g[y + b] && g[y + b][x + a]);
+      row += near ? key(INK) : '.';
+    }
+    rows.push(row);
+  }
+  pcache.set(id, rows);
+  return rows;
+}
+
+// ------------------------------------------------- 16-bit pass on tiles ----
+// Black outlines become a dark shade of whatever they wrap, and things on the floor get a soft shadow.
+function soften(rows, shadow = false) {
+  const h = rows.length, w = rows[0].length;
+  const g = rows.map((r) => [...r]);
+  const out = g.map((r) => [...r]);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (g[y][x] !== 'k') continue;
+    const near = [[0, -1], [-1, 0], [1, 0], [0, 1]].map(([a, b]) => g[y + b] && g[y + b][x + a]).filter((c) => c && c !== 'k' && c !== '.');
+    if (near.length) out[y][x] = key(mix(PALETTE[near[0]], '#14121f', 0.58));
+    else out[y][x] = key('#242138');
+  }
+  if (shadow) for (let x = 0; x < w; x++) {
+    let low = -1;
+    for (let y = 0; y < h; y++) if (g[y][x] !== '.') low = y;
+    if (low >= 0 && low < h - 1) out[low + 1][x] = SHADOW.m;
+  }
+  return out.map((r) => r.join(''));
+}
+
+// ------------------------------------------------------------ painters -----
+// Bigger pieces are painted with shapes, then inked: any empty pixel touching colour becomes outline.
+function canvas(w, h) {
+  const px = Array.from({ length: h }, () => Array(w).fill('.'));
+  const set = (x, y, c) => { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < w && y < h) px[y][x] = c; };
+  return {
+    px, set,
+    disc(cx, cy, r, c) { for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if ((x - cx) ** 2 + (y - cy) ** 2 <= r * r) px[y][x] = c; },
+    rect(x0, y0, x1, y1, c) { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) set(x, y, c); },
+    shade(test, from, to) { for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (px[y][x] === from && test(x, y)) px[y][x] = to; },
+    ink() {
+      const out = px.map((r) => [...r]);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        if (px[y][x] !== '.') continue;
+        const near = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => px[y + b] && px[y + b][x + a] && px[y + b][x + a] !== '.');
+        if (near) out[y][x] = 'k';
+      }
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) px[y][x] = out[y][x];
+    },
+    rows() { return px.map((r) => r.join('')); },
+  };
+}
+
+// The Brainstorm: a storm cloud that has been in the room six weeks. Ideas rain out of it as sticky notes.
+function brainstorm(frame) {
+  const c = canvas(32, 32);
+  const bob = frame ? 1 : 0;
+  // the idea bulb on top, lit on one frame
+  c.disc(15.5, 3, 3, frame ? 'y' : 'o');
+  c.rect(14, 6, 17, 7, 'm');
+  // the cloud: round puffs, scalloped underneath
+  c.disc(8.5, 15 + bob, 5.5, 'w');
+  c.disc(15.5, 13 + bob, 7, 'w');
+  c.disc(22.5, 15 + bob, 5.5, 'w');
+  c.disc(11.5, 17 + bob, 5, 'w');
+  c.disc(19.5, 17 + bob, 5, 'w');
+  for (const [px, py] of [[7, 20], [12.5, 21.5], [18.5, 21.5], [24, 20]]) c.disc(px, py + bob, 2.6, 'w');
+  c.shade((x, y) => y >= 17 + bob, 'w', 'l');
+  c.shade((x, y) => y >= 21 + bob, 'l', 'm');
+  c.ink();
+  if (frame) for (const [x, y] of [[10, 1], [21, 1], [9, 4], [22, 4]]) c.set(x, y, 'y'); // rays
+  // face
+  const ey = 13 + bob;
+  for (const ex of [10, 19]) { c.rect(ex, ey, ex + 2, ey + 2, 'k'); c.set(ex + (frame ? 2 : 0), ey, 'w'); }
+  for (const [x, y] of [[8, -3], [9, -3], [10, -2], [11, -2], [12, -1]]) { c.set(x, ey + y, 'k'); c.set(31 - x, ey + y, 'k'); }
+  c.rect(12, 18 + bob, 19, 20 + bob, 'k');
+  c.rect(13, 19 + bob, 18, 19 + bob, frame ? 'r' : 'R');
+  for (const tx of [13, 15, 17]) c.set(tx, 18 + bob, 'w');
+  // lightning, one side then the other
+  const bolt = [[5, 25], [4, 26], [3, 27], [4, 27], [5, 27], [4, 28], [3, 29], [2, 30]];
+  for (const [x, y] of bolt) c.set(frame ? x : 31 - x, y, 'y');
+  // sticky notes falling
+  const notes = [[9, 27, 'y'], [14, 28, 'c'], [20, 27, 'o'], [25, 29, 'y']];
+  for (const [x, y, col] of notes) {
+    const yy = y + (frame ? 1 : -1);
+    c.rect(x - 1, yy - 1, x + 2, yy + 2, 'k');
+    c.rect(x, yy, x + 1, yy + 1, col);
+  }
+  return c.rows();
+}
+
+export const BIG = {
+  brainstorm: { w: 32, h: 32, frames: [brainstorm(0), brainstorm(1)] },
+};
+
+// ---------------------------------------------------------------- icons ----
+function slash() {
+  const c = canvas(16, 16);
+  for (let i = 0; i < 13; i++) { c.set(14 - i, 1 + i, 'w'); c.set(13 - i, 1 + i, 'w'); c.set(14 - i, 2 + i, 'c'); }
+  return c.rows();
+}
+function flake() {
+  const c = canvas(16, 16);
+  for (let i = -6; i <= 6; i++) { c.set(8 + i, 8, 'c'); c.set(8, 8 + i, 'c'); }
+  for (let i = -4; i <= 4; i++) { c.set(8 + i, 8 + i, 'c'); c.set(8 + i, 8 - i, 'c'); }
+  for (const [x, y] of [[8, 3], [7, 2], [9, 2], [8, 13], [7, 14], [9, 14], [3, 8], [2, 7], [2, 9], [13, 8], [14, 7], [14, 9]]) c.set(x, y, 'w');
+  c.set(8, 8, 'w');
+  return c.rows();
+}
+
+export const ICONS = {
+  storm: [
+    '................',
+    '.....kkkk.......',
+    '....kwwwwkkk....',
+    '..kkwwwwwwwwk...',
+    '.kwwwwwwwwwwwk..',
+    '.kwwlwwwwwlwwk..',
+    '.kllllwwlllllk..',
+    '..kkkkkkkkkkk...',
+    '......kyyk......',
+    '.....kyyk.......',
+    '....kyyyyk......',
+    '......kyyk......',
+    '.....kyk........',
+    '.....kk.........',
+    '................',
+    '................',
+  ],
+  crystal: [
+    '................',
+    '.......kk.......',
+    '......kcck......',
+    '.....kcwcck.....',
+    '....kcwccbbk....',
+    '....kcwccbbk....',
+    '....kccccbbk....',
+    '....kccccbbk....',
+    '....kccccbbk....',
+    '....kccccbbk....',
+    '.....kccbbk.....',
+    '......kcbk......',
+    '.......kk.......',
+    ...blank(3),
+  ],
+  heart: [
+    ...blank(2),
+    '...kkk...kkk....',
+    '..krrrk.krrrk...',
+    '.krwrrrkrrrrrk..',
+    '.krwrrrrrrrrrk..',
+    '.krrrrrrrrrrrk..',
+    '..krrrrrrrrrk...',
+    '...krrrrrrrk....',
+    '....krrrrrk.....',
+    '.....krrrk......',
+    '......krk.......',
+    '.......k........',
+    ...blank(3),
+  ],
+  cut: slash(),
+  note: [
+    ...blank(2),
+    '...kkkkkkkkkk...',
+    '...kyyyyyyyyk...',
+    '...kykkkkkkyk...',
+    '...kyyyyyyyyk...',
+    '...kykkkkyyyk...',
+    '...kyyyyyyyyk...',
+    '...kykkkkkyyk...',
+    '...kyyyyyyyyk...',
+    '...kyyyyyykk....',
+    '...kyyyyykk.....',
+    '...kkkkkkk......',
+    ...blank(3),
+  ],
+  snowflake: flake(),
+  invite: [
+    ...blank(2),
+    '..kkkkkkkkkkkk..',
+    '..krrrrrrrrrrk..',
+    '..krwrrrrrrwrk..',
+    '..kkkkkkkkkkkk..',
+    '..kwwwwwwwwwwk..',
+    '..kwkwkwkwkwwk..',
+    '..kwwwwwwwwwwk..',
+    '..kwkwkwrwkwwk..',
+    '..kwwwwwwwwwwk..',
+    '..kwkwkwkwwwwk..',
+    '..kkkkkkkkkkkk..',
+    ...blank(3),
+  ],
+};
+
+// ===================================================================================
+// The 16-bit world: rooms, bosses, icons and the card. Painted with a few simple tools
+// (rectangles, ellipses, pixels), then given a black outline and a soft shadow, to match
+// the hand-drawn cast. Names, sizes and shapes are a contract with the engine.
+//   TILES (16x16), ICONS (16x16)
+//   BIG: brainstorm, deadline (32x32), committee, aligned (48x32), tweak (16x16); each { w, h, frames: [rows, rows] }
+//   cardBg(id)     -> CARD_H rows of CARD_W characters, opaque. ids: night | candy | paper
+//   cardFinish(id) -> CARD_H rows of CARD_W characters, mostly transparent, drawn on top. ids: gold | lights | ribbon
+// ===================================================================================
+export const CARD_W = 160;
+export const CARD_H = 112;
+
+const WOOD = ['#e0a878', '#b9794a', '#8a5530', '#5e3a22'];
+const METAL = ['#e6e8f0', '#b9bccb', '#7d8196', '#4c5068'];
+const CARPET = ['#7c84a6', '#6a7194', '#5b6285'];
+const CREAM = ['#fbf6ea', '#efe6d2', '#d9ccb2'];
+const NAVYS = ['#2a3566', '#1f2a56', '#161d40'];
+const GLASS = ['#3a4c96', '#2b3a78', '#1c2755'];
+const SCREEN = ['#d6f4fa', '#8fd6e6', '#56a5c0'];
+const LEAF = ['#7fd69a', '#3fa66a', '#23704a', '#154a33'];
+const CLAY = ['#f7a45a', '#dd6f2c', '#a8461a'];
+const RED = ['#ff7a7a', '#d8383a', '#9c1f2b'];
+const GOLD = ['#ffe58a', '#f2c14e', '#b8862b'];
+const BLUE = ['#7fa2ff', '#3b6fd6', '#27478f'];
+const WHITE = '#ffffff';
+
+// A small canvas of colours (hex strings, or null for empty).
+function paint(w = 16, h = 16) {
+  const g = Array.from({ length: h }, () => Array(w).fill(null));
+  const ok = (x, y) => x >= 0 && y >= 0 && x < w && y < h;
+  const T = {
+    w, h, g,
+    p(x, y, c) { x = Math.round(x); y = Math.round(y); if (ok(x, y)) g[y][x] = c; return T; },
+    r(x0, y0, x1, y1, c) { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) T.p(x, y, c); return T; },
+    e(cx, cy, rx, ry, c, cond) { for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1 && (!cond || cond(x, y))) g[y][x] = c; return T; },
+    pts(list, c) { for (const [x, y] of list) T.p(x, y, c); return T; },
+    // 3-tone box: light top and left edge, dark bottom and right edge
+    box(x0, y0, x1, y1, [hi, mid, lo]) { T.r(x0, y0, x1, y1, mid); T.r(x0, y0, x1, y0, hi); T.r(x0, y0, x0, y1, hi); T.r(x0, y1, x1, y1, lo); T.r(x1, y0, x1, y1, lo); return T; },
+    // black outline around everything painted so far (only into empty pixels)
+    ink(c = INK) {
+      const add = [];
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        if (g[y][x]) continue;
+        if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => ok(x + a, y + b) && g[y + b][x + a] && g[y + b][x + a] !== SHADOW.hex)) add.push([x, y]);
+      }
+      for (const [x, y] of add) g[y][x] = c;
+      return T;
+    },
+    // soft shadow on the floor under the lowest painted pixel of each column
+    shade() {
+      for (let x = 0; x < w; x++) { let low = -1; for (let y = 0; y < h; y++) if (g[y][x]) low = y; if (low >= 0 && low < h - 1) g[low + 1][x] = SHADOW.hex; }
+      return T;
+    },
+    rows() { return g.map((row) => row.map((c) => (c ? key(c) : '.')).join('')); },
+  };
+  return T;
+}
+SHADOW.hex = 'rgba(20,18,31,0.28)';
+const rnd = (seed) => { let s = seed >>> 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; };
+
+// ---- floors and walls ----
+function carpet(seed) {
+  const t = paint().r(0, 0, 15, 15, CARPET[1]); const R = rnd(seed);
+  for (let i = 0; i < 26; i++) t.p(Math.floor(R() * 16), Math.floor(R() * 16), R() < 0.5 ? CARPET[0] : CARPET[2]);
+  t.r(15, 0, 15, 15, CARPET[2]); t.r(0, 15, 15, 15, CARPET[2]); // carpet-tile seams
+  return t;
+}
+function rugTile() {
+  const t = paint().r(0, 0, 15, 15, RED[1]);
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const d = (Math.abs((x % 8) - 3.5) + Math.abs((y % 8) - 3.5)); if (d === 3) t.p(x, y, RED[2]); if (d < 1.5) t.p(x, y, GOLD[1]); }
+  for (let i = 0; i < 16; i += 8) { t.p(i + 7, 7, RED[0]); t.p(7, i + 7, RED[0]); }
+  return t;
+}
+function matTile() {
+  const t = paint().r(0, 0, 15, 15, LEAF[2]);
+  for (let i = 0; i < 16; i += 4) { t.r(i, 0, i, 15, LEAF[1]); t.r(0, i, 15, i, LEAF[1]); }
+  t.p(0, 0, LEAF[0]).p(8, 8, LEAF[0]).p(8, 0, LEAF[0]).p(0, 8, LEAF[0]);
+  return t;
+}
+function wallBase() {
+  const t = paint().r(0, 0, 15, 11, CREAM[0]);
+  t.r(0, 0, 15, 0, CREAM[2]); t.r(0, 9, 15, 11, CREAM[1]); t.r(0, 12, 15, 12, CREAM[2]);
+  t.r(0, 13, 15, 13, WOOD[0]); t.r(0, 14, 15, 14, WOOD[1]); t.r(0, 15, 15, 15, WOOD[2]);
+  return t;
+}
+function wallTopTile() {
+  return paint().r(0, 0, 15, 15, NAVYS[2]).r(0, 11, 15, 12, NAVYS[1]).r(0, 13, 15, 13, NAVYS[0]).r(0, 14, 15, 14, NAVYS[1]).r(0, 15, 15, 15, INK);
+}
+function windowTile() {
+  const t = wallBase();
+  t.r(1, 1, 14, 11, INK); t.box(2, 2, 13, 10, METAL); t.r(3, 3, 12, 9, GLASS[2]); t.r(3, 3, 12, 5, GLASS[1]);
+  t.r(7, 3, 8, 9, METAL[1]); t.r(3, 6, 12, 6, METAL[1]);
+  t.pts([[4, 4], [10, 3], [11, 5], [5, 8], [9, 8], [12, 7]], WHITE).pts([[6, 5], [3, 7], [11, 8]], '#9fd6ff');
+  t.r(3, 9, 6, 9, WHITE).r(9, 9, 12, 9, WHITE); // snow on the sill
+  return t;
+}
+function boardTile(left) {
+  const t = wallBase();
+  const x0 = left ? 2 : 0, x1 = left ? 15 : 13;
+  t.r(x0, 1, x1, 11, INK); t.r(left ? x0 + 1 : x0, 2, left ? x1 : x1 - 1, 10, WHITE);
+  t.r(left ? x0 + 1 : x0, 2, left ? x1 : x1 - 1, 2, METAL[1]); t.r(left ? x0 + 1 : x0, 10, left ? x1 : x1 - 1, 10, METAL[1]);
+  const C = (x, y, c) => t.pts([[x + 1, y], [x + 2, y], [x, y + 1], [x, y + 2], [x + 1, y + 3], [x + 2, y + 3]], c);
+  if (left) { C(5, 4, RED[1]); C(11, 4, LEAF[1]); t.r(5, 9, 8, 9, BLUE[1]); t.r(10, 9, 14, 9, BLUE[1]); }
+  else { C(3, 4, GOLD[2]); t.r(8, 4, 11, 4, BLUE[1]); t.r(8, 6, 10, 6, BLUE[1]); t.r(1, 9, 5, 9, BLUE[1]); t.p(11, 9, RED[1]).p(12, 9, LEAF[1]); }
+  return t;
+}
+function elevatorTile() {
+  const t = wallBase();
+  t.r(1, 2, 14, 15, INK); t.box(2, 3, 7, 15, METAL); t.box(8, 3, 13, 15, METAL); t.r(4, 5, 4, 13, METAL[0]); t.r(10, 5, 10, 13, METAL[0]);
+  t.r(6, 0, 9, 1, INK); t.p(7, 1, GOLD[0]).p(8, 1, GOLD[1]);
+  return t;
+}
+function elevatorOpenTile() {
+  const t = wallBase();
+  t.r(1, 2, 14, 15, INK); t.r(2, 3, 13, 15, GOLD[0]); t.r(2, 3, 13, 4, GOLD[1]); t.r(4, 5, 11, 15, '#fff6d8'); t.r(2, 14, 13, 15, GOLD[1]);
+  t.box(2, 3, 3, 15, METAL); t.box(12, 3, 13, 15, METAL);
+  t.r(6, 0, 9, 1, INK); t.p(7, 1, LEAF[0]).p(8, 1, LEAF[0]);
+  return t;
+}
+function arrowIcon() {
+  const t = paint();
+  t.r(6, 2, 9, 8, GOLD[1]); t.r(6, 2, 6, 8, GOLD[0]); for (let i = 0; i < 5; i++) t.r(3 + i, 9 + i, 12 - i, 9 + i, i > 2 ? GOLD[2] : GOLD[1]); t.p(3, 9, GOLD[0]).p(4, 9, GOLD[0]);
+  return t.ink();
+}
+function shelfTile(left) {
+  const t = wallBase();
+  for (const y of [5, 11]) { t.r(0, y, 15, y, WOOD[1]); t.r(0, y + 1, 15, y + 1, WOOD[3]); }
+  const can = (x, y, c) => { t.r(x, y - 3, x + 2, y - 1, c[1]); t.r(x, y - 3, x, y - 1, c[0]); t.r(x, y - 4, x + 2, y - 4, METAL[1]); };
+  const roll = (x, y, hgt) => { t.r(x, y - hgt, x + 1, y - 1, CREAM[0]); t.p(x + 1, y - hgt, CREAM[2]); t.r(x + 1, y - hgt + 1, x + 1, y - 1, CREAM[2]); };
+  if (left) { can(1, 5, RED); can(5, 5, BLUE); can(9, 5, GOLD); roll(13, 5, 4); roll(2, 11, 4); roll(5, 11, 3); t.box(8, 8, 13, 10, WOOD); }
+  else { roll(1, 5, 4); roll(4, 5, 3); can(7, 5, LEAF); can(11, 5, RED); t.box(1, 8, 6, 10, WOOD); can(8, 11, BLUE); can(12, 11, GOLD); }
+  return t;
+}
+function clockTile() {
+  const t = wallBase();
+  t.e(7.5, 6, 5.6, 5.6, INK); t.e(7.5, 6, 4.6, 4.6, WHITE); t.e(7.5, 6, 4.6, 4.6, METAL[0], (x, y) => x + y > 17);
+  t.pts([[7, 2], [8, 2], [3, 6], [12, 6], [7, 10], [8, 10]], METAL[2]);
+  t.r(7, 3, 7, 6, INK); t.r(8, 6, 10, 6, INK); t.p(8, 7, RED[1]).p(9, 8, RED[1]);
+  return t;
+}
+function backdropTile(left) {
+  const t = wallBase();
+  t.r(0, 1, 15, 1, METAL[2]); t.r(0, 2, 15, 2, METAL[3]);
+  const x0 = left ? 2 : 0, x1 = left ? 15 : 13;
+  t.r(x0, 3, x1, 15, '#bfe9d8'); t.r(x0, 3, x1, 4, '#9fd4c0'); t.r(x0, 14, x1, 15, '#d8f5ea');
+  t.r(left ? 1 : 14, 1, left ? 1 : 14, 15, METAL[3]);
+  if (!left) t.pts([[4, 7], [5, 6], [6, 7], [5, 8]], WHITE);
+  return t;
+}
+function screenTile(part) {
+  const t = wallBase();
+  const x0 = part === 'L' ? 1 : 0, x1 = part === 'R' ? 14 : 15;
+  t.r(x0, 1, x1, 12, INK); t.r(part === 'L' ? 2 : 0, 2, part === 'R' ? 13 : 15, 11, NAVYS[2]);
+  t.r(part === 'L' ? 2 : 0, 2, part === 'R' ? 13 : 15, 2, NAVYS[0]);
+  if (part === 'M') t.r(6, 13, 9, 13, METAL[3]);
+  if (part === 'R') t.p(12, 11, LEAF[0]);
+  return t;
+}
+
+// ---- things on the floor ----
+function plantTile() {
+  const t = paint();
+  t.r(5, 10, 10, 10, CLAY[0]); t.r(5, 11, 10, 13, CLAY[1]); t.r(6, 14, 9, 14, CLAY[2]); t.r(10, 11, 10, 13, CLAY[2]); t.r(5, 10, 5, 12, CLAY[0]);
+  t.e(7.5, 5.5, 4.6, 4.2, LEAF[1]); t.e(4.5, 5, 2, 2.6, LEAF[1]); t.e(11, 6, 2, 2.6, LEAF[2]); t.e(7.5, 2.5, 2.2, 2, LEAF[1]);
+  t.pts([[5, 3], [6, 2], [7, 4], [4, 5], [8, 6], [6, 6]], LEAF[0]); t.pts([[10, 5], [11, 7], [9, 8], [8, 9], [12, 6], [7, 8]], LEAF[2]); t.pts([[9, 3], [10, 8]], LEAF[3]);
+  return t.ink().shade();
+}
+function coffeeTile() {
+  const t = paint();
+  t.box(1, 10, 14, 14, WOOD); t.r(1, 10, 14, 10, WOOD[0]); t.r(1, 13, 14, 14, WOOD[2]);
+  t.box(4, 1, 11, 9, METAL); t.r(5, 2, 10, 4, INK); t.r(6, 3, 9, 3, SCREEN[1]); t.p(6, 3, SCREEN[0]);
+  t.p(5, 6, RED[1]).p(7, 6, GOLD[1]).p(9, 6, LEAF[1]);
+  t.r(6, 7, 9, 9, METAL[3]); t.r(7, 8, 8, 9, WHITE); t.p(8, 9, METAL[1]);
+  return t.ink().shade();
+}
+function treeTile() {
+  const t = paint();
+  t.r(7, 12, 8, 13, WOOD[2]); t.r(5, 14, 10, 14, RED[1]); t.r(5, 14, 6, 14, RED[0]); t.r(10, 14, 10, 14, RED[2]);
+  for (const [y0, y1, half] of [[2, 4, 2], [4, 7, 3.5], [7, 11, 5.5]]) for (let y = y0; y <= y1; y++) { const w = Math.round(1 + ((y - y0) / (y1 - y0)) * half); t.r(8 - w, y, 7 + w, y, LEAF[1]); t.p(7 + w, y, LEAF[2]); t.p(8 - w, y, LEAF[0]); }
+  t.r(3, 11, 12, 11, LEAF[2]); t.r(5, 7, 10, 7, LEAF[2]); t.r(6, 4, 9, 4, LEAF[2]);
+  t.pts([[6, 5], [10, 9], [4, 10]], RED[1]).pts([[9, 6], [6, 9], [11, 10]], GOLD[1]).pts([[8, 8], [5, 6]], SCREEN[1]).pts([[7, 3], [8, 10]], WHITE);
+  t.r(7, 0, 8, 1, GOLD[1]); t.p(7, 0, GOLD[0]).p(6, 1, GOLD[1]).p(9, 1, GOLD[1]);
+  return t.ink().shade();
+}
+function deskTile(kind) {
+  const t = paint();
+  t.r(0, 8, 15, 8, WOOD[0]); t.r(0, 9, 15, 10, WOOD[1]); t.r(0, 11, 15, 11, WOOD[2]); t.r(0, 12, 15, 14, WOOD[2]); t.r(0, 14, 15, 14, WOOD[3]);
+  t.r(2, 12, 13, 12, WOOD[3]); t.r(3, 13, 12, 14, null); t.r(1, 13, 2, 15, WOOD[3]); t.r(13, 13, 14, 15, WOOD[3]);
+  if (kind === 'pc') {
+    t.r(3, 1, 12, 6, METAL[3]); t.r(4, 2, 11, 5, SCREEN[1]); t.r(4, 2, 11, 2, SCREEN[0]); t.pts([[5, 3], [6, 3], [5, 4]], WHITE); t.r(9, 4, 10, 4, SCREEN[2]);
+    t.r(7, 7, 8, 7, METAL[2]); t.r(4, 9, 11, 9, METAL[0]); t.r(4, 10, 11, 10, METAL[1]); t.p(13, 9, METAL[1]);
+  } else {
+    t.r(2, 9, 6, 10, WHITE); t.r(3, 9, 5, 9, METAL[1]); t.r(8, 9, 9, 10, GOLD[1]); t.p(8, 9, GOLD[0]);
+    t.r(11, 5, 13, 8, RED[1]); t.r(11, 5, 11, 8, RED[0]); t.p(14, 6, RED[2]).p(14, 7, RED[2]); t.r(11, 5, 13, 5, WHITE);
+  }
+  return t.ink();
+}
+function chairTile() {
+  const t = paint();
+  t.box(4, 2, 11, 7, BLUE); t.r(5, 3, 10, 3, BLUE[0]); t.r(3, 8, 12, 9, BLUE[1]); t.r(3, 8, 12, 8, BLUE[0]); t.r(12, 8, 12, 9, BLUE[2]);
+  t.r(7, 10, 8, 12, METAL[2]); t.r(4, 13, 11, 13, METAL[3]); t.pts([[3, 14], [7, 14], [8, 14], [12, 14]], INK);
+  return t.ink().shade();
+}
+function stoolTile() {
+  const t = paint();
+  t.e(7.5, 7, 4.5, 2.4, WOOD[1]); t.e(7.5, 6.4, 4, 1.6, WOOD[0]); t.r(4, 9, 4, 13, METAL[2]); t.r(11, 9, 11, 13, METAL[3]); t.r(7, 9, 8, 12, METAL[3]); t.r(4, 11, 11, 11, METAL[2]);
+  return t.ink().shade();
+}
+function tableTile(part) {
+  const t = paint();
+  const x0 = part === 'L' ? 1 : 0, x1 = part === 'R' ? 14 : 15;
+  t.r(x0, 4, x1, 4, WOOD[0]); t.r(x0, 5, x1, 9, WOOD[1]); t.r(x0, 10, x1, 10, WOOD[2]); t.r(x0, 11, x1, 12, WOOD[2]); t.r(x0, 12, x1, 12, WOOD[3]);
+  for (let x = x0 + 2; x < x1; x += 5) t.p(x, 7, WOOD[0]);
+  if (part === 'L') { t.r(2, 13, 3, 15, WOOD[3]); t.r(4, 6, 6, 8, GOLD[1]); t.p(4, 6, GOLD[0]); t.r(10, 5, 12, 7, RED[0]); }
+  if (part === 'R') { t.r(12, 13, 13, 15, WOOD[3]); t.r(3, 6, 5, 8, SCREEN[1]); t.r(9, 5, 11, 7, GOLD[1]); t.p(9, 5, GOLD[0]); }
+  if (part === 'M') { t.r(4, 5, 10, 8, WHITE); t.r(5, 6, 9, 6, METAL[1]); t.r(5, 7, 8, 7, METAL[1]); t.r(12, 6, 13, 8, RED[1]); t.p(12, 6, RED[0]); }
+  return t.ink().shade();
+}
+function giftTile(open) {
+  const t = paint();
+  if (!open) {
+    t.box(2, 6, 13, 13, RED); t.r(2, 6, 13, 7, RED[0]); t.r(2, 8, 13, 8, RED[2]); t.r(7, 6, 8, 13, GOLD[1]); t.r(7, 6, 7, 13, GOLD[0]);
+    t.e(5.5, 4, 1.8, 1.5, GOLD[1]); t.e(9.5, 4, 1.8, 1.5, GOLD[1]); t.p(5, 3, GOLD[0]).p(9, 3, GOLD[0]); t.r(7, 4, 8, 5, GOLD[2]);
+  } else {
+    t.box(2, 8, 13, 13, RED); t.r(7, 8, 8, 13, GOLD[1]); t.r(7, 8, 7, 13, GOLD[0]); t.r(3, 7, 12, 7, WHITE); t.r(4, 6, 11, 6, CREAM[1]);
+    t.pts([[7, 3], [8, 2], [4, 3], [11, 4], [6, 1], [10, 1]], GOLD[0]).pts([[8, 4], [5, 5], [10, 5]], GOLD[1]);
+  }
+  return t.ink().shade();
+}
+function lightTile(left) {
+  const t = paint();
+  const x0 = left ? 1 : 0, x1 = left ? 15 : 14;
+  t.r(x0, 5, x1, 5, WHITE); t.r(x0, 6, x1, 8, '#eafcff'); t.r(x0, 9, x1, 9, SCREEN[1]); t.r(x0, 10, x1, 11, METAL[2]); t.r(x0, 11, x1, 11, METAL[3]);
+  t.r(left ? 2 : 12, 12, left ? 3 : 13, 15, METAL[3]);
+  if (left) { t.box(3, 6, 5, 8, RED); t.box(8, 6, 10, 8, GOLD); t.box(12, 6, 14, 8, BLUE); } else { t.box(2, 6, 4, 8, LEAF); t.r(7, 6, 11, 7, METAL[1]); t.r(7, 6, 11, 6, WHITE); }
+  return t.ink().shade();
+}
+function paperTile() {
+  const t = paint();
+  const roll = (x, y0, c, top) => { t.r(x, y0, x + 2, 13, c[0]); t.r(x + 2, y0, x + 2, 13, c[2]); t.r(x, y0, x + 2, y0, top); t.p(x + 1, y0, INK); };
+  roll(3, 4, CREAM, CREAM[1]); roll(7, 2, [RED[0], RED[1], RED[2]], RED[0]); roll(10, 6, [WOOD[0], WOOD[1], WOOD[2]], WOOD[0]);
+  t.r(2, 14, 13, 14, METAL[3]);
+  return t.ink().shade();
+}
+function printerTile(left) {
+  const t = paint();
+  const x0 = left ? 1 : 0, x1 = left ? 15 : 14;
+  t.r(x0, 3, x1, 3, METAL[0]); t.r(x0, 4, x1, 9, METAL[1]); t.r(x0, 10, x1, 13, METAL[2]); t.r(x0, 13, x1, 13, METAL[3]);
+  if (left) { t.r(4, 5, 15, 6, INK); t.r(5, 1, 13, 4, WHITE); t.r(6, 2, 12, 2, METAL[1]); t.r(3, 11, 6, 11, METAL[3]); }
+  else { t.r(0, 5, 9, 6, INK); t.r(11, 5, 13, 7, INK); t.p(12, 6, LEAF[0]); t.p(11, 9, RED[1]).p(13, 9, GOLD[1]); t.r(2, 10, 9, 12, WHITE); t.r(2, 12, 9, 12, CREAM[2]); }
+  return t.ink().shade();
+}
+
+Object.assign(TILES, {
+  floor: carpet(7).rows(), floor2: carpet(91).rows(), rug: rugTile().rows(), mat: matTile().rows(),
+  wallTop: wallTopTile().rows(), wall: wallBase().rows(), window: windowTile().rows(),
+  boardL: boardTile(true).rows(), boardR: boardTile(false).rows(), elevator: elevatorTile().rows(), elevatorOpen: elevatorOpenTile().rows(),
+  shelfL: shelfTile(true).rows(), shelfR: shelfTile(false).rows(), clock: clockTile().rows(),
+  backdropL: backdropTile(true).rows(), backdropR: backdropTile(false).rows(),
+  scrL: screenTile('L').rows(), scrM: screenTile('M').rows(), scrR: screenTile('R').rows(),
+  plant: plantTile().rows(), coffee: coffeeTile().rows(), tree: treeTile().rows(),
+  deskPC: deskTile('pc').rows(), desk: deskTile('papers').rows(), chair: chairTile().rows(), stool: stoolTile().rows(),
+  tableL: tableTile('L').rows(), tableM: tableTile('M').rows(), tableR: tableTile('R').rows(),
+  chest: giftTile(false).rows(), chestOpen: giftTile(true).rows(),
+  lightL: lightTile(true).rows(), lightR: lightTile(false).rows(), paperroll: paperTile().rows(),
+  printerL: printerTile(true).rows(), printerR: printerTile(false).rows(),
+});
+
+// ---- icons ----
+function starIcon() {
+  const t = paint();
+  const shape = ['.......##.......', '.......##.......', '......####......', '......####......', '.##############.', '..############..', '...##########...', '....########....', '....########....', '...##########...', '...####..####...', '..###......###..', '..##........##..'];
+  shape.forEach((row, y) => [...row].forEach((ch, x) => { if (ch === '#') t.p(x, y + 1, x + y < 13 ? GOLD[0] : x + y > 19 ? GOLD[2] : GOLD[1]); }));
+  return t.ink();
+}
+function ribbonIcon() {
+  const t = paint();
+  t.e(4.5, 5.5, 3, 2.6, RED[1]); t.e(10.5, 5.5, 3, 2.6, RED[1]); t.p(4, 4, RED[0]).p(3, 5, RED[0]).p(10, 4, RED[0]); t.p(5, 6, RED[2]).p(11, 7, RED[2]).p(12, 6, RED[2]);
+  t.r(6, 5, 9, 7, RED[2]); t.r(7, 5, 8, 6, RED[1]);
+  t.r(4, 8, 6, 12, RED[1]); t.r(9, 8, 11, 12, RED[1]); t.p(4, 13, RED[1]).p(6, 13, RED[1]).p(9, 13, RED[1]).p(11, 13, RED[1]); t.r(6, 8, 6, 12, RED[2]); t.r(11, 8, 11, 12, RED[2]); t.r(4, 8, 4, 11, RED[0]);
+  return t.ink();
+}
+function dogIcon() {
+  const t = paint(); const TAN = ['#f2c48a', '#d99a55', '#a86a30'];
+  t.r(4, 9, 11, 13, WHITE); t.r(4, 9, 6, 11, TAN[1]); t.r(10, 12, 11, 13, CREAM[2]); t.r(4, 14, 5, 14, WHITE); t.r(9, 14, 10, 14, WHITE); t.p(12, 9, TAN[1]).p(13, 8, TAN[1]);
+  t.e(7.5, 5.5, 4, 3.6, WHITE); t.r(3, 3, 4, 8, TAN[2]); t.r(11, 3, 12, 8, TAN[2]); t.r(4, 2, 6, 4, TAN[1]); t.r(9, 2, 11, 4, TAN[1]);
+  t.p(6, 5, INK).p(9, 5, INK); t.r(7, 7, 8, 7, INK); t.p(7, 8, RED[0]).p(8, 8, RED[0]);
+  t.r(5, 10, 10, 10, RED[1]); t.p(7, 11, GOLD[1]);
+  return t.ink();
+}
+function popIcon() {
+  const t = paint();
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const dx = x - 7.5, dy = y - 7.5, a = Math.atan2(dy, dx), r = Math.hypot(dx, dy); if (r <= 4.2 + 2.6 * Math.abs(Math.cos(a * 4))) t.p(x, y, r < 3.4 ? GOLD[0] : GOLD[1]); }
+  t.r(7, 4, 8, 8, RED[1]); t.r(7, 10, 8, 11, RED[1]);
+  return t.ink();
+}
+function eyesIcon() {
+  const t = paint();
+  t.e(7.5, 8, 6.5, 4.5, '#2b2440'); t.e(4.5, 7.5, 2, 2, WHITE); t.e(10.5, 7.5, 2, 2, WHITE); t.p(5, 8, RED[1]).p(11, 8, RED[1]); t.r(3, 5, 5, 5, INK); t.r(10, 5, 12, 5, INK); t.p(6, 6, INK).p(9, 6, INK);
+  return t.ink();
+}
+function crystalIcon() {
+  const t = paint();
+  for (let y = 1; y <= 13; y++) { const w = y < 5 ? y - 1 : y > 9 ? 13 - y : 4; t.r(8 - w, y, 7 + w, y, SCREEN[1]); t.r(8 - w, y, Math.max(8 - w, 6), y, SCREEN[0]); t.r(8, y, 7 + w, y, y > 6 ? BLUE[1] : SCREEN[2]); }
+  t.p(6, 4, WHITE).p(6, 5, WHITE);
+  return t.ink();
+}
+function heartIcon() {
+  const t = paint();
+  t.e(5, 6, 3, 3, RED[1]); t.e(10, 6, 3, 3, RED[1]); for (let y = 7; y <= 13; y++) { const w = 13 - y; t.r(8 - w, y, 7 + w, y, y > 10 ? RED[2] : RED[1]); }
+  t.p(4, 5, WHITE).p(4, 6, RED[0]).p(5, 4, RED[0]);
+  return t.ink();
+}
+function noteIcon() {
+  const t = paint();
+  t.r(3, 3, 12, 12, GOLD[1]); t.r(3, 3, 12, 3, GOLD[0]); t.r(10, 10, 12, 12, null); t.pts([[10, 10], [11, 10], [10, 11]], GOLD[2]);
+  t.r(5, 5, 10, 5, GOLD[2]); t.r(5, 7, 9, 7, GOLD[2]); t.r(5, 9, 8, 9, GOLD[2]);
+  return t.ink();
+}
+function flakeIcon() {
+  const t = paint();
+  for (let i = -6; i <= 6; i++) { t.p(8 + i, 8, SCREEN[1]); t.p(8, 8 + i, SCREEN[1]); }
+  for (let i = -4; i <= 4; i++) { t.p(8 + i, 8 + i, SCREEN[1]); t.p(8 + i, 8 - i, SCREEN[1]); }
+  t.pts([[8, 3], [7, 2], [9, 2], [8, 13], [7, 14], [9, 14], [3, 8], [2, 7], [2, 9], [13, 8], [14, 7], [14, 9], [8, 8]], WHITE);
+  return t.ink('#27478f');
+}
+function inviteIcon() {
+  const t = paint();
+  t.r(2, 3, 13, 12, WHITE); t.r(2, 3, 13, 5, RED[1]); t.r(2, 3, 13, 3, RED[0]); t.p(4, 2, METAL[2]).p(11, 2, METAL[2]);
+  for (let y = 7; y <= 11; y += 2) for (let x = 4; x <= 12; x += 2) t.p(x, y, METAL[2]); t.r(8, 9, 9, 10, RED[1]);
+  return t.ink();
+}
+function stormIcon() {
+  const t = paint();
+  t.e(5, 6, 3, 2.6, WHITE); t.e(9.5, 5, 3.6, 3.2, WHITE); t.e(12, 7, 2.4, 2, METAL[0]); t.r(3, 7, 13, 8, METAL[0]); t.r(4, 8, 12, 8, METAL[1]);
+  t.pts([[8, 10], [7, 11], [8, 11], [9, 11], [8, 12], [7, 13]], GOLD[1]);
+  return t.ink();
+}
+function cutIcon() { const t = paint(); for (let i = 0; i < 13; i++) { t.p(14 - i, 1 + i, WHITE); t.p(13 - i, 1 + i, WHITE); t.p(14 - i, 2 + i, SCREEN[1]); } return t; }
+Object.assign(ICONS, {
+  star: starIcon().rows(), ribbon: ribbonIcon().rows(), dog: dogIcon().rows(), pop: popIcon().rows(), eyes: eyesIcon().rows(),
+  crystal: crystalIcon().rows(), heart: heartIcon().rows(), note: noteIcon().rows(), snowflake: flakeIcon().rows(), invite: inviteIcon().rows(),
+  storm: stormIcon().rows(), cut: cutIcon().rows(), arrow: arrowIcon().rows(),
+});
+
+// ---- bosses ----
+// The Brainstorm: an angry storm cloud with an idea bulb on its head, raining sticky notes.
+function brainstorm16(f) {
+  const t = paint(32, 32), bob = f ? 1 : 0;
+  t.e(15.5, 3.2, 3, 3, f ? GOLD[0] : GOLD[1]); t.p(14, 2, WHITE); t.r(14, 6, 17, 7, METAL[2]);
+  if (f) t.pts([[10, 1], [21, 1], [9, 4], [22, 4]], GOLD[0]);
+  const C = ['#ffffff', '#dfe3ee', '#b3b8cc', '#868ba6'];
+  for (const [cx, cy, r] of [[8.5, 15, 5.5], [15.5, 13, 7], [22.5, 15, 5.5], [11.5, 17, 5], [19.5, 17, 5]]) t.e(cx, cy + bob, r, r, C[0]);
+  for (const [cx, cy] of [[7, 20], [12.5, 21.5], [18.5, 21.5], [24, 20]]) t.e(cx, cy + bob, 2.6, 2.6, C[0]);
+  for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) if (t.g[y][x] === C[0] && y >= 8) { if (y >= 21 + bob) t.g[y][x] = C[3]; else if (y >= 18 + bob) t.g[y][x] = C[2]; else if (y >= 15 + bob || x >= 24) t.g[y][x] = C[1]; }
+  const ey = 13 + bob;
+  for (const ex of [10, 19]) { t.r(ex, ey, ex + 2, ey + 2, INK); t.p(ex + (f ? 2 : 0), ey, WHITE); }
+  for (const [x, y] of [[8, -3], [9, -3], [10, -2], [11, -2], [12, -1]]) { t.p(x, ey + y, INK); t.p(31 - x, ey + y, INK); }
+  t.r(12, 18 + bob, 19, 20 + bob, INK); t.r(13, 19 + bob, 18, 19 + bob, f ? RED[1] : RED[2]); for (const tx of [13, 15, 17]) t.p(tx, 18 + bob, WHITE);
+  t.ink();
+  for (const [x, y] of [[5, 25], [4, 26], [3, 27], [4, 27], [5, 27], [4, 28], [3, 29], [2, 30]]) t.p(f ? x : 31 - x, y, GOLD[1]);
+  for (const [x, y, c] of [[9, 27, GOLD[1]], [14, 28, SCREEN[1]], [20, 27, CLAY[1]], [25, 29, GOLD[1]]]) { const yy = y + (f ? 1 : -1); t.r(x - 1, yy - 1, x + 2, yy + 2, INK); t.r(x, yy, x + 1, yy + 1, c); }
+  return t.rows();
+}
+// The Deadline: an alarm clock that has had enough.
+function deadline(f) {
+  const t = paint(32, 32), sh = f ? 1 : 0;
+  t.e(8 - sh, 6, 4, 3.4, GOLD[1]); t.e(23 + sh, 6, 4, 3.4, GOLD[1]); t.p(7 - sh, 4, GOLD[0]).p(22 + sh, 4, GOLD[0]); t.r(14, 2, 17, 4, METAL[2]); t.r(15, 1, 16, 1, METAL[1]);
+  t.e(15.5, 17, 11, 11, RED[1]); t.e(13, 14, 8, 8, RED[0], (x, y) => ((x - 15.5) / 11) ** 2 + ((y - 17) / 11) ** 2 > 0.72 && x + y < 26); t.e(15.5, 17, 11, 11, RED[2], (x, y) => ((x - 15.5) / 11) ** 2 + ((y - 17) / 11) ** 2 > 0.72 && x + y > 38);
+  t.e(15.5, 17, 8.4, 8.4, WHITE); t.e(15.5, 17, 8.4, 8.4, CREAM[1], (x, y) => x + y > 37);
+  for (const [x, y] of [[15, 9], [16, 9], [15, 25], [16, 25], [7, 17], [24, 17]]) t.p(x, y, METAL[3]);
+  // eyes and brows
+  for (const ex of [10, 19]) { t.r(ex, 14, ex + 2, 16, INK); t.p(ex + (f ? 2 : 0), 14, WHITE); }
+  for (const [x, y] of [[9, 11], [10, 12], [11, 12], [12, 13]]) { t.p(x, y, INK); t.p(31 - x, y, INK); }
+  // hands make the mouth: a frown at ten to four
+  t.pts([[15, 20], [14, 21], [13, 22], [12, 23], [16, 20], [17, 21], [18, 22], [19, 23]], INK); t.p(15, 19, RED[1]).p(16, 19, RED[1]);
+  t.r(7, 28, 10, 30, METAL[2]); t.r(21, 28, 24, 30, METAL[2]); t.r(7, 30, 10, 30, METAL[3]); t.r(21, 30, 24, 30, METAL[3]);
+  t.ink();
+  if (f) t.pts([[2, 3], [1, 6], [29, 3], [30, 6], [3, 1], [28, 1]], GOLD[0]);
+  return t.rows();
+}
+// The Committee: three of them behind one table, six eyes, one dog.
+function committee(f, aligned) {
+  const t = paint(48, 32);
+  const SUITS = ['#3a4c96', '#5a4f80', '#3d6b5a'], HAIR = ['#4f3019', '#c9cbd6', '#23202e'], SKIN = ['#f0b78c', '#cf8f63', '#f0b78c'];
+  if (!aligned) {
+    [8, 23, 38].forEach((cx, i) => {
+      const up = f && i === 1 ? -1 : 0;
+      t.e(cx, 22 + up, 7.5, 8, SUITS[i]); t.e(cx - 3, 19 + up, 3, 4, mix(SUITS[i], WHITE, 0.25)); t.r(cx - 1, 16 + up, cx, 22, WHITE); t.r(cx - 1, 17 + up, cx, 21, [RED[1], GOLD[1], BLUE[1]][i]);
+      t.e(cx, 9 + up, 5.5, 6, SKIN[i]); t.e(cx + 3, 10 + up, 2.5, 5, mix(SKIN[i], '#6b4029', 0.3));
+      if (i === 0) { t.e(cx, 5 + up, 5.6, 3, HAIR[0]); t.r(cx - 5, 5 + up, cx - 4, 9 + up, HAIR[0]); }
+      if (i === 1) { t.r(cx - 6, 6 + up, cx - 5, 11 + up, HAIR[1]); t.r(cx + 5, 6 + up, cx + 6, 11 + up, HAIR[1]); t.e(cx, 3.5 + up, 3, 1, mix(SKIN[i], WHITE, 0.4)); }
+      if (i === 2) { t.e(cx, 5 + up, 6, 3.4, HAIR[2]); t.r(cx - 6, 5 + up, cx - 5, 13 + up, HAIR[2]); t.r(cx + 5, 5 + up, cx + 6, 13 + up, HAIR[2]); }
+      for (const ex of [cx - 3, cx + 1]) { t.r(ex, 8 + up, ex + 1, 9 + up, WHITE); t.p(ex + (f ? 1 : 0), 9 + up, INK); t.r(ex - (ex < cx ? 0 : 0), 6 + up, ex + 1, 6 + up, INK); }
+      t.p(cx - 3, 7 + up, INK); t.p(cx + 2, 7 + up, INK);
+      t.r(cx - 2, 12 + up, cx + 1, 12 + up, '#7a2f2a'); if (i === 1 && f) t.r(cx - 1, 13 + up, cx, 13 + up, '#7a2f2a');
+    });
+  } else {
+    // aligned: one wide body, one enormous head, three ties
+    t.e(24, 26, 21, 9, '#3a3f78'); t.e(14, 22, 8, 4, '#5560a8');
+    for (const [x, c] of [[14, RED[1]], [24, GOLD[1]], [34, BLUE[1]]]) { t.r(x - 2, 19, x + 1, 23, WHITE); t.r(x - 1, 20, x, 24, c); }
+    t.e(24, 9.5, 15, 9, '#e8b088'); t.e(16, 6, 8, 4, '#ffd9b5'); t.e(24, 9.5, 15, 9, '#b9794a', (x) => x >= 35);
+    t.e(24, 2.5, 14, 2.6, '#4f3019'); t.r(9, 3, 11, 9, '#4f3019'); t.r(37, 3, 39, 9, '#23202e'); t.r(20, 0, 28, 2, '#c9cbd6');
+    for (const ex of [12, 22, 32]) { t.r(ex, 7, ex + 3, 9, WHITE); t.r(ex + 1 + (f ? 1 : 0), 7, ex + 2 + (f ? 1 : 0), 9, INK); t.r(ex, 5, ex + 3, 5, INK); }
+    t.r(15, 13, 33, 13 + (f ? 2 : 0), '#7a2f2a'); if (f) t.r(16, 13, 32, 13, WHITE);
+  }
+  // the table across the front, with their stuff on it
+  t.r(0, 24, 47, 24, WOOD[0]); t.r(0, 25, 47, 28, WOOD[1]); t.r(0, 29, 47, 31, WOOD[2]); t.r(0, 31, 47, 31, WOOD[3]);
+  t.r(4, 25, 10, 27, WHITE); t.r(5, 26, 9, 26, METAL[1]); t.r(19, 25, 26, 27, WHITE); t.r(20, 26, 25, 26, RED[1]); t.r(31, 24, 33, 27, RED[1]); t.p(31, 24, RED[0]);
+  // the dog
+  t.e(42.5, 21, 3.4, 3, WHITE); t.r(39, 18, 40, 22, '#a86a30'); t.r(45, 18, 46, 22, '#a86a30'); t.p(41, 20, INK).p(44, 20, INK); t.r(42, 22, 43, 22, INK); if (f) t.p(42, 23, RED[0]);
+  return t.ink().rows();
+}
+// One Small Tweak: a sticky note with a red pen and very big eyes.
+function tweak(f) {
+  const t = paint(16, 16), y0 = f ? 1 : 0;
+  t.r(3, 3 + y0, 12, 12 + y0, GOLD[1]); t.r(3, 3 + y0, 12, 3 + y0, GOLD[0]); t.r(10, 10 + y0, 12, 12 + y0, GOLD[2]);
+  for (const ex of [4, 8]) { t.r(ex, 5 + y0, ex + 2, 7 + y0, WHITE); t.r(ex + 1, 6 + y0, ex + 1 + (f ? 1 : 0), 7 + y0, INK); }
+  t.r(6, 9 + y0, 8, 9 + y0, '#7a2f2a'); t.p(5, 10 + y0, '#7a2f2a');
+  t.pts([[13, 2], [14, 1]], RED[1]).p(12, 3, METAL[1]);
+  return t.ink().rows();
+}
+Object.assign(BIG, {
+  brainstorm: { w: 32, h: 32, frames: [brainstorm16(0), brainstorm16(1)] },
+  deadline: { w: 32, h: 32, frames: [deadline(0), deadline(1)] },
+  committee: { w: 48, h: 32, frames: [committee(0, false), committee(1, false)] },
+  aligned: { w: 48, h: 32, frames: [committee(0, true), committee(1, true)] },
+  tweak: { w: 16, h: 16, frames: [tweak(0), tweak(1)] },
+});
+
+// ---- the card ----
+const bgCache = new Map();
+export function cardBg(id) {
+  if (bgCache.has(id)) return bgCache.get(id);
+  const t = paint(CARD_W, CARD_H), R = rnd(id.length * 977 + 13);
+  if (id === 'night') {
+    const SKY = ['#141a3d', '#1a2350', '#222e66', '#2b3a78', '#354890'];
+    for (let y = 0; y < CARD_H; y++) for (let x = 0; x < CARD_W; x++) { const b = (y / CARD_H) * 4.2; const i = Math.min(4, Math.floor(b + ((x + y) % 2 ? 0.25 : -0.25) * (b % 1 > 0.5 ? 1 : 0))); t.g[y][x] = SKY[i]; }
+    for (let i = 0; i < 70; i++) t.p(Math.floor(R() * CARD_W), Math.floor(R() * 70), R() < 0.3 ? '#9fd6ff' : WHITE);
+    t.e(134, 20, 10, 10, '#fff6d8'); t.e(137, 17, 7, 7, '#fffdf0'); t.pts([[130, 22], [131, 23], [136, 25], [129, 17]], '#e8dcae');
+    t.e(40, 122, 80, 26, '#dfeaf7'); t.e(120, 126, 78, 28, WHITE); t.e(40, 122, 80, 26, '#c5d6ea', (x, y) => y > 106);
+    const pine = (cx, base, hgt, c) => { for (let y = 0; y < hgt; y++) { const w = Math.round((y / hgt) * (hgt * 0.42)) - (y % 5 === 4 ? 2 : 0); t.r(cx - w, base - hgt + y, cx + w, base - hgt + y, c); } t.r(cx, base, cx, base + 2, '#3a2416'); };
+    pine(12, 100, 34, '#143326'); pine(26, 104, 24, '#1c4a37'); pine(150, 102, 28, '#143326'); pine(138, 105, 18, '#1c4a37');
+    for (let i = 0; i < 40; i++) t.p(Math.floor(R() * CARD_W), Math.floor(R() * CARD_H), WHITE);
+  } else if (id === 'candy') {
+    for (let y = 0; y < CARD_H; y++) for (let x = 0; x < CARD_W; x++) t.g[y][x] = ((x + y) >> 3) % 2 ? RED[1] : '#b52b33';
+    t.r(9, 9, CARD_W - 10, CARD_H - 10, GOLD[2]); t.r(10, 10, CARD_W - 11, CARD_H - 11, GOLD[1]); t.r(12, 12, CARD_W - 13, CARD_H - 13, CREAM[0]);
+    t.r(12, 12, CARD_W - 13, 12, CREAM[2]); t.r(12, 12, 12, CARD_H - 13, CREAM[2]);
+    for (const [cx, cy] of [[12, 12], [CARD_W - 13, 12], [12, CARD_H - 13], [CARD_W - 13, CARD_H - 13]]) t.e(cx, cy, 3, 3, GOLD[1]);
+  } else {
+    t.r(0, 0, CARD_W - 1, CARD_H - 1, '#f6efdf');
+    for (let i = 0; i < 260; i++) t.p(Math.floor(R() * CARD_W), Math.floor(R() * CARD_H), R() < 0.5 ? '#ece2cb' : '#fffaf0');
+    for (const [x0, y0, x1, y1] of [[6, 6, CARD_W - 7, 6], [6, CARD_H - 7, CARD_W - 7, CARD_H - 7], [6, 6, 6, CARD_H - 7], [CARD_W - 7, 6, CARD_W - 7, CARD_H - 7]]) t.r(x0, y0, x1, y1, LEAF[2]);
+    const holly = (cx, cy, fx, fy) => {
+      for (const [dx, dy] of [[6, 1], [1, 6]]) { t.e(cx + fx * dx, cy + fy * dy, dx > dy ? 6 : 3, dx > dy ? 3 : 6, LEAF[1]); t.e(cx + fx * dx, cy + fy * dy, dx > dy ? 4 : 1.4, dx > dy ? 1.2 : 4, LEAF[0]); }
+      t.e(cx + fx, cy + fy, 2.2, 2.2, RED[1]); t.e(cx + fx * 4, cy + fy * 4, 2, 2, RED[1]); t.p(cx + fx, cy + fy - 1, RED[0]); t.p(cx + fx * 4, cy + fy * 4 - 1, RED[0]);
+    };
+    holly(8, 8, 1, 1); holly(CARD_W - 9, CARD_H - 9, -1, -1);
+  }
+  const rows = t.rows(); bgCache.set(id, rows); return rows;
+}
+const finCache = new Map();
+export function cardFinish(id) {
+  if (finCache.has(id)) return finCache.get(id);
+  const t = paint(CARD_W, CARD_H);
+  if (id === 'gold') {
+    const frame = (i, c) => { t.r(i, i, CARD_W - 1 - i, i, c); t.r(i, CARD_H - 1 - i, CARD_W - 1 - i, CARD_H - 1 - i, c); t.r(i, i, i, CARD_H - 1 - i, c); t.r(CARD_W - 1 - i, i, CARD_W - 1 - i, CARD_H - 1 - i, c); };
+    frame(0, GOLD[2]); frame(1, GOLD[1]); frame(2, GOLD[0]); frame(3, GOLD[2]); frame(6, GOLD[1]);
+    for (const [cx, cy] of [[6, 6], [CARD_W - 7, 6], [6, CARD_H - 7], [CARD_W - 7, CARD_H - 7]]) { t.e(cx, cy, 3.2, 3.2, GOLD[1]); t.p(cx - 1, cy - 1, GOLD[0]); }
+  } else if (id === 'lights') {
+    const COL = [RED, GOLD, SCREEN, LEAF];
+    for (let x = 0; x < CARD_W; x++) { const y = Math.round(4 + 3 * Math.sin((x / 26) * Math.PI) ** 2); t.p(x, y, '#143326'); if (x % 13 === 6) { const c = COL[Math.floor(x / 13) % 4]; t.r(x - 1, y + 1, x + 1, y + 4, c[1]); t.p(x, y + 5, c[1]); t.p(x - 1, y + 2, c[0]); t.p(x + 1, y + 4, c[2]); t.p(x, y + 1, METAL[3]); } }
+    for (let x = 0; x < CARD_W; x++) { const y = CARD_H - 1 - Math.round(3 + 2 * Math.sin((x / 20) * Math.PI) ** 2); t.p(x, y, '#143326'); if (x % 10 === 5) { const c = COL[Math.floor(x / 10) % 4]; t.r(x, y - 2, x + 1, y - 1, c[1]); t.p(x, y - 2, c[0]); } }
+  } else {
+    t.r(16, 0, 25, CARD_H - 1, RED[1]); t.r(16, 0, 17, CARD_H - 1, RED[0]); t.r(24, 0, 25, CARD_H - 1, RED[2]);
+    t.r(0, 12, CARD_W - 1, 21, RED[1]); t.r(0, 12, CARD_W - 1, 13, RED[0]); t.r(0, 20, CARD_W - 1, 21, RED[2]);
+    t.e(13, 13, 7, 5, RED[1]); t.e(29, 13, 7, 5, RED[1]); t.e(11, 11, 3, 2, RED[0]); t.e(27, 11, 3, 2, RED[0]); t.e(15, 15, 3, 2, RED[2]); t.e(31, 15, 3, 2, RED[2]);
+    t.r(18, 12, 23, 20, RED[2]); t.r(19, 13, 22, 19, RED[1]);
+    t.ink();
+  }
+  const rows = t.rows(); finCache.set(id, rows); return rows;
+}

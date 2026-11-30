@@ -1,0 +1,192 @@
+// Run: node test/battle.test.mjs
+import {
+  createBattle, currentActor, enemyDue, partyMove, enemyTurn, enemyLands, activeMembers, formOf,
+  fill, clockText, copyAt, copyLines,
+} from '../public/js/logic.js';
+import { MOVES, ENEMIES, BATTLE_COPY } from '../public/data/battles.js';
+import { COPY } from '../public/data/copy.js';
+import { CARD } from '../public/data/card.js';
+
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
+const mv = (job, id) => MOVES[job].find((m) => m.id === id);
+const PARTY = ['copywriter', 'artdirector', 'suit', 'ceo'];
+
+// ---- turn order ----
+{
+  const b = createBattle(ENEMIES.gotasec, PARTY);
+  ok(b.hp === 10 && b.clock === 60, 'gotasec starts with data hp and clock');
+  ok(currentActor(b).id === 'copywriter', 'first member acts first');
+  partyMove(b, mv('copywriter', 'longstory'), false);
+  ok(currentActor(b).id === 'artdirector' && !enemyDue(b), 'second member next, enemy not yet');
+  partyMove(b, mv('artdirector', 'stare'), false);
+  ok(enemyDue(b), 'enemy due after two party turns');
+  const e = enemyTurn(b);
+  ok(e.move && e.move.id === 'circles' && !enemyDue(b), 'enemy uses its first move, counter resets');
+  enemyLands(b, e.move, false);
+  ok(b.clock === 45, 'unblocked move drains its minutes');
+  ok(currentActor(b).id === 'suit', 'order carries on after the enemy');
+  const e2 = (partyMove(b, mv('suit', 'hardstop'), false), partyMove(b, mv('ceo', 'thought'), false, () => 0.1), enemyTurn(b));
+  ok(e2.move.id === 'question', 'enemy moves cycle in order');
+  ok(currentActor(b).id === 'copywriter', 'order wraps round');
+}
+
+// ---- damage and perfect ----
+{
+  const b = createBattle(ENEMIES.gotasec, PARTY);
+  const r = partyMove(b, mv('copywriter', 'longstory'), true);
+  ok(r.damage === 4 && b.hp === 6, 'PERFECT is power + 1');
+  const r2 = partyMove(b, mv('artdirector', 'stare'), false);
+  ok(r2.damage === 3 && b.hp === 3, 'GOOD is power');
+}
+
+// ---- effects ----
+{
+  // cut: next enemy move drains half
+  const b = createBattle(ENEMIES.gotasec, PARTY);
+  partyMove(b, mv('copywriter', 'redpen'), false);
+  const e = enemyTurn(b);
+  const l = enemyLands(b, e.move, false);
+  ok(l.drain === 8 && b.clock === 52, 'cut halves the next drain (15 -> 8)');
+  const l2 = enemyLands(b, { drain: 10 }, false);
+  ok(l2.drain === 10, 'cut is used up');
+}
+{
+  // weaken: next two hits +1
+  const b = createBattle(ENEMIES.gotasec, ['strategist', 'suit']);
+  const r0 = partyMove(b, mv('strategist', 'reframe'), false);
+  ok(r0.damage === 2, 'weaken move itself is not boosted');
+  ok(partyMove(b, mv('suit', 'hardstop'), false).damage === 4, 'weaken +1 (1)');
+  ok(partyMove(b, mv('strategist', 'offline'), false).damage === 4, 'weaken +1 (2)');
+  b.hp = 10;
+  ok(partyMove(b, mv('suit', 'hardstop'), false).damage === 3, 'weaken wears off after two');
+}
+{
+  // time: puts minutes back, never above the start
+  const b = createBattle(ENEMIES.gotasec, ['suit']);
+  b.clock = 30;
+  const r = partyMove(b, mv('suit', 'loopin'), false);
+  ok(b.clock === 45 && r.minutesShown === 15, 'time adds minutes');
+  b.clock = 55; partyMove(b, mv('suit', 'loopin'), false);
+  ok(b.clock === 60, 'time caps at the starting clock');
+}
+{
+  // skip: enemy loses its next turn
+  const b = createBattle(ENEMIES.gotasec, ['technologist']);
+  partyMove(b, mv('technologist', 'mute'), false);
+  partyMove(b, mv('technologist', 'mute'), false);
+  const e = enemyTurn(b);
+  ok(e.skipped && !enemyDue(b), 'skip: enemy turn is lost');
+  partyMove(b, { power: 1 }, false); partyMove(b, { power: 1 }, false);
+  ok(enemyTurn(b).move, 'skip is used up');
+}
+{
+  // block: next enemy move blocked automatically
+  const b = createBattle(ENEMIES.gotasec, ['technologist']);
+  partyMove(b, mv('technologist', 'headphones'), false);
+  const l = enemyLands(b, ENEMIES.gotasec.moves[0], false);
+  ok(l.blocked && l.auto && b.clock === 60, 'block: next move is blocked');
+  ok(!enemyLands(b, ENEMIES.gotasec.moves[0], false).blocked, 'block is used up');
+}
+{
+  // gamble
+  const b = createBattle(ENEMIES.gotasec, ['ceo']);
+  const w = partyMove(b, mv('ceo', 'thought'), false, () => 0.2);
+  ok(w.gamble === 'win' && w.damage === 6, 'gamble win lands for power');
+  const l = partyMove(b, mv('ceo', 'thought'), true, () => 0.9);
+  ok(l.gamble === 'lose' && l.damage === 0 && l.healed === 3 && b.hp === 7, 'gamble loss heals the enemy');
+  const b2 = createBattle(ENEMIES.gotasec, ['ceo']); b2.hp = 9;
+  ok(partyMove(b2, mv('ceo', 'thought'), false, () => 0.9).healed === 1 && b2.hp === 10, 'heal never above max');
+}
+{
+  // leave
+  const b = createBattle(ENEMIES.gotasec, ['ceo', 'suit']);
+  const r = partyMove(b, mv('ceo', 'gottarun'), false);
+  ok(r.damage === 5 && b.members[0].left, 'leave lands, then they leave');
+  ok(currentActor(b).id === 'suit', 'a member who left is skipped');
+  partyMove(b, mv('suit', 'hardstop'), false);
+  enemyTurn(b);
+  ok(currentActor(b).id === 'suit', 'still skipped later');
+  const b3 = createBattle(ENEMIES.gotasec, ['ceo']);
+  partyMove(b3, mv('ceo', 'gottarun'), false);
+  ok(!activeMembers(b3).length && currentActor(b3) === null && enemyDue(b3), 'everyone left: the enemy just goes');
+}
+
+// ---- defend, clock, timeout ----
+{
+  const b = createBattle(ENEMIES.gotasec, PARTY);
+  const l = enemyLands(b, ENEMIES.gotasec.moves[2], true);
+  ok(l.blocked && !l.auto && b.clock === 60, 'defended move: no drain');
+  enemyLands(b, ENEMIES.gotasec.moves[2], false);
+  enemyLands(b, ENEMIES.gotasec.moves[2], false);
+  ok(b.clock === 20 && !b.done, 'clock drains');
+  const t = enemyLands(b, ENEMIES.gotasec.moves[2], false);
+  ok(t.timeout && b.done === 'timeout' && b.clock === 0, 'clock runs out: timeout');
+}
+{
+  const b = createBattle(ENEMIES.gotasec, PARTY);
+  b.hp = 2;
+  const r = partyMove(b, mv('artdirector', 'stare'), false);
+  ok(r.win && b.done === 'win' && b.hp === 0, 'win when hp is gone');
+}
+
+// ---- committee: forms, clock carried, tweaks, heal, perfectOnly ----
+{
+  const C = ENEMIES.committee;
+  const b = createBattle(C, PARTY);
+  ok(b.forms.length === 3 && b.hp === 14 && b.clock === 120, 'committee starts in form one');
+  const tweaks = [];
+  let e = enemyTurn(b);
+  let l = enemyLands(b, e.move, false, tweaks);
+  ok(l.tweak === 'dog' && tweaks.join() === 'dog' && b.clock === 110, 'unblocked tweak lands on the card');
+  e = enemyTurn(b);
+  l = enemyLands(b, e.move, true, tweaks);
+  ok(l.saved === 'legal' && !tweaks.includes('legal') && b.clock === 110, 'blocked tweak is saved');
+  l = enemyLands(b, C.forms[0].moves[0], false, tweaks);
+  ok(l.tweak === null && tweaks.length === 1 && l.drain === 10, 'a tweak happens only once; repeat just drains');
+  l = enemyLands(b, C.forms[0].moves[0], true, tweaks);
+  ok(l.saved === null, 'blocking an already-done tweak saves nothing');
+  b.clock = 80;
+  b.hp = 1;
+  const r = partyMove(b, mv('suit', 'hardstop'), false);
+  ok(r.formDown && r.nextForm && r.nextForm.id === 'aligned' && b.hp === 10 && !b.done, 'form one falls, form two arrives');
+  ok(b.clock === 80, 'clock carries across forms');
+  b.hp = 5;
+  e = enemyTurn(b); e = enemyTurn(b);
+  ok(e.move.id === 'round', 'form two cycles its own moves');
+  l = enemyLands(b, e.move, false, tweaks);
+  ok(l.healed === 3 && b.hp === 8, 'heal move heals the enemy');
+  b.hp = 1;
+  partyMove(b, mv('suit', 'hardstop'), false);
+  ok(formOf(b).id === 'tweak' && b.hp === 3, 'last form: one small tweak');
+  // perfectOnly with mercy on the 6th try
+  let misses = 0;
+  for (let i = 0; i < 5; i++) if (partyMove(b, { power: 1 }, false).missed) misses++;
+  ok(misses === 5 && b.hp === 3, 'off-beat hits miss on a perfectOnly form');
+  const sixth = partyMove(b, { power: 1 }, false);
+  ok(!sixth.missed && b.hp === 2, 'the sixth try lands anyway (mercy)');
+  const p = partyMove(b, { power: 1 }, true);
+  ok(!p.missed && p.damage === 2 && b.done === 'win', 'a perfect lands and finishes it');
+}
+{
+  const b = createBattle(ENEMIES.committee, PARTY);
+  b.form = 2; b.hp = 3; b.maxHp = 3;
+  const r = partyMove(b, { power: 3 }, true);
+  ok(r.win, 'a perfect on the first try lands');
+}
+
+// ---- words ----
+{
+  ok(fill(BATTLE_COPY.uses, { who: 'Suit', move: 'Hard Stop' }) === 'Suit: Hard Stop!', 'fill who/move');
+  ok(fill(BATTLE_COPY.time, { minutes: 15 }) === 'You get 15 minutes back.', 'fill minutes');
+  ok(clockText(120) === '2:00' && clockText(65) === '1:05' && clockText(0) === '0:00' && clockText(-5) === '0:00', 'clock text');
+  ok(copyAt(COPY, 'gotasec.open') === 'Got a sec?', 'copy path');
+  ok(copyLines(COPY, ENEMIES.gotasec.win).length === 2, 'win lines from paths');
+  ok(copyLines(COPY, ENEMIES.committee.timeout).length === 3, 'timeout lines from paths');
+  ok(copyLines(COPY, ['nope.nope']).length === 0, 'missing path is empty');
+  for (const f of ENEMIES.committee.forms) for (const m of f.moves) if (m.tweak) ok(CARD.tweaks[m.tweak] && CARD.tweaks[m.tweak].note, 'tweak note exists ' + m.tweak);
+  for (const job of Object.keys(MOVES)) ok(MOVES[job].length === 2, 'two moves for ' + job);
+}
+
+console.log(`${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

@@ -1,0 +1,14 @@
+const ART = await import(process.argv[2]);
+const rooms = {}; for (const r of ['bullpen', 'studio', 'boardroom']) rooms[r] = (await import(`../public/data/rooms/${r}.js`)).ROOM;
+const out = { pal: ART.PALETTE, tiles: ART.TILES, icons: ART.ICONS, big: ART.BIG, rooms, sprites: {}, cards: {}, fins: {} };
+for (const id of [...ART.JOBS, 'gotasec']) out.sprites[id] = { down: ART.sprite(id, 'down', 0), left: ART.sprite(id, 'left', 0), up: ART.sprite(id, 'up', 0) };
+for (const id of ['night', 'candy', 'paper']) out.cards[id] = ART.cardBg(id);
+for (const id of ['gold', 'lights', 'ribbon']) out.fins[id] = ART.cardFinish(id);
+let bad = 0; const ok = (rows, w, h, n) => { if (rows.length !== h) { bad++; console.error('ROWS', n, rows.length); } rows.forEach((r, i) => { if (r.length !== w) { bad++; console.error('WIDTH', n, i, r.length); } for (const ch of r) if (!(ch in ART.PALETTE)) { bad++; console.error('COLOUR', n, JSON.stringify(ch)); } }); };
+for (const [k, v] of Object.entries(ART.TILES)) ok(v, 16, 16, 'tile ' + k);
+for (const [k, v] of Object.entries(ART.ICONS)) ok(v, 16, 16, 'icon ' + k);
+for (const [k, b] of Object.entries(ART.BIG)) b.frames.forEach((f, i) => ok(f, b.w, b.h, `big ${k} ${i}`));
+for (const [k, v] of Object.entries(out.cards)) ok(v, 160, 112, 'card ' + k);
+for (const [k, v] of Object.entries(out.fins)) ok(v, 160, 112, 'finish ' + k);
+console.error(bad ? bad + ' shape problems' : 'shapes ok', Object.keys(ART.PALETTE).length, 'colours');
+console.log(JSON.stringify(out));

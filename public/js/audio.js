@@ -1,0 +1,305 @@
+// Web Audio engine: look-ahead scheduler on the audio clock, synth voices, drums, stingers.
+import { SONG } from '../data/song.js';
+import { Sequencer, buildNoteMap, midiToHz } from './logic.js';
+
+// ---- tuning knobs, all in one place -------------------------------------------
+// Seconds subtracted from a tap's audio time to make up for touch/output latency.
+export const TAP_LATENCY = 0.03;
+const LOOKAHEAD = 0.12;    // schedule this far ahead (s)
+const TICK_MS = 25;        // scheduler timer
+const MASTER = 0.5;
+const VOICE = 0.32;        // peak level of a tone note at track vol 1
+const DUCK = 0.45;         // lead level while a stinger plays
+
+const TOTAL = SONG.stepsPerBar * SONG.bars;
+
+class AudioEngine {
+  constructor() {
+    this.ctx = null;
+    this.seq = null;
+    this.running = false;
+    this.muted = false;
+    this.layers = new Set();
+    this.timer = null;
+    this.maps = new Map();
+    this.stats = { steps: 0, notes: 0, layerNotes: {}, stingers: [], errors: 0, lastError: null, unlocks: [] };
+    this.t0 = typeof performance !== 'undefined' ? performance.now() : 0;
+    this.buildMaps();
+  }
+
+  // Tone tracks -> per-mode step maps, built once.
+  buildMaps() {
+    const add = (t) => {
+      if (t.kind !== 'tone') return;
+      const sets = Array.isArray(t.notes) ? { walk: t.notes, battle: t.notes } : t.notes;
+      const m = {};
+      for (const mode of Object.keys(SONG.modes)) m[mode] = buildNoteMap(sets[mode] || sets.walk || Object.values(sets)[0], TOTAL);
+      this.maps.set(t, m);
+    };
+    SONG.base.forEach(add);
+    Object.values(SONG.layers).forEach((L) => L.tracks.forEach(add));
+  }
+
+  // The audio clock (falls back to a wall clock when there's no Web Audio).
+  // The game clock. It is a wall clock that never stops, so beats, rings and tap judging keep
+  // working even when the browser has the audio context suspended (iOS, embedded frames).
+  // Notes are scheduled by converting this clock to audio time with toCtx().
+  now() {
+    return ((typeof performance !== 'undefined' ? performance.now() : Date.now()) - this.t0) / 1000;
+  }
+  audioRunning() { return !!this.ctx && this.ctx.state === 'running'; }
+  // Keep the offset between the game clock and the audio clock. currentTime moves in small steps,
+  // so the true offset is the smallest one seen lately; a big jump means audio stopped and restarted.
+  measure() {
+    if (!this.audioRunning()) return false;
+    const m = this.now() - this.ctx.currentTime;
+    if (this.off === undefined || Math.abs(m - this.off) > 0.1) this.off = m;
+    else this.off = Math.min(this.off + 0.0002, m);
+    return true;
+  }
+  toCtx(t) { return t - (this.off || 0); }
+  // Call on any touch: if the browser put audio to sleep, wake it.
+  poke() { if (this.ctx && this.ctx.state !== 'running') this.ctx.resume().catch(() => {}); }
+  // Time of a tap captured right now, latency taken off.
+  tapTime() { return this.now() - TAP_LATENCY; }
+
+  // Call from inside a user gesture (first tap). Safe to call again.
+  unlock() {
+    const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
+    if (!this.ctx && AC) {
+      try {
+        this.ctx = new AC({ latencyHint: 'interactive' });
+        this.buildGraph();
+      } catch (e) { this.fail(e); this.ctx = null; }
+    }
+    if (this.ctx) {
+      // iOS: resume and push one silent buffer through inside the gesture.
+      if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+      try {
+        const b = this.ctx.createBuffer(1, 1, 22050);
+        const s = this.ctx.createBufferSource();
+        s.buffer = b; s.connect(this.ctx.destination); s.start(0);
+      } catch (e) { /* ignore */ }
+    }
+    return !!this.ctx;
+  }
+
+  buildGraph() {
+    const c = this.ctx;
+    this.comp = c.createDynamicsCompressor();
+    this.comp.threshold.value = -14; this.comp.knee.value = 8; this.comp.ratio.value = 12;
+    this.comp.attack.value = 0.003; this.comp.release.value = 0.2;
+    this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : MASTER;
+    this.master.connect(this.comp); this.comp.connect(c.destination);
+    this.songBus = c.createGain(); this.songBus.connect(this.master);
+    this.stingBus = c.createGain(); this.stingBus.connect(this.master);
+    this.leadBus = c.createGain(); this.leadBus.connect(this.songBus);
+    // Pulse waves with real duty cycles.
+    this.waves = {};
+    for (const [name, duty] of [['pulse12', 0.125], ['pulse25', 0.25], ['pulse50', 0.5]]) {
+      const N = 48, real = new Float32Array(N), imag = new Float32Array(N);
+      for (let n = 1; n < N; n++) real[n] = (2 / (n * Math.PI)) * Math.sin(n * Math.PI * duty);
+      this.waves[name] = c.createPeriodicWave(real, imag);
+    }
+    const len = c.sampleRate;
+    this.noise = c.createBuffer(1, len, c.sampleRate);
+    const d = this.noise.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  }
+
+  // Start the song (walk mode by default). Idempotent.
+  start(mode = 'walk') {
+    if (this.running) { this.setMode(mode); return; }
+    this.seq = new Sequencer(SONG, this.now() + 0.08, mode);
+    this.running = true;
+    this.startTimer();
+    if (typeof document !== 'undefined' && !this.visBound) {
+      this.visBound = true;
+      document.addEventListener('visibilitychange', () => (document.hidden ? this.pause() : this.resume()));
+    }
+  }
+  startTimer() {
+    clearInterval(this.timer);
+    this.timer = setInterval(() => this.tick(), TICK_MS);
+    this.tick();
+  }
+  pause() {
+    clearInterval(this.timer); this.timer = null;
+    if (this.ctx && this.ctx.state === 'running') this.ctx.suspend().catch(() => {});
+  }
+  resume() {
+    if (!this.running) return;
+    const go = () => { this.seq.resync(this.now()); this.startTimer(); };
+    if (this.ctx && this.ctx.state !== 'running') this.ctx.resume().then(go, go); else go();
+  }
+
+  tick() {
+    if (!this.seq) return;
+    try {
+      const now = this.now();
+      this.audible = this.measure();
+      this.seq.resync(now);
+      this.seq.advance(now + LOOKAHEAD, (pos, time, mode) => this.playStep(pos, time, mode));
+      this.stats.steps = this.seq.steps;
+    } catch (e) { this.fail(e); }
+  }
+
+  fail(e) { this.stats.errors++; this.stats.lastError = String(e && e.stack || e); }
+
+  activeTracks() {
+    const out = SONG.base.map((t) => ({ t, layer: null }));
+    for (const name of this.layers) for (const t of SONG.layers[name].tracks) out.push({ t, layer: name });
+    return out;
+  }
+
+  playStep(pos, gameTime, mode) {
+    const sd = this.seq.stepDur(mode);
+    const sound = this.audible;
+    const time = Math.max(this.toCtx(gameTime), sound ? this.ctx.currentTime : 0);
+    for (const { t, layer } of this.activeTracks()) {
+      if (t.kind === 'tone') {
+        const n = this.maps.get(t)[mode][pos];
+        if (!n) continue;
+        this.stats.notes++;
+        if (layer) this.stats.layerNotes[layer] = (this.stats.layerNotes[layer] || 0) + 1;
+        if (sound) this.tone(t.wave, n[0], time, n[1] * sd * 0.92, t.vol, t.id === 'lead' ? this.leadBus : this.songBus);
+      } else if (t.kind === 'drums') {
+        const pat = t.pattern[mode] || t.pattern.walk;
+        const s = pos % SONG.stepsPerBar;
+        for (const [kind, steps] of Object.entries(pat)) {
+          if (!steps.includes(s)) continue;
+          if (layer) this.stats.layerNotes[layer] = (this.stats.layerNotes[layer] || 0) + 1;
+          if (sound) this.drum(kind, time, t.vol, this.songBus);
+        }
+      }
+    }
+  }
+
+  // ---- voices -------------------------------------------------------------------
+  osc(wave) {
+    const o = this.ctx.createOscillator();
+    if (this.waves[wave]) o.setPeriodicWave(this.waves[wave]);
+    else o.type = { triangle: 'triangle', sine: 'sine', saw: 'sawtooth', square: 'square' }[wave] || 'square';
+    return o;
+  }
+  tone(wave, midi, t, dur, vol, dest) {
+    const c = this.ctx;
+    const o = this.osc(wave), g = c.createGain();
+    const peak = vol * VOICE * (wave === 'saw' ? 0.7 : 1);
+    const rel = Math.min(0.04, dur * 0.35), att = 0.005;
+    o.frequency.setValueAtTime(midiToHz(midi), t);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(peak, t + att);
+    g.gain.setValueAtTime(peak, Math.max(t + att, t + dur - rel));
+    g.gain.linearRampToValueAtTime(0, t + dur);
+    o.connect(g); g.connect(dest);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+  noiseHit(t, dur, vol, type, freq, q, dest) {
+    const c = this.ctx;
+    const s = c.createBufferSource(); s.buffer = this.noise;
+    const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq; if (q) f.Q.value = q;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    s.connect(f); f.connect(g); g.connect(dest);
+    s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02);
+  }
+  sweep(t, f0, f1, dur, vol, dest, wave = 'sine') {
+    const c = this.ctx;
+    const o = this.osc(wave), g = c.createGain();
+    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.8);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + 0.02);
+  }
+  drum(kind, t, vol, dest) {
+    const v = vol;
+    switch (kind) {
+      case 'kick': this.sweep(t, 150, 42, 0.2, 0.9 * v, dest); break;
+      case 'snare': this.noiseHit(t, 0.13, 0.5 * v, 'highpass', 1200, 0, dest); this.sweep(t, 220, 160, 0.07, 0.25 * v, dest, 'triangle'); break;
+      case 'hat': this.noiseHit(t, 0.035, 0.22 * v, 'highpass', 7500, 0, dest); break;
+      case 'bell': this.noiseHit(t, 0.05, 0.25 * v, 'bandpass', 9000, 4, dest); this.sweep(t, 2640, 2600, 0.09, 0.08 * v, dest, 'pulse50'); break;
+      case 'clap':
+        for (const o of [0, 0.011, 0.022]) this.noiseHit(t + o, 0.06 + o, 0.4 * v, 'bandpass', 1400, 1.2, dest);
+        break;
+      case 'tom': this.sweep(t, 210, 85, 0.22, 0.7 * v, dest); break;
+      default: break;
+    }
+  }
+
+  // ---- modes, layers, stingers -------------------------------------------------
+  // Switches on the next bar line, keeping the place in the song.
+  setMode(mode) { if (this.seq) this.seq.setMode(mode); }
+  get mode() { return this.seq ? (this.seq.pending || this.seq.mode) : 'walk'; }
+
+  unlockLayer(name) {
+    if (!SONG.layers[name] || this.layers.has(name)) return;
+    this.layers.add(name);
+    this.stats.unlocks.push({ name, time: this.now() });
+  }
+
+  stingerLength(id) {
+    const s = SONG.stingers[id];
+    if (!s) return 0;
+    const sd = 60 / s.bpm / 4;
+    return Math.max(...s.tracks.map((tr) => tr.notes.reduce((a, [, l]) => a + l, 0))) * sd;
+  }
+
+  // One-shot. 'victory' silences the song until it's done; the rest duck the lead.
+  stinger(id) {
+    const s = SONG.stingers[id];
+    if (!s) return 0;
+    const len = this.stingerLength(id);
+    this.stats.stingers.push({ id, time: this.now() });
+    if (!this.audioRunning()) { if (id === 'victory') this.songSilentUntil = this.now() + len + 0.1; return len; }
+    const c = this.ctx, t = c.currentTime + 0.02, sd = 60 / s.bpm / 4;
+    for (const tr of s.tracks) {
+      let at = t;
+      for (const [m, l] of tr.notes) {
+        if (m !== null) this.tone(tr.wave, m, at, l * sd * 0.92, tr.vol, this.stingBus);
+        at += l * sd;
+      }
+    }
+    const bus = id === 'victory' ? this.songBus.gain : this.leadBus.gain;
+    const low = id === 'victory' ? 0 : DUCK;
+    bus.cancelScheduledValues(c.currentTime);
+    bus.setValueAtTime(bus.value, c.currentTime);
+    bus.linearRampToValueAtTime(low, t);
+    bus.setValueAtTime(low, t + len);
+    bus.linearRampToValueAtTime(1, t + len + 0.15);
+    if (id === 'victory') this.songSilentUntil = this.now() + len + 0.1;
+    return len;
+  }
+  songSilent() { return (this.songSilentUntil || 0) > this.now(); }
+
+  setMuted(m) {
+    this.muted = m;
+    if (this.master) this.master.gain.setTargetAtTime(m ? 0 : MASTER, this.ctx.currentTime, 0.02);
+  }
+
+  // ---- beat clock for the game --------------------------------------------------
+  // { prev:{i,t}, next:{i,t} } around audio time t.
+  beats(t = this.now()) {
+    if (!this.seq) {
+      const bd = 60 / SONG.modes.walk.bpm, i = Math.floor(t / bd);
+      return { prev: { i, t: i * bd }, next: { i: i + 1, t: (i + 1) * bd } };
+    }
+    return this.seq.around(t);
+  }
+  nearestBeat(t = this.now()) {
+    const { prev, next } = this.beats(t);
+    return next.t - t < t - prev.t ? next : prev;
+  }
+  // Signed distance (s) of audio time t from its nearest beat.
+  offsetFromBeat(t) { return t - this.nearestBeat(t).t; }
+  // 0 just after a beat .. 1 at the next beat.
+  phase(t = this.now()) {
+    const { prev, next } = this.beats(t);
+    return Math.min(1, Math.max(0, (t - prev.t) / (next.t - prev.t)));
+  }
+  beatIndex(t = this.now()) { return this.beats(t).prev.i; }
+  beatDur() { return this.seq ? this.seq.beatDur() : 60 / SONG.modes.walk.bpm; }
+}
+
+export const audio = new AudioEngine();
