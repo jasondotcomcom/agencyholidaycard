@@ -30,7 +30,9 @@ Jason's decisions, in his words where quoted.
 10. **Link previews** in Slack, iMessage and email should read "Happy holidays from Acme". This needs the card's code moved out of the `#` part of the link into a part the server can read, and a small Vercel function to write the preview title. About half a day. Do it after the rest.
 11. **The counter** wording becomes "N cards sent". It needs a server and can wait.
 
-Proposed to Jason and waiting for his yes: dropping the "client finally writes back" device from the ending in favour of simply signing; and these sample card lines in the maker's own voice: "I beat a brainstorm, a deadline and a committee for this." / "This card survived a committee. Barely." / "You're worth three boss fights." / "Made this one myself. Thinking of you."
+Approved by Jason on 30 Nov ("yes to both"):
+- The ending is simply signing: someone asks "Who's it from?" and the player signs. The "client finally writes back" device is dropped.
+- These card lines, in the maker's own voice, are the right voice and can go in the bank: "I beat a brainstorm, a deadline and a committee for this." / "This card survived a committee. Barely." / "You're worth three boss fights." / "Made this one myself. Thinking of you." The rest of the bank still needs a pass in the same voice, alongside plain warm lines that don't mention the game; settle those with him in chat.
 
 ## Words
 Jason approves every word a player sees, and wants copy settled in chat before it's built. Approved so far: the title-screen sound line, "It's December.", the Copywriter, Technologist and CEO move names, "THAT'S ME / NOT ME / JOIN US / NOT NOW" have been played without objection but never explicitly approved. Still drafts: the Art Director, Suit and Strategist moves, enemy moves and lines, the card lines (which now need a pass so they work for any sender, in the maker's voice), the ending lines, the names of the card pieces.
