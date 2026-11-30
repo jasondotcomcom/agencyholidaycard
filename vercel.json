@@ -1,5 +1,8 @@
 {
   "outputDirectory": "public",
   "redirects": [{ "source": "/", "destination": "/soon.html", "permanent": false }],
-  "rewrites": [{ "source": "/test", "destination": "/index.html" }]
+  "rewrites": [
+    { "source": "/test", "destination": "/index.html" },
+    { "source": "/test/:from", "destination": "/index.html" }
+  ]
 }

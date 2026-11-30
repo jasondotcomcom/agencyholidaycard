@@ -10,6 +10,7 @@ import { Battle } from './battle.js';
 import * as CV from './cardview.js';
 import { screen, C, text, fitText, gridCanvas, spriteCv, tileCv, bigCv, presentView, reducedMotion, viewToCss } from './render.js';
 import * as D from './logic-drag.js';
+import { runAdd } from './logic.js';
 
 const BOSS = 'deadline';
 const LATE_BEATS = 8;
@@ -156,6 +157,7 @@ export class ConstructScene extends Battle {
     const label = j.perfect ? COPY.construction.perfect : COPY.construction.crooked;
     this.popups.push({ text: label, life: 1.1, max: 1.1, big: j.perfect });
     this.placed.push({ step, choice: opt.id, perfect: j.perfect });
+    if (j.perfect) runAdd(this.game.run, 'perfects');
     const tray = this.tray();
     const it = tray.items[i];
     const sl = this.slot();

@@ -9,7 +9,7 @@ import { audio } from './audio.js';
 import { Battle } from './battle.js';
 import {
   judgeTap, createBattle, currentActor, enemyDue, partyMove, enemyTurn, enemyLands, activeMembers,
-  formOf, fill, clockText, copyAt, copyLines,
+  formOf, fill, clockText, copyAt, copyLines, runAdd, runBlock,
 } from './logic.js';
 import { screen, VIEW_W, C, windowBox, text, fitText, button, spriteCv, bigCv, presentView, viewToCss, reducedMotion } from './render.js';
 
@@ -114,6 +114,7 @@ export class TurnBattle extends Battle {
       const { prev, next } = audio.beats(t);
       perfect = judgeTap(t, prev.t, next.t).perfect;
       this.hits.push({ t, perfect });
+      if (perfect) runAdd(this.game.run, 'perfects');
     }
     const idx = this.b.members.indexOf(a);
     const name = (COPY.jobs[a.id] && COPY.jobs[a.id].name) || a.id;
@@ -177,6 +178,7 @@ export class TurnBattle extends Battle {
     const { prev, next } = audio.beats(t);
     this.defended = judgeTap(t, prev.t, next.t).perfect;
     this.hits.push({ t, perfect: this.defended, defend: true });
+    if (this.defended) runAdd(this.game.run, 'perfects');
     this.landEnemy();
   }
 
@@ -184,6 +186,7 @@ export class TurnBattle extends Battle {
     const m = this.pending;
     const tweaks = this.opts.tweaks || [];
     const r = enemyLands(this.b, m, this.defended, tweaks);
+    if (this.opts.tweaks) runBlock(this.game.run, r);   // the Committee: what got stopped, what got through
     this.log.push({ kind: 'enemy', move: m.id, blocked: r.blocked, auto: r.auto, drain: r.drain, tweak: r.tweak, saved: r.saved });
     this.bubble = null;
     if (r.blocked) {

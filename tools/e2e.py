@@ -108,6 +108,12 @@ with sync_playwright() as p:
     page.wait_for_timeout(600)
     shot('1-title')
     check(scene() == 'title', 'title scene')
+    check(ev('document.title') == 'Happy Holidays From', 'page title')
+    ta = ev('__game.sceneObj.titleAt'); l0 = L()
+    check(ta and len(ta['lines']) == 1 and ta['y'] >= l0['viewY'] + 44, 'title on one line, under the speaker button: %s' % ta)
+    check(ta and ta['y'] + ta['height'] < l0['viewY'] + 94 * l0['S'] and ta['barW'] < l0['viewW'] - 32, 'the blank sits under the title, above the people')
+    check(ev('__game.basePath') == '/', 'base path at the root is /')
+    check(ev('JSON.stringify(__game.run)') == '{"perfects":0,"kept":0,"killed":0,"blocked":[]}', 'a new game starts a fresh run')
     panel_tap()
     check(wait("__game.scene === 'room' && !__game.transitioning", 4), 'one tap: title -> room')
     check(ev('__game.audio.running && __game.audio.ctx && __game.audio.ctx.state') == 'running', 'audio unlocked and running after first tap')
@@ -267,6 +273,9 @@ with sync_playwright() as p:
     check(enemy_moves and enemy_moves[0]['blocked'] and not enemy_moves[0]['auto'], 'DEFEND on the beat blocked his first move')
     check(any(not e['blocked'] and e['drain'] > 0 for e in enemy_moves) or len(enemy_moves) == 1, 'an undefended move drained the clock')
     check(lg[-1]['kind'] == 'end' and lg[-1]['result'] == 'win', 'got-a-sec fight won')
+    want_p = sum(1 for e in party_moves if e['perfect']) + sum(1 for e in enemy_moves if e['blocked'] and not e['auto'])
+    check(ev('__game.run.perfects') == want_p and want_p > 0, 'run counts every PERFECT hit and on-beat block: %s' % ev('JSON.stringify(__game.run)'))
+    check(ev('__game.run.blocked.length') == 0, 'no tweaks in the got-a-sec fight')
     page.wait_for_timeout(300)
     shot('8f-gotasec-win')
     clear_dialogue()
@@ -329,6 +338,9 @@ with sync_playwright() as p:
         if ev('__game.state.cons.construction'): break
         page.keyboard.press('Space'); page.wait_for_timeout(900)
     check(wait("__game.state.cons.construction", 15), 'construction won')
+    placed_p = ev("(__game.sceneObj.placed || []).filter(q => q.perfect).length")
+    check(ev('__game.run.perfects') == want_p + placed_p, 'run counts on-the-beat placements (%d)' % placed_p)
+    p_before_committee = want_p + placed_p
     wait('__game.dialogue.active', 6)
     clear_dialogue()
     check(wait("__game.scene === 'room' && __game.roomId === 'studio' && !__game.transitioning", 30), 'back in the studio after Construction')
@@ -366,6 +378,14 @@ with sync_playwright() as p:
     tw = ev('__game.state.card.tweaks')
     check('dog' in tw and 'legal' not in tw, 'an undefended tweak landed (dog), a defended one was saved (legal): %s' % tw)
     check(any(e['kind'] == 'enemy' and e.get('saved') == 'legal' for e in lg), 'saved tweak recorded')
+    run = ev('__game.run')
+    saved_order = []
+    for e in lg:
+        if e['kind'] == 'enemy' and e.get('saved') and e['saved'] not in saved_order: saved_order.append(e['saved'])
+    check(run['blocked'] == [t_ for t_ in saved_order if t_ not in tw] and 'legal' in run['blocked'] and not set(run['blocked']) & set(tw), 'run.blocked: the stopped tweaks, in order, none on the card: %s' % run['blocked'])
+    cp = sum(1 for e in lg if e['kind'] == 'party' and e['perfect']) + sum(1 for e in lg if e['kind'] == 'enemy' and e['blocked'] and not e['auto'])
+    check(run['perfects'] == p_before_committee + cp, 'run perfects after the committee: %d' % run['perfects'])
+    check('run' not in ev('__game.state') and 'perfects' not in ev('__game.toLink()'), 'run is not in the state or the link')
     check(lg[-1]['kind'] == 'end' and lg[-1]['result'] == 'win', 'committee won')
     check(ev('__game.state.cons.consensus') and ev('__game.audio.layers.has("consensus")'), 'consensus set, layer unlocked')
     page.wait_for_timeout(300)
@@ -394,14 +414,16 @@ with sync_playwright() as p:
     check(wait("__game.scene === 'ending' && !__game.transitioning", 10), 'elevator leads to the ending')
     page.wait_for_timeout(900)
     shot('17-ending')
-    lines = []
+    lines, who = [], []
     for _ in range(30):
         if ev("__game.scene") != 'ending' or not ev('__game.dialogue.active'): break
         cur = ev('__game.dialogue.current.text')
-        if not lines or lines[-1] != cur: lines.append(cur)
+        if not lines or lines[-1] != cur: lines.append(cur); who.append(ev('__game.dialogue.current.who'))
+        if cur == "Who's it from?": shot('17b-ending-suit')
         panel_tap(); page.wait_for_timeout(200)
-    print('   ending lines:', lines)
-    check(lines == ["It's done.", 'The card is out.', 'Nobody will remember the meetings.', 'Happy holidays.'], 'ending lines one at a time')
+    print('   ending lines:', lines, who)
+    check(lines == ["It's done.", "Who's it from?"], 'ending lines one at a time')
+    check(who == [None, 'suit'], 'the Suit asks who it is from')
     check(wait("__game.scene === 'card'", 4), 'card scene starts after the ending')
     check(all(ev('__game.audio.layers.has("%s")' % n) for n in ['concept', 'construction', 'consensus']), 'all three layers playing')
 
@@ -460,6 +482,28 @@ with sync_playwright() as p:
     pg = ctx.new_page(); pg.on('pageerror', lambda e: errors.append('pageerror(link): ' + str(e)))
     pg.goto(URL + lk); pg.wait_for_timeout(1000)
     check(pg.evaluate('__game.scene') == 'card' and pg.evaluate('__game.sceneObj.received') is True and len(pg.evaluate('__game.state.party')) == 4, 'a #c= link boots straight into the received card')
+    pg.close()
+
+    # The Suit speaks the ending even from the bench.
+    pg = newpage('?skip=room')
+    pg.evaluate("__game.state.party = ['copywriter','artdirector','strategist','ceo']; __game.state.bench = ['suit','technologist']; __game.debug.startEnding()")
+    pwait(pg, "__game.scene === 'ending' && !__game.transitioning", 5)
+    pg.evaluate('__game.dialogue.advance(); __game.dialogue.advance()'); pg.wait_for_timeout(600)
+    check(pg.evaluate('__game.dialogue.current.who') == 'suit' and 'suit' in pg.evaluate('__game.sceneObj.people.map(p => p.id)'), 'benched Suit still stands in the ending and asks the question')
+    pg.evaluate('__game.dialogue.advance(); __game.dialogue.advance()')
+    check(pwait(pg, "__game.scene === 'card'", 4), 'ending -> card with the Suit on the bench')
+    pg.close()
+
+    # Served under /test/<from>: the page loads (absolute script path) and the base path is /test.
+    pg = ctx.new_page(); pg.on('pageerror', lambda e: errors.append('pageerror(/test/x): ' + str(e)))
+    resp = pg.goto(URL.rstrip('/') + '/test/acme-co')
+    if resp and resp.status == 200:
+        pg.wait_for_function('typeof window.__game !== "undefined"', timeout=10000)
+        check(pg.evaluate('__game.basePath') == '/test' and pg.evaluate('__game.scene') == 'title', '/test/acme-co boots the game with base path /test')
+        pg.goto(URL.rstrip('/') + '/test'); pg.wait_for_function('typeof window.__game !== "undefined"', timeout=10000)
+        check(pg.evaluate('__game.basePath') == '/test', '/test has base path /test')
+    else:
+        print('   skip: this server has no /test rewrite (status %s)' % (resp.status if resp else None))
     pg.close()
 
     # 'you' when the leader isn't the Strategist.

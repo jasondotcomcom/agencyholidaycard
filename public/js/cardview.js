@@ -7,7 +7,7 @@ import * as ART from '../data/art.js';
 import { CARD } from '../data/card.js';
 import { gridCanvas } from './render.js';
 import {
-  CARD_W, CARD_H, readCard, cardKey, signoffText, signoffParts, legalText, layoutCard, textColours, hexToRgb, safeBox,
+  CARD_W, CARD_H, readCard, cardKey, signoffText, signoffParts, signoffLead, legalText, layoutCard, textColours, hexToRgb, safeBox,
 } from './logic-card.js';
 
 // ---- pixel fonts -------------------------------------------------------------------
@@ -453,7 +453,8 @@ export function cardLayout(state) {
       line: r.lineText,
       lineRoom: started ? (CARD.lines[r.lineKey] || []) : [],
       signoff: started ? signoffText(r.agency) : null,
-      signoffBase: started ? signoffText(null) : undefined,
+      // the words around the blank: the card is laid out around them, then the name lands
+      signoffBase: started ? signoffLead() : undefined,
       signRoom: 2,
       signLead: signoffParts(r.agency).lead,
       signName: signoffParts(r.agency).name,
@@ -559,6 +560,19 @@ export function signoffCheck(state) {
   const full = compose(state, { record });
   const bare = compose(state, { noSign: true });
   return { pixels: record, full, bare };
+}
+
+// Where the sign-off sits on the card, in card pixels ({ x, y, w, h }), or null when there is none.
+// The card scene puts a link over it when the card is signed with the default.
+export function signoffBox(state) {
+  const { lay } = cardLayout(state);
+  const b = lay.sign;
+  if (!b || !b.lines.length) return null;
+  const font = b.font && b.font.h ? b.font : FONTS.tiny;
+  const hOf = (l) => (l.font === 'tiny' ? FONTS.tiny.h : l.font === 'main' ? FONTS.main.h : font.h) * (l.scale || b.scale || 1);
+  const x0 = Math.min(...b.lines.map((l) => l.x)), x1 = Math.max(...b.lines.map((l) => l.x + l.w));
+  const y0 = Math.min(...b.lines.map((l) => l.y)), y1 = Math.max(...b.lines.map((l) => l.y + hOf(l)));
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
 
 export function drawCardArt(ctx, state, x, y, scale = 1, now = 0) { // eslint-disable-line no-unused-vars

@@ -3,8 +3,10 @@ import {
   judgeTap, beatsAround, Sequencer, buildNoteMap, PERFECT_WINDOW,
   emptyTaste, recordTaste, tasteWinners, tasteLine, dealIdeas, mulberry32,
   bfs, approach, moveStep, boxHits, Trail, dirFrom, seedPath, partyStatus, cycle, facingCandidates,
+  newRun, runAdd, runBlock, basePathOf,
 } from '../public/js/logic.js';
 import { createState, toLink, fromLink } from '../public/js/state.js';
+import { enemyLands as enemyLandsRef } from '../public/js/logic.js';
 import { SONG, TOTAL_STEPS } from '../public/data/song.js';
 import { IDEAS, AXES } from '../public/data/ideas.js';
 import { COPY } from '../public/data/copy.js';
@@ -246,6 +248,46 @@ const near = (a, b, e = 1e-9) => Math.abs(a - b) <= e;
   d.choose('z'); ok(got === 'z', 'choose by id resolves with it');
   d.open(['plain'], { onDone: (id) => { got = id; } }); d.advance(); d.advance();
   ok(got === null, 'no choice resolves with null');
+}
+
+// ---- how you played (game.run) ----
+{
+  const r = newRun();
+  ok(r.perfects === 0 && r.kept === 0 && r.killed === 0 && Array.isArray(r.blocked) && !r.blocked.length, 'newRun starts at zero');
+  ok(newRun() !== r && newRun().blocked !== r.blocked, 'newRun gives a fresh object each time');
+  runAdd(r, 'perfects'); runAdd(r, 'perfects'); runAdd(r, 'kept'); runAdd(r, 'killed', 3);
+  ok(r.perfects === 2 && r.kept === 1 && r.killed === 3, 'runAdd counts');
+  runAdd(r, 'blocked'); runAdd(r, 'nope');
+  ok(Array.isArray(r.blocked) && !('nope' in r), 'runAdd ignores non-counts');
+  ok(runAdd(null, 'perfects') === null && runBlock(undefined, { saved: 'dog' }) === undefined, 'a missing run is ignored');
+  const b = newRun();
+  runBlock(b, { saved: 'dog', tweak: null });
+  runBlock(b, { saved: null, tweak: null });          // a plain drain, nothing to do with tweaks
+  runBlock(b, { saved: 'legal', tweak: null });
+  runBlock(b, { saved: 'dog', tweak: null });         // blocked twice: still once
+  ok(b.blocked.join() === 'dog,legal', 'blocked ids once each, in order');
+  runBlock(b, { saved: null, tweak: 'dog' });         // later it got through
+  ok(b.blocked.join() === 'legal', 'a tweak that got through comes off the list');
+  runBlock(b, { saved: null, tweak: 'pop' });
+  ok(b.blocked.join() === 'legal', 'a tweak that got through is never added');
+}
+{
+  // Against the real rules: block the dog, let the logo through, try the dog again and let it through.
+  const tweaks = [], run = newRun();
+  const b = { mods: { cut: false, block: false }, clock: 100, hp: 5, maxHp: 5 };
+  const mvDog = { id: 'dog', drain: 10, tweak: 'dog' }, mvLogo = { id: 'logo', drain: 10, tweak: 'logo' };
+  runBlock(run, enemyLandsRef(b, mvDog, true, tweaks));
+  runBlock(run, enemyLandsRef(b, mvLogo, false, tweaks));
+  ok(run.blocked.join() === 'dog' && tweaks.join() === 'logo', 'blocked dog, logo got through');
+  runBlock(run, enemyLandsRef(b, mvLogo, true, tweaks));   // already on the card: not a fresh block
+  ok(run.blocked.join() === 'dog', 'blocking a tweak already on the card does not count');
+  runBlock(run, enemyLandsRef(b, mvDog, false, tweaks));
+  ok(!run.blocked.length && tweaks.join() === 'logo,dog', 'never both blocked and on the card');
+}
+{
+  ok(basePathOf('/') === '/' && basePathOf('/index.html') === '/' && basePathOf('') === '/', 'base path: root');
+  ok(basePathOf('/test') === '/test' && basePathOf('/test/') === '/test' && basePathOf('/test/acme-co') === '/test', 'base path: /test and /test/<from>');
+  ok(basePathOf('/testing') === '/' && basePathOf('/x/test') === '/', 'base path: only /test itself');
 }
 
 console.log(`${pass} passed, ${fail} failed`);

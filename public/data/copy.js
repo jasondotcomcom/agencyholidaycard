@@ -1,10 +1,10 @@
 // Every word a player sees. Owned by the designer. The engine reads, never edits.
-// ALL OF THIS IS DRAFT until Jason approves it. Do not reword in engine code.
+// DRAFT until Jason approves it, except lines marked approved. Do not reword in engine code.
 // Dialogue is an array of lines. A line is a string, or { who: <job id | 'gotasec' | null>, text }.
-// {agency} is replaced with the player's agency name.
+// The game is HAPPY HOLIDAYS FROM ____. The blank is the player's signature (state.agency): a person, a company, a family.
 
 export const COPY = {
-  title: 'AGENCY HOLIDAY CARD',
+  title: 'HAPPY HOLIDAYS FROM',   // approved. Drawn with a blinking blank after it; at the end the signature is typed into the blank.
   start: 'tap to start',
   sound: 'Turn your sound on for full holiday experience', // approved by Jason
   namePrompt: 'Name your agency',
@@ -38,7 +38,7 @@ export const COPY = {
   bench: {
     copywriter:   'I have forty lines. Thirty-eight are puns.',
     artdirector:  'Whatever we make, the snow should be real.',
-    suit:         'The client wants to be on it. I said we\'d see.',
+    suit:         'They haven\'t told me their name. I said we\'d see.',   // approved 30 Nov
     strategist:   'People don\'t read cards. They feel them. I have a slide.',
     technologist: 'What if the card is a game?',
     ceo:          'Put my dog on it.',
@@ -125,21 +125,41 @@ export const COPY = {
   },
 
   // ---- the ending: the one sincere scene. No jokes here. ----
-  ending: ['It\'s done.', 'The card is out.', 'Nobody will remember the meetings.', 'Happy holidays.'],
+  // The card is done, the Suit asks who it's from, the title comes back and the player signs the blank.
+  ending: ['It\'s done.', { who: 'suit', text: 'Who\'s it from?' }],   // approved 30 Nov
 
   // ---- the card ----
   card: {
-    agencyPrompt: 'Who is it from?',     // asked only now, at the very end
-    agencyHint: 'your agency\'s name',
+    // The signature. No form-style prompt on screen: the title "HAPPY HOLIDAYS FROM" and the blank.
+    fromLabel: 'Who\'s it from?',                              // screen readers only
+    fromHint: 'your name, your company, your family',          // approved. Ghost text in the blank.
+    fromDefault: 'jasondotcom.com',                            // what a skipped signature signs as
+    fromDefaultUrl: 'https://jasondotcom.com',
     done: 'SEAL IT',
     share: 'SEND YOUR CARD',
     copied: 'Link copied',
     copyHint: 'Copy this link to send it',   // shown when the phone won't copy for us
     again: 'PLAY AGAIN',
     // For someone opening a card they were sent:
-    received: 'You got a card.',
+    envelope: 'Happy holidays from {from}',   // approved. On the envelope before it's opened; {from} in capitals.
     open: 'tap to open',
     makeYours: 'MAKE YOUR OWN',
+    // Under every card, never on it. Approved 30 Nov.
+    madeBy: 'Made by playing happyholidaysfrom.com',
+    credit: [   // small, one line: "another toy by jasondotcom.com", each linked word its own link
+      { text: 'another', url: 'https://agencyrpg.com' },
+      { text: 'toy', url: 'https://adlib.live' },
+      { text: 'by' },
+      { text: 'jasondotcom.com', url: 'https://jasondotcom.com' },
+    ],
+    // How you played: a short strip under the maker's own card (not on it, not on a received card).
+    // A sentence is left out when its number is zero / its list is empty.
+    run: {
+      perfects: { one: '1 perfect.', many: '{n} perfects.' },
+      ideas: '{kept} ideas kept, {killed} killed.',
+      blocked: 'Blocked: {list}.',                // list joined with ', '
+      blockedNames: { dog: 'the dog', logo: 'the bigger logo', legal: 'the legal line', pop: '"make it pop"' },  // approved
+    },
   },
   cardPanel: 'YOUR CARD',
   // The Three Cons, as the inventory under the room. A name shows once you have it.

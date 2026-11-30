@@ -1,5 +1,6 @@
-// The finished card: ask who it is from, the card arrives, send it. And the other end: somebody
-// opens a link, taps the envelope, the card comes out.
+// The finished card: the title comes back and the player signs its blank (HAPPY HOLIDAYS FROM ____),
+// the card arrives, send it. And the other end: somebody opens a link, taps the envelope, the card
+// comes out. Under every card: who made the toy. Under the maker's own: how they played.
 // Contract: new CardScene(game, { received }). received: true when opened from a link
 // (game.state is then the sender's state).
 import { COPY } from '../data/copy.js';
@@ -8,9 +9,11 @@ import * as ART from '../data/art.js';
 import {
   screen, VIEW_W, VIEW_H, C, text, fitText, button, presentView, gridCanvas, reducedMotion, FONT,
 } from './render.js';
-import { drawCardArt } from './cardview.js';
+import { drawCardArt, signoffBox } from './cardview.js';
+import { titleBlankLayout, TITLE_BLANK } from './menus.js';
 import {
-  CARD_W, CARD_H, MAX_AGENCY, cleanAgency, shareUrl, homeUrl, earnedLayers, riseY, clamp01, easeOutCubic,
+  CARD_W, CARD_H, MAX_AGENCY, cleanAgency, shareUrl, homeUrl, basePathFrom, earnedLayers, riseY, clamp01, easeOutCubic,
+  envelopeText, envelopeParts, signedByDefault, runText, parseRunParam,
 } from './logic-card.js';
 
 const CARD_X = (VIEW_W - CARD_W) / 2; // 16: where the card rests in the view
@@ -19,6 +22,9 @@ const RISE = 1.4;          // seconds for the card to arrive
 const OPEN = 0.35;         // envelope flap
 const BUTTONS_AFTER = 0.5; // after landing
 const COPIED_FOR = 2.2;
+const TITLE_IN = 0.55;     // the title coming back on the signing screen
+const BLINK = 1.6;         // "tap to open", as the title screen's "tap to start"
+const ROW = 32;            // tap height of each footer link line
 
 const P = (k, fb) => (ART.PALETTE && ART.PALETTE[k]) || fb;
 
@@ -131,7 +137,7 @@ export class CardScene {
     this.name = 'card';
     // name -> rise -> shown (in-game);  envelope -> opening -> shown (received)
     this.phase = this.received ? 'envelope' : 'name';
-    this.t0 = 0;           // when the current phase started (game clock, s)
+    this.t0 = null;        // when the current phase started (game clock, s); set on the first frame
     this.now = 0;
     this.landedAt = null;
     this.focus = 0;
@@ -140,26 +146,51 @@ export class CardScene {
     this.armed = null;
     this.rects = {};
     this.dom = [];
+    this.anchors = {};     // id -> <a> over the screen (footer links, the default signature)
   }
+
+  // The path the game lives under ('/' or '/test'), from main.js when it says so.
+  basePath() {
+    const b = this.game.basePath;
+    return typeof b === 'string' && b ? b : basePathFrom(location.pathname);
+  }
+  home() { return homeUrl(location.origin, this.basePath()); }
+  shareLink() { return shareUrl(location.origin, this.basePath(), this.game.state); }
 
   // ---- lifecycle ------------------------------------------------------------------
   enter() {
     const a = this.game.audio;
     if (a && a.start) a.start('walk');
-    this.t0 = this.now = performance.now() / 1000;
+    // Tests only: ?run=4,5,3,dog.logo seeds the strip when nothing was recorded.
+    if (!this.received && !runText(this.game.run)) {
+      let seed = null;
+      try { seed = parseRunParam(new URLSearchParams(location.search).get('run')); } catch { seed = null; }
+      if (seed) this.game.run = seed;
+    }
+    const y = P('y', '#f2c14e'), ink = P('k', '#14121f'), light = P('l', '#c9cbd6'), mid = P('m', '#8a8fa3');
     this.style = document.createElement('style');
     this.style.textContent = `
-      .ahc-card-field { position: fixed; box-sizing: border-box; margin: 0; padding: 0 14px; z-index: 5;
-        background: ${P('n', '#1f2a56')}; color: ${P('w', '#f4efe6')}; border: 3px solid ${P('w', '#f4efe6')};
-        box-shadow: 0 0 0 3px ${P('k', '#14121f')}; border-radius: 0; outline: none;
-        font: 700 20px ${FONT}; letter-spacing: 1px; text-transform: uppercase; text-align: center;
+      .ahc-card-field { position: fixed; box-sizing: border-box; margin: 0; padding: 0 4px; z-index: 5;
+        background: transparent; color: ${y}; caret-color: ${y}; border: 0; border-radius: 0; outline: none;
+        font: 700 30px ${FONT}; letter-spacing: 0; text-transform: uppercase; text-align: center;
+        text-shadow: 1px 1px 0 ${ink};
         -webkit-user-select: text; user-select: text; touch-action: manipulation; -webkit-appearance: none; appearance: none; }
-      .ahc-card-field::placeholder { color: ${P('m', '#8a8fa3')}; text-transform: none; font-weight: 400; letter-spacing: 0; font-size: 16px; }
-      .ahc-card-field:focus { border-color: ${P('y', '#f2c14e')}; }
+      .ahc-card-field::placeholder { color: ${mid}; opacity: 0.75; text-transform: none; font-weight: 400; letter-spacing: 0; text-shadow: none; }
+      .ahc-card-field:focus-visible { outline: none; }
       .ahc-card-link { position: fixed; box-sizing: border-box; margin: 0; padding: 0 8px; z-index: 5;
-        background: ${P('k', '#14121f')}; color: ${P('l', '#c9cbd6')}; border: 1px solid ${P('h', '#3d4466')}; border-radius: 0;
+        background: ${ink}; color: ${light}; border: 1px solid ${P('h', '#3d4466')}; border-radius: 0;
         font: 400 14px ${FONT}; outline: none; -webkit-user-select: text; user-select: text; touch-action: manipulation; }
-      .ahc-card-link:focus { border-color: ${P('l', '#c9cbd6')}; }`;
+      .ahc-card-link:focus { border-color: ${light}; }
+      .ahc-foot { position: fixed; z-index: 5; margin: 0; padding: 0; box-sizing: border-box; text-align: center; white-space: nowrap;
+        font-family: ${FONT}; font-weight: 400; color: ${mid}; line-height: ${ROW}px; height: ${ROW}px; overflow: visible;
+        text-shadow: 1px 1px 0 ${ink}; touch-action: manipulation; -webkit-touch-callout: default; }
+      .ahc-foot a { display: inline-block; height: ${ROW}px; line-height: ${ROW}px; padding: 0; color: inherit;
+        text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px;
+        text-decoration-color: rgba(201, 203, 214, 0.45); -webkit-tap-highlight-color: rgba(242, 193, 78, 0.25); outline: none; }
+      .ahc-foot a:focus-visible, .ahc-foot a.ahc-focus { outline: 2px solid ${y}; outline-offset: -2px; }
+      .ahc-made { color: ${light}; }
+      .ahc-sig { position: fixed; z-index: 5; display: block; background: transparent; outline: none; -webkit-tap-highlight-color: rgba(242, 193, 78, 0.25); }
+      .ahc-sig:focus-visible, .ahc-sig.ahc-focus { outline: 2px solid ${y}; }`;
     document.head.appendChild(this.style);
 
     if (this.phase === 'name') {
@@ -167,21 +198,23 @@ export class CardScene {
       f.type = 'text';
       f.className = 'ahc-card-field';
       f.maxLength = MAX_AGENCY;
-      f.placeholder = COPY.card.agencyHint;
+      f.placeholder = COPY.card.fromHint;
       f.autocomplete = 'off';
       f.spellcheck = false;
       f.setAttribute('autocapitalize', 'characters');
       f.setAttribute('autocorrect', 'off');
       f.setAttribute('enterkeyhint', 'done');
-      f.setAttribute('aria-label', COPY.card.agencyPrompt);
-      if (this.game.state.agency) f.value = this.game.state.agency;
+      f.setAttribute('aria-label', COPY.card.fromLabel);
+      // prefill a name already signed, but never the default (that's what an empty blank gives)
+      if (this.game.state.agency && !signedByDefault(this.game.state.agency)) f.value = this.game.state.agency;
       f.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') { e.preventDefault(); this.seal(); }
         else if (e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); this.moveFocus(e.shiftKey ? -1 : 1); }
       });
       f.addEventListener('focus', () => { this.focus = 0; });
-      // A long name shrinks to fit the field rather than scrolling out of sight.
+      // A long name shrinks to fit the blank rather than scrolling out of sight.
       f.addEventListener('input', () => this.fitField());
+      f.style.opacity = reducedMotion() ? '1' : '0';
       document.body.appendChild(f);
       this.field = f;
       this.dom.push(f);
@@ -216,7 +249,8 @@ export class CardScene {
     window.removeEventListener('pointerup', this.onWinUp, true);
     for (const el of this.dom) el.remove();
     this.dom = [];
-    this.field = null; this.linkEl = null;
+    this.anchors = {};
+    this.field = null; this.linkEl = null; this.footEls = null;
     if (this.style) { this.style.remove(); this.style = null; }
   }
 
@@ -224,77 +258,200 @@ export class CardScene {
   place() {
     const L = screen.L;
     if (!L) return;
-    const r = this.nameRects();
-    if (this.field) { Object.assign(this.field.style, { left: r.field.x + 'px', top: r.field.y + 'px', width: r.field.w + 'px', height: r.field.h + 'px' }); this.fitField(); }
-    if (this.linkEl) {
-      const k = this.linkRect();
+    if (this.field) this.fitField();
+    if (this.phase !== 'shown') return;
+    const lay = this.shownLayout();
+    if (this.linkEl && lay.link) {
+      const k = lay.link;
       Object.assign(this.linkEl.style, { left: k.x + 'px', top: k.y + 'px', width: k.w + 'px', height: k.h + 'px' });
+    }
+    if (this.footEls) {
+      const [made, credit] = this.footEls;
+      for (const [el, r] of [[made, lay.made], [credit, lay.credit]]) {
+        Object.assign(el.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', fontSize: r.px + 'px' });
+      }
+    }
+    const sig = this.anchors.sig;
+    if (sig) {
+      const r = this.sigRect();
+      if (r) Object.assign(sig.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px', display: 'block' });
+      else sig.style.display = 'none';
     }
   }
 
+  // ---- the signing screen ---------------------------------------------------------
+  // The title and its blank exactly as the title screen lays them out (menus.js titleBlankLayout):
+  // same size rule, colour, bar and blink. Here the blank is a real <input> sitting on the bar.
+  blankLayout() {
+    const L = screen.L;
+    const name = this.field ? this.field.value.toUpperCase() : '';
+    return titleBlankLayout(screen.ctx, L.viewW - 32, { name });
+  }
+  // All in the top part of the screen so it stays usable with a phone keyboard up.
+  nameRects() {
+    const L = screen.L;
+    const t = this.blankLayout();
+    // under the speaker button in the top right (44px), as on the title screen
+    const top = L.viewY + 46;
+    const title = { x: L.viewX + 16, y: top, w: L.viewW - 32, h: t.titleH, px: t.px, lines: t.lines };
+    const bar = { x: Math.round(L.viewX + L.viewW / 2 - t.barW / 2), y: Math.round(top + t.barY), w: t.barW, h: t.barH };
+    // the input: the whole screen width (so the ghost text isn't cut on narrow phones), its text
+    // sitting on the bar where the title screen would draw a name
+    const w = Math.min(L.cssW - 32, 440);
+    const x = Math.round((L.cssW - w) / 2);
+    const h = Math.max(44, Math.round(t.px * 1.5));
+    const field = { x, y: Math.round(bar.y - 3 - h / 2 - t.namePx * 0.42), w, h, px: t.namePx };
+    const bw = Math.min(w, 280);
+    const done = { x: Math.round((L.cssW - bw) / 2), y: Math.max(field.y + field.h, bar.y + bar.h) + 22, w: bw, h: 60 };
+    return { title, bar, field, done };
+  }
+  // The bar shows: always once there's a name; empty, it blinks on the game clock like the title's.
+  blankOn() {
+    if (this.field && this.field.value) return true;
+    return reducedMotion() || Math.floor(this.now * TITLE_BLANK.blinkHz * 2) % 2 === 0;
+  }
   fitField() {
     const f = this.field;
     if (!f) return;
-    const cs = getComputedStyle(f);
-    const room = f.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 4;
+    const L = screen.L;
+    if (!L) return;
+    const r = this.nameRects();
+    Object.assign(f.style, { left: r.field.x + 'px', top: r.field.y + 'px', width: r.field.w + 'px', height: r.field.h + 'px' });
+    if (f.value) { f.style.fontSize = r.field.px + 'px'; return; }
+    // the ghost text: as big as fits, 16 down to 14
     const g = (this.measureCtx = this.measureCtx || document.createElement('canvas').getContext('2d'));
-    const str = f.value.toUpperCase();
-    let px = 20;
-    for (; px > 12; px--) {
-      g.font = `700 ${px}px ${FONT}`;
-      if (g.measureText(str).width + str.length * (px >= 18 ? 1 : 0) <= room) break;
-    }
+    const room = f.clientWidth - 12;
+    let px = 16;
+    for (; px > 14; px--) { g.font = `400 ${px}px ${FONT}`; if (g.measureText(f.placeholder).width <= room) break; }
     f.style.fontSize = px + 'px';
-    f.style.letterSpacing = px >= 18 ? '1px' : '0';
+  }
+  // 0 -> 1 as the title comes back.
+  titleIn() {
+    if (reducedMotion() || this.t0 === null) return reducedMotion() ? 1 : 0;
+    return easeOutCubic((this.now - this.t0) / TITLE_IN);
   }
 
-  // Name screen, all in the top half so it stays usable with a phone keyboard up.
-  nameRects() {
-    const L = screen.L;
-    // the whole screen width (not just the view), so the hint isn't cut on narrow phones
-    const w = Math.min(L.cssW - 32, 440);
-    const x = Math.round((L.cssW - w) / 2);
-    // below the speaker button in the top right (34px)
-    const top = L.viewY + 40;
-    const prompt = { x: x + 8, y: top, w: w - 16, h: 32 };
-    const field = { x, y: top + 42, w, h: 54 };
-    const bw = Math.min(w, 280);
-    const done = { x: Math.round((L.cssW - bw) / 2), y: field.y + field.h + 16, w: bw, h: 60 };
-    return { prompt, field, done };
-  }
-  panelButtons() {
-    const L = screen.L;
+  // ---- the shown screen -----------------------------------------------------------
+  // Everything under the card, top to bottom: the run strip (maker only), the buttons, the
+  // "Link copied" / copy hint slot, the link field, then the two footer lines. Roomy sizes when they
+  // fit, tighter ones on short screens; the footer follows the rest and never goes off the bottom.
+  shownLayout() {
+    const L = screen.L, ctx = screen.ctx;
     const w = Math.min(L.cssW - 32, 400);
     const x = Math.round((L.cssW - w) / 2);
-    const y0 = L.panelY + Math.max(12, Math.min(20, Math.round(L.panelH * 0.04)));
-    if (this.received) return { make: { x, y: y0, w, h: 68 } };
-    return { share: { x, y: y0, w, h: 64 }, again: { x: x + Math.round(w * 0.15), y: y0 + 64 + 34, w: Math.round(w * 0.7), h: 58 } };
+    const runStr = this.received ? '' : runText(this.game.run);
+    let run = null;
+    if (runStr) {
+      const f = fitText(ctx, runStr, w, 999, 15, 14, 1.3);
+      run = { x, w, px: f.px, lines: f.lines, h: Math.round(f.lines.length * f.px * 1.3) };
+    }
+    const foot = this.footFit(w);
+    const sizes = [
+      { top: 14, runGap: 12, share: 64, msg: 30, again: 58, gapLink: 14, link: 44, gapFoot: 22, make: 68 },
+      { top: 10, runGap: 8, share: 58, msg: 26, again: 52, gapLink: 10, link: 42, gapFoot: 10, make: 64 },
+      { top: 8, runGap: 6, share: 56, msg: 24, again: 48, gapLink: 8, link: 40, gapFoot: 4, make: 60 },
+    ];
+    let out = null;
+    for (const z of sizes) {
+      let y = L.panelY + z.top;
+      const o = { run: null, fits: true };
+      if (run) { o.run = { ...run, y }; y += run.h + z.runGap; }
+      if (this.received) {
+        o.make = { x, y, w, h: z.make }; y += z.make;
+      } else {
+        o.share = { x, y, w, h: z.share }; y += z.share;
+        o.msg = { y: y + Math.round((z.msg - 16) / 2) }; y += z.msg;
+        o.again = { x: x + Math.round(w * 0.15), y, w: Math.round(w * 0.7), h: z.again }; y += z.again + z.gapLink;
+        o.link = { x, y, w, h: z.link }; y += z.link;
+      }
+      const footTop = Math.min(y + z.gapFoot, L.cssH - 2 * ROW - 6);
+      o.fits = footTop >= y + 2;
+      o.made = { x: Math.round((L.cssW - foot.w) / 2), y: footTop, w: foot.w, h: ROW, px: foot.madePx };
+      o.credit = { x: Math.round((L.cssW - foot.w) / 2), y: footTop + ROW, w: foot.w, h: ROW, px: foot.creditPx };
+      out = o;
+      if (o.fits) break;
+    }
+    return out;
   }
-  // The link, always there to copy by hand; the hint sits just above it when copying was refused.
-  linkRect() {
+  // The footer's font sizes: the made-by line 15px (14 if it must), the credit 14px.
+  footFit(w) {
+    const g = screen.ctx;
+    let madePx = 15;
+    for (; madePx > 14; madePx--) { g.font = `400 ${madePx}px ${FONT}`; if (g.measureText(COPY.card.madeBy).width <= w) break; }
+    return { w, madePx, creditPx: 14 };
+  }
+  // Over the sign-off on the shown card, when the card is signed with the default: a link to it.
+  sigRect() {
     const L = screen.L;
-    const b = this.panelButtons();
-    const w = Math.min(L.cssW - 32, 400);
-    const top = b.again.y + b.again.h + 34;
-    return { x: Math.round((L.cssW - w) / 2), y: Math.min(L.cssH - 52, top), w, h: 44 };
+    const b = signoffBox(this.game.state);
+    if (!b) return null;
+    const x = L.viewX + (CARD_X + b.x - 2) * L.S, y = L.viewY + (CARD_Y + b.y - 2) * L.S;
+    const w = (b.w + 4) * L.S, h0 = (b.h + 4) * L.S;
+    const h = Math.max(ROW, h0);
+    return { x: Math.round(x), y: Math.round(y - (h - h0) / 2), w: Math.round(w), h: Math.round(h) };
   }
+
+  // The DOM for the shown screen: the footer lines (always), the default signature's link.
+  buildShownDom() {
+    const mk = (tag, cls) => { const el = document.createElement(tag); if (cls) el.className = cls; return el; };
+    const link = (href, text, newTab) => {
+      const a = mk('a');
+      a.href = href;
+      a.textContent = text;
+      if (newTab) { a.target = '_blank'; a.rel = 'noopener'; }
+      // Enter on a focused link: the browser follows it; the game doesn't also act on it.
+      a.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.stopPropagation(); });
+      return a;
+    };
+    const made = mk('div', 'ahc-foot ahc-made');
+    const madeA = link(this.home(), COPY.card.madeBy, false);
+    made.appendChild(madeA);
+    this.anchors.made = madeA;
+    const credit = mk('div', 'ahc-foot');
+    (COPY.card.credit || []).forEach((part, i) => {
+      if (i) credit.appendChild(document.createTextNode(' '));
+      if (part && part.url) { const a = link(part.url, part.text, true); credit.appendChild(a); this.anchors['credit' + i] = a; }
+      else credit.appendChild(document.createTextNode(part ? part.text : ''));
+    });
+    for (const el of [made, credit]) { el.style.visibility = 'hidden'; document.body.appendChild(el); this.dom.push(el); }
+    this.footEls = [made, credit];
+    if (signedByDefault(this.game.state.agency) && COPY.card.fromDefaultUrl) {
+      const a = link(COPY.card.fromDefaultUrl, '', true);
+      a.className = 'ahc-sig';
+      a.setAttribute('aria-label', COPY.card.fromDefault);
+      document.body.appendChild(a);
+      this.dom.push(a);
+      this.anchors.sig = a;
+    }
+  }
+
   focusables() {
     if (this.phase === 'name') return ['field', 'done'];
-    if (this.phase === 'shown' && this.buttonsUp()) return this.received ? ['make'] : ['share', 'again'];
+    if (this.phase === 'shown' && this.buttonsUp()) {
+      const dom = ['sig', 'made', ...Object.keys(this.anchors).filter((k) => k.startsWith('credit'))].filter((k) => this.anchors[k]);
+      return [...(this.received ? ['make'] : ['share', 'again']), ...dom];
+    }
     return [];
   }
   moveFocus(d) {
     const f = this.focusables();
     if (!f.length) return;
     this.focus = (this.focus + d + f.length) % f.length;
-    if (this.field) { if (f[this.focus] === 'field') this.field.focus(); else this.field.blur(); }
+    const id = f[this.focus];
+    if (this.field) { if (id === 'field') this.field.focus(); else this.field.blur(); }
+    for (const [k, a] of Object.entries(this.anchors)) {
+      a.classList.toggle('ahc-focus', k === id);
+      if (k === id) a.focus({ preventScroll: true });
+    }
+    if (!this.anchors[id] && document.activeElement && document.activeElement.tagName === 'A') document.activeElement.blur();
   }
 
   // ---- the steps ------------------------------------------------------------------
   seal() {
     if (this.phase !== 'name') return;
     const st = this.game.state;
-    st.agency = cleanAgency(this.field ? this.field.value : '');
+    // Left empty: signed with the default name (null would mean not signed yet).
+    st.agency = cleanAgency(this.field ? this.field.value : '') || COPY.card.fromDefault;
     if (this.field) { this.field.blur(); this.field.remove(); this.dom = this.dom.filter((e) => e !== this.field); this.field = null; }
     this.go('rise');
   }
@@ -325,31 +482,34 @@ export class CardScene {
       a.unlockLayer('card');
       if (a.stinger) a.stinger('unlock');
     }
-    this.link = shareUrl(location.origin, location.pathname, this.game.state);
-    if (this.received) return; // nothing to send on: one button, make your own
-    const el = document.createElement('input');
-    el.type = 'text'; el.readOnly = true; el.className = 'ahc-card-link'; el.value = this.link;
-    el.setAttribute('aria-label', COPY.card.share);
-    el.addEventListener('focus', () => el.select());
-    el.addEventListener('pointerup', () => el.select());
-    el.style.visibility = 'hidden';
-    document.body.appendChild(el);
-    this.linkEl = el;
-    this.dom.push(el);
+    this.link = this.shareLink();
+    this.buildShownDom();
+    if (!this.received) {
+      const el = document.createElement('input');
+      el.type = 'text'; el.readOnly = true; el.className = 'ahc-card-link'; el.value = this.link;
+      el.setAttribute('aria-label', COPY.card.share);
+      el.addEventListener('focus', () => el.select());
+      el.addEventListener('pointerup', () => el.select());
+      el.style.visibility = 'hidden';
+      document.body.appendChild(el);
+      this.linkEl = el;
+      this.dom.push(el);
+    }
     this.place();
   }
-  buttonsUp() { return this.phase === 'shown' && this.now - this.landedAt >= (reducedMotion() ? 0 : BUTTONS_AFTER); }
+  buttonsUp() { return this.phase === 'shown' && this.landedAt !== null && this.now - this.landedAt >= (reducedMotion() ? 0 : BUTTONS_AFTER); }
 
   activate(id) {
     if (id === 'done' || id === 'field') { if (id === 'field' && this.field) this.field.focus(); else this.seal(); return; }
     if (id === 'share') { this.share(); return; }
-    if (id === 'again' || id === 'make') { location.assign(homeUrl(location.origin, location.pathname)); }
+    if (id === 'again' || id === 'make') { location.assign(this.home()); return; }
+    if (this.anchors[id]) this.anchors[id].click();
   }
 
   // Inside the gesture: the share sheet where there is one (and we're not in a frame),
   // otherwise the clipboard; if both are refused, the link is selected for copying by hand.
   share() {
-    const url = this.link || shareUrl(location.origin, location.pathname, this.game.state);
+    const url = this.link || this.shareLink();
     let framed = true;
     try { framed = window.top !== window.self; } catch { framed = true; }
     const copy = () => {
@@ -360,7 +520,7 @@ export class CardScene {
     };
     if (navigator.share && !framed) {
       try {
-        return navigator.share({ title: COPY.title, url }).then(() => { this.shared = 'share'; }, (e) => {
+        return navigator.share({ title: envelopeText(this.game.state.agency), url }).then(() => { this.shared = 'share'; }, (e) => {
           if (e && e.name === 'AbortError') return null;
           return copy();
         });
@@ -395,15 +555,23 @@ export class CardScene {
 
   update(dt, now) {
     this.now = now;
+    if (this.t0 === null) this.t0 = now;
     const t = now - this.t0;
     if (this.phase === 'rise' && t >= RISE) this.land();
     if (this.phase === 'opening' && t >= OPEN + RISE) this.land();
-    if (this.linkEl) this.linkEl.style.visibility = this.buttonsUp() ? 'visible' : 'hidden';
+    const up = this.buttonsUp() ? 'visible' : 'hidden';
+    if (this.linkEl) this.linkEl.style.visibility = up;
+    if (this.footEls) for (const el of this.footEls) el.style.visibility = up;
+    if (this.field) {
+      const k = this.titleIn();
+      this.field.style.opacity = String(k);
+    }
   }
 
   // ---- drawing --------------------------------------------------------------------
   draw(now) {
     this.now = now;
+    if (this.t0 === null) this.t0 = now;
     const { ctx, L } = screen;
     const v = screen.vctx;
     const still = reducedMotion();
@@ -444,7 +612,7 @@ export class CardScene {
 
     if (this.phase === 'name') this.drawName(ctx, L);
     else if (this.phase === 'envelope') this.drawEnvelopeText(ctx, L, now);
-    else if (this.buttonsUp()) this.drawButtons(ctx, L);
+    else if (this.buttonsUp()) this.drawShown(ctx, L);
   }
 
   drawCard(v, x, y, st, shadow) {
@@ -463,42 +631,64 @@ export class CardScene {
     });
   }
 
+  // HAPPY HOLIDAYS FROM, coming back, with the blank (the input) under it.
   drawName(ctx, L) {
     const r = this.nameRects();
-    const f = fitText(ctx, COPY.card.agencyPrompt, r.prompt.w, r.prompt.h, 26, 16, 1.2);
-    f.lines.forEach((ln, i) => text(ctx, ln, r.prompt.x + r.prompt.w / 2, r.prompt.y + i * f.px * 1.2, { px: f.px, color: C.yellow, align: 'center' }));
+    const k = this.titleIn();
+    const dy = Math.round((1 - k) * -14);
+    ctx.save();
+    ctx.globalAlpha = k;
+    let y = r.title.y + dy;
+    for (const ln of r.title.lines) { text(ctx, ln, L.viewX + L.viewW / 2, y, { px: r.title.px, color: C.yellow, align: 'center' }); y += r.title.px * TITLE_BLANK.lh; }
+    // the blank's bar, as the title screen draws it (the typed name is the input sitting on it)
+    if (this.blankOn()) {
+      const b = r.bar;
+      ctx.fillStyle = C.ink; ctx.fillRect(b.x + 1, b.y + dy + 1, b.w, b.h);
+      ctx.fillStyle = C.yellow; ctx.fillRect(b.x, b.y + dy, b.w, b.h);
+    }
+    ctx.restore();
     this.rects.done = r.done;
     // the field itself is a DOM input over this spot; hitting the spot focuses it (keyboard users)
-    button(ctx, 'done', r.done.x, r.done.y, r.done.w, r.done.h, COPY.card.done, { px: 22, focus: this.focus === 1 });
+    if (k > 0.6 || reducedMotion()) button(ctx, 'done', r.done.x, r.done.y, r.done.w, r.done.h, COPY.card.done, { px: 22, focus: this.focus === 1 });
   }
 
+  // "Happy holidays from" and the name in capitals on its own line(s), then "tap to open".
   drawEnvelopeText(ctx, L, now) {
-    const y = L.panelY + Math.min(48, L.panelH * 0.12);
-    const f = fitText(ctx, COPY.card.received, L.panelW - 40, 80, 26, 16, 1.2);
-    f.lines.forEach((ln, i) => text(ctx, ln, L.panelX + L.panelW / 2, y + i * f.px * 1.2, { px: f.px, color: C.yellow, align: 'center' }));
-    if (reducedMotion() || Math.floor(now * 1.6) % 2 === 0) {
-      text(ctx, COPY.card.open, L.panelX + L.panelW / 2, y + f.lines.length * f.px * 1.2 + 40, { px: 20, align: 'center' });
+    const w = L.panelW - 40;
+    const cx = L.panelX + L.panelW / 2;
+    let y = L.panelY + Math.min(36, L.panelH * 0.09);
+    const parts = envelopeParts(this.game.state.agency);
+    if (parts.lead) {
+      const f = fitText(ctx, parts.lead, w, 60, 20, 16, 1.25);
+      f.lines.forEach((ln) => { text(ctx, ln, cx, y, { px: f.px, color: C.white, align: 'center' }); y += f.px * 1.25; });
+      y += 6;
+    }
+    if (parts.name) {
+      const f = fitText(ctx, parts.name, w, 64, 26, 16, 1.2, 2);
+      f.lines.forEach((ln) => { text(ctx, ln, cx, y, { px: f.px, color: C.yellow, align: 'center' }); y += f.px * 1.2; });
+    }
+    if (reducedMotion() || Math.floor(now * BLINK) % 2 === 0) {
+      text(ctx, COPY.card.open, cx, y + 34, { px: 20, align: 'center' });
     }
   }
 
-  drawButtons(ctx, L) {
-    const b = this.panelButtons();
+  drawShown(ctx, L) {
+    const lay = this.shownLayout();
     const ids = this.focusables();
+    if (lay.run) {
+      lay.run.lines.forEach((ln, i) => text(ctx, ln, L.cssW / 2, lay.run.y + i * lay.run.px * 1.3, { px: lay.run.px, color: C.light, align: 'center', weight: 400 }));
+    }
     if (this.received) {
-      this.rects.make = b.make;
-      button(ctx, 'make', b.make.x, b.make.y, b.make.w, b.make.h, COPY.card.makeYours, { px: 22, focus: ids[this.focus] === 'make' });
+      this.rects.make = lay.make;
+      button(ctx, 'make', lay.make.x, lay.make.y, lay.make.w, lay.make.h, COPY.card.makeYours, { px: 22, focus: ids[this.focus] === 'make' });
       return;
     }
-    this.rects.share = b.share; this.rects.again = b.again;
-    button(ctx, 'share', b.share.x, b.share.y, b.share.w, b.share.h, COPY.card.share, { px: 22, focus: ids[this.focus] === 'share' });
-    if (this.now - this.copiedAt < COPIED_FOR) {
-      text(ctx, COPY.card.copied, L.cssW / 2, b.share.y + b.share.h + 12, { px: 16, color: C.yellow, align: 'center' });
-    }
-    button(ctx, 'again', b.again.x, b.again.y, b.again.w, b.again.h, COPY.card.again, { px: 18, focus: ids[this.focus] === 'again' });
-    if (this.shared === 'manual' && COPY.card.copyHint) {
-      const k = this.linkRect();
-      text(ctx, COPY.card.copyHint, L.cssW / 2, k.y - 24, { px: 15, color: C.yellow, align: 'center' });
-    }
+    this.rects.share = lay.share; this.rects.again = lay.again;
+    button(ctx, 'share', lay.share.x, lay.share.y, lay.share.w, lay.share.h, COPY.card.share, { px: 22, focus: ids[this.focus] === 'share' });
+    // one slot between the buttons: "Link copied", or the hint when the phone wouldn't copy
+    if (this.now - this.copiedAt < COPIED_FOR) text(ctx, COPY.card.copied, L.cssW / 2, lay.msg.y, { px: 16, color: C.yellow, align: 'center' });
+    else if (this.shared === 'manual' && COPY.card.copyHint) text(ctx, COPY.card.copyHint, L.cssW / 2, lay.msg.y, { px: 15, color: C.yellow, align: 'center' });
+    button(ctx, 'again', lay.again.x, lay.again.y, lay.again.w, lay.again.h, COPY.card.again, { px: 18, focus: ids[this.focus] === 'again' });
   }
 }
 

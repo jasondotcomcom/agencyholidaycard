@@ -16,14 +16,16 @@ export const CARD = {
   finish: [{ id: 'gold', name: 'Gold border' }, { id: 'lights', name: 'String lights' }, { id: 'ribbon', name: 'A ribbon' }],
 
   // Three lines offered in Construction, chosen by taste: tone (funny|sincere) and about (us|them).
+  // The card is the player's own work, from anyone (a person, a company, a family): maker's voice, always "I".
+  // All twelve approved by Jason, 30 Nov. Do not add or reword a line he hasn't approved.
   lines: {
-    'funny/us': ['We made a card. It took nine meetings.', 'Six weeks, four rounds, one card.', 'Our best work this year was getting this approved.'],
-    'funny/them': ['You survived another year of our emails.', 'Everyone approved this card. Enjoy it anyway.', 'No brief. No deadline. No notes.'],
-    'sincere/us': ['From all of us, with all we\'ve got.', 'We love what we do. Mostly who we do it with.', 'Same team, another year. Lucky us.'],
-    'sincere/them': ['Thank you for a year we\'d do again.', 'The best part of our year was you.', 'Wishing you a quiet inbox and a loud table.'],
+    'funny/us': ['I beat a brainstorm, a deadline and a committee for this.', 'This card survived a committee. Barely.', 'I made this instead of answering email.'],
+    'funny/them': ['You\'re worth three boss fights.', 'Everyone had notes. I kept the part about you.', 'No meeting could stop this from reaching you.'],
+    'sincere/us': ['Made this one myself. Thinking of you.', 'It\'s a little crooked. I meant every pixel.', 'Took my time on this one. Happy holidays.'],
+    'sincere/them': ['The best part of my year was you.', 'Thank you for a year I\'d do again.', 'Wishing you a quiet inbox and a loud table.'],
   },
-  signoff: 'Happy holidays from {agency}',
-  signoffNoName: 'Happy holidays',
+  signoff: 'Happy holidays from {agency}',   // {agency} is the signature (state.agency keeps its old name so old links still open)
+  signoffNoName: 'Happy holidays',   // no longer shown: a skipped signature signs as COPY.card.fromDefault
 
   // What the Committee can do to it.
   tweaks: {

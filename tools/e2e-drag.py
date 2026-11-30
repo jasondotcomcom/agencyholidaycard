@@ -138,6 +138,10 @@ def run_phone(p, W, H, prefix, reduced=False):
     print('     release deltas (ms):', [round(h['delta'] * 1000) for h in ev('__game.sceneObj.hits')])
     check(ev('__game.sceneObj.phase') != 'fight', f'{prefix}: brainstorm beaten by dragging ({len(hits)} answers, {perf} perfect)')
     check(perf > 0, f'{prefix}: some releases judged PERFECT')
+    run = ev('__game.run')
+    kept = sum(1 for h in hits if h['love']); killed = len(hits) - kept
+    check(run['kept'] == kept and run['killed'] == killed and kept > 0 and killed > 0, f'{prefix}: run counts ideas kept {run["kept"]}/{kept} and killed {run["killed"]}/{killed}')
+    check(run['perfects'] == perf, f'{prefix}: run counts PERFECT drops {run["perfects"]}/{perf}')
     time.sleep(0.2); shot('08-break')
     wait('__game.sceneObj.phase === "talk"', 4); time.sleep(0.6); shot('09-win-dialogue')
     n = 0
@@ -186,6 +190,8 @@ def run_phone(p, W, H, prefix, reduced=False):
     crooked = ev('__game.state.card.crooked')
     check(sorted(crooked) == sorted([q['step'] for q in pl if not q['perfect']]), f'{prefix}: crooked recorded {crooked} (placed {[(q["step"], q["perfect"]) for q in pl]})')
     check(ev('__game.state.card.line') in (0, 1, 2), f'{prefix}: line is an index')
+    pp = sum(1 for q in pl if q['perfect'])
+    check(ev('__game.run.perfects') == perf + pp, f'{prefix}: run counts on-the-beat placements ({pp})')
     wait('__game.sceneObj.phase === "talk"', 4); time.sleep(0.6); shot('15-finished-card')
     check(ev('__game.state.cons.construction'), f'{prefix}: cons.construction set')
     check('construction' in ev('[...__game.audio.layers]'), f'{prefix}: construction layer unlocked')

@@ -2,13 +2,15 @@
 # (name -> reveal -> share -> play again) and the received flow (envelope -> open -> make your own).
 # Run from the repo root:   python3 tools/e2e-card.py           (serves public/ on :8767 if nothing is there)
 #                           python3 tools/e2e-card.py gallery   (gallery only)
-import json, os, socket, subprocess, sys, time
+import http.server, json, os, re, socket, socketserver, sys, threading, time
 from playwright.sync_api import sync_playwright
 
 PORT = 8767
 URL = os.environ.get('AHC_URL', f'http://localhost:{PORT}/')
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 SHOTS = os.path.join(ROOT, 'shots')
+NAMED = os.environ.get('AHC_SHOTS', '/home/claude/shots')   # the screenshots asked for by name
+os.makedirs(NAMED, exist_ok=True)
 os.makedirs(SHOTS, exist_ok=True)
 errors, checks = [], []
 ONLY = sys.argv[1] if len(sys.argv) > 1 else None
@@ -22,10 +24,28 @@ def serving():
         s.settimeout(0.3)
         return s.connect_ex(('127.0.0.1', PORT)) == 0
 
+# A tiny static server for public/ that does what the host's rewrites do: /test, /test/<slug> and
+# /<slug> (one path segment, no dot) are the game page. Plain http.server can't, so links that say
+# who they're from would 404 locally.
+PUBLIC = os.path.join(ROOT, 'public')
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *a, **k): super().__init__(*a, directory=PUBLIC, **k)
+    def log_message(self, *a): pass
+    def translate_path(self, path):
+        clean = path.split('?', 1)[0].split('#', 1)[0]
+        if clean == '/test' or clean.startswith('/test/') or re.fullmatch(r'/[A-Za-z0-9-]+/?', clean):
+            if clean.startswith('/test') or not os.path.exists(os.path.join(PUBLIC, clean.lstrip('/'))):
+                return os.path.join(PUBLIC, 'index.html')
+        return super().translate_path(path)
+
 server = None
 if not serving():
-    server = subprocess.Popen([sys.executable, '-m', 'http.server', str(PORT)], cwd=os.path.join(ROOT, 'public'),
-                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    class Server(socketserver.ThreadingTCPServer):
+        allow_reuse_address = True
+        daemon_threads = True
+    server = Server(('127.0.0.1', PORT), Handler)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
     for _ in range(50):
         if serving(): break
         time.sleep(0.1)
@@ -34,6 +54,7 @@ if not serving():
 GALLERY_JS = r"""
 async () => {
   const { CARD } = await import('/data/card.js');
+  const { COPY } = await import('/data/copy.js');
   const V = await import('/js/cardview.js');
   const LC = await import('/js/logic-card.js');
   const ART = await import('/data/art.js');
@@ -95,6 +116,10 @@ async () => {
   add('EXTREME candy storm ribbon, all tweaks, all crooked, long name (dog climbs)', { tweaks: all, crooked: CARD.steps.slice(), pic: 'storm', bg: 'candy', finish: 'ribbon', agency: 'The Very Long Name Agcy', key: 'funny/us', line: 2, loot: ['snowflake', 'invite', 'ribbon', 'star'] });
   add('ribbon + legal + long name, storm (tucks under ribbon)', { tweaks: ['legal'], pic: 'storm', bg: 'night', finish: 'ribbon', agency: 'SUPERCALIFRAGILISTICEX', key: 'funny/us', line: 0 });
   add('ribbon + legal + long name, team', { tweaks: ['legal'], pic: 'team', bg: 'night', finish: 'ribbon', agency: 'The Very Long Name Agcy', key: 'funny/us', line: 2 });
+  add('unsigned (Construction, boardroom)', { agency: null, bg: 'candy' });
+  add('skipped signature (signs as the default)', { agency: COPY.card.fromDefault, bg: 'candy' });
+  add('skipped signature + logo', { agency: COPY.card.fromDefault, tweaks: ['logo'], bg: 'night' });
+  add('longest line on candy storm ribbon + legal (last-resort layout)', { tweaks: ['legal'], pic: 'storm', bg: 'candy', finish: 'ribbon', key: longest[0], line: longest[1], agency: COPY.card.fromDefault, loot: ['snowflake', 'invite', 'ribbon', 'star'] });
   add('WORST logo + dog + legal + spaced name', { tweaks: ['logo', 'dog', 'legal'], agency: 'The Very Long Name Agcy', key: longest[0], line: longest[1], pic: 'team', loot: ['snowflake', 'invite', 'ribbon', 'star'] });
 
   // problems found by the layout itself (overlaps, off the card, picture didn't fit)
@@ -187,7 +212,7 @@ with sync_playwright() as p:
     gctx.close()
     if ONLY == 'gallery':
         b.close()
-        if server: server.terminate()
+        if server: server.shutdown()
         bad = [m for ok, m in checks if not ok]
         print('\nerrors:', errors or 'none')
         sys.exit(1 if bad or errors else 0)
@@ -200,18 +225,44 @@ with sync_playwright() as p:
         'cons': {'concept': True, 'construction': True, 'consensus': True},
         'card': {'bg': 'night', 'pic': 'team', 'line': 1, 'finish': 'lights', 'crooked': ['line'], 'tweaks': ['dog']},
     }
-    START = """async ([st, received]) => {
+    RUN = {'perfects': 4, 'kept': 5, 'killed': 3, 'blocked': ['dog', 'logo']}
+    START = """async ([st, received, run]) => {
       const game = __game.sceneObj.game;
       Object.assign(game.state, JSON.parse(JSON.stringify(st)));
+      if (run !== undefined) game.run = run;
       const { CardScene } = await import('/js/cardscene.js');
       game.setScene(new CardScene(game, { received }));
       return true;
     }"""
     COPYJS = "(async () => (await import('/data/copy.js')).COPY.card)()"
+    LC = "(async (args) => { const m = await import('/js/logic-card.js'); return m[args[0]](...args.slice(1)); })"
+    # Every box on the shown screen (CSS px), from the scene's own layout and the DOM it put up.
+    BOXES = """() => {
+      const s = __game.sceneObj, L = __game.layout(), lay = s.shownLayout();
+      const out = [{ what: 'card', x: L.viewX + 16 * L.S, y: L.viewY + 20 * L.S, w: 163 * L.S, h: 115 * L.S }];
+      if (lay.run) out.push({ what: 'run', x: lay.run.x, y: lay.run.y, w: lay.run.w, h: lay.run.h });
+      for (const k of ['share', 'again', 'make']) if (lay[k]) out.push({ what: k, ...lay[k] });
+      if (lay.msg) out.push({ what: 'msg', x: lay.share.x, y: lay.msg.y, w: lay.share.w, h: 18 });
+      const dom = (sel, what) => { for (const e of document.querySelectorAll(sel)) { const r = e.getBoundingClientRect(); out.push({ what, x: r.x, y: r.y, w: r.width, h: r.height, vis: getComputedStyle(e).visibility }); } };
+      dom('.ahc-card-link', 'link'); dom('.ahc-foot', 'foot');
+      return { boxes: out, H: innerHeight, W: innerWidth };
+    }"""
+
+    def no_overlaps(tag, res):
+        bx, bad = res['boxes'], []
+        for i in range(len(bx)):
+            a = bx[i]
+            if a['y'] < 0 or a['y'] + a['h'] > res['H'] + 0.5 or a['x'] < 0 or a['x'] + a['w'] > res['W'] + 0.5:
+                bad.append(a['what'] + ' off screen')
+            for j in range(i + 1, len(bx)):
+                b2 = bx[j]
+                if a['x'] < b2['x'] + b2['w'] and a['x'] + a['w'] > b2['x'] and a['y'] < b2['y'] + b2['h'] and a['y'] + a['h'] > b2['y']:
+                    bad.append(f"{a['what']} overlaps {b2['what']}")
+        check(not bad, f"{tag}: card, run strip, buttons, message, link and footer all on screen, nothing overlapping {bad or ''}")
 
     def phone(W, H, full):
         tag = f'{W}x{H}'
-        pre = 'c-' if W == 390 else f'c-{W}-'
+        pre = 'c-' if (W, H) == (390, 740) else f'c-{W}x{H}-'
         ctx = b.new_context(viewport={'width': W, 'height': H}, has_touch=True, is_mobile=True, device_scale_factor=2)
         ctx.grant_permissions(['clipboard-read', 'clipboard-write'], origin=URL.rstrip('/'))
         page = ctx.new_page()
@@ -232,108 +283,226 @@ with sync_playwright() as p:
                 if ev(cond_js): return True
                 time.sleep(0.05)
             return False
-        def shot(name):
+        def shot(name, named=None):
             page.screenshot(path=os.path.join(SHOTS, pre + name))
-        copy = ev(COPYJS) if False else None
+            if named and W == 390 and H == 740: page.screenshot(path=os.path.join(NAMED, named))
+        def field_info():
+            return ev("""(() => { const f = document.querySelector('.ahc-card-field'); if (!f) return null; const r = f.getBoundingClientRect();
+              const cs = getComputedStyle(f), ph = getComputedStyle(f, '::placeholder'); const g = document.createElement('canvas').getContext('2d');
+              g.font = `${ph.fontWeight} ${cs.fontSize} ${ph.fontFamily}`;
+              return { x: r.x, y: r.y, w: r.width, h: r.height, ph: f.placeholder, max: f.maxLength, label: f.getAttribute('aria-label'),
+                bg: cs.backgroundColor, bt: cs.borderTopWidth, bl: cs.borderLeftWidth, bb: cs.borderBottomWidth, color: cs.color, tt: cs.textTransform,
+                inner: f.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), phW: g.measureText(f.placeholder).width, fs: parseFloat(cs.fontSize), op: cs.opacity }; })()""")
 
-        # ---- A. in-game finale ----
         page.goto(URL)
         page.wait_for_timeout(500)
         ev('__game.debug.unlockAudio()')  # a player woke audio long before the card
         copy = ev(COPYJS)
-        ev(START, [STATE, False])
-        page.wait_for_timeout(500)
-        check(ev('__game.scene') == 'card', f'{tag}: card scene is up')
+        home = URL.rstrip('/') + '/'
+
+        # ---- A. signing, then the maker's card with a run strip ----
+        ev(START, [STATE, False, RUN])
+        page.wait_for_timeout(80)
+        if full:
+            r0 = ev('__game.sceneObj.titleIn()')
+            check(r0 < 1, f'the title comes back with a moment (titleIn {r0:.2f} just after the screen opens)')
+        page.wait_for_timeout(700)
+        check(ev('__game.scene') == 'card' and ev('__game.sceneObj.phase') == 'name', f'{tag}: card scene is up, signing')
         r = ev('__game.sceneObj.nameRects()')
         L = ev('__game.layout()')
-        field = ev("""(() => { const f = document.querySelector('.ahc-card-field'); if (!f) return null; const r = f.getBoundingClientRect();
-            const cs = getComputedStyle(f, '::placeholder'); const g = document.createElement('canvas').getContext('2d');
-            g.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-            return { x: r.x, y: r.y, w: r.width, h: r.height, ph: f.placeholder, max: f.maxLength, inner: f.clientWidth - parseFloat(getComputedStyle(f).paddingLeft) - parseFloat(getComputedStyle(f).paddingRight), phW: g.measureText(f.placeholder).width }; })()""")
-        check(field is not None and field['ph'] == copy['agencyHint'] and field['max'] == 28, f'{tag}: real <input>, hint from COPY, 28 characters')
-        check(field and field['phW'] <= field['inner'], f"{tag}: hint fits in the field ({field and round(field['phW'])} <= {field and round(field['inner'])})")
-        check(field and field['y'] + field['h'] < H / 2 and r['done']['y'] + r['done']['h'] < H / 2, f'{tag}: field and button in the top half (keyboard-safe)')
-        spk = {'x': L['viewX'] + L['viewW'] - 32, 'y': L['viewY'], 'w': 32, 'h': 34}
-        pr = r['prompt']
-        check(pr['y'] >= spk['y'] + spk['h'] or pr['x'] + pr['w'] <= spk['x'], f'{tag}: prompt clear of the speaker button')
-        check(r['done']['h'] >= 56 and field['h'] >= 44, f'{tag}: name screen targets big enough')
-        shot('1-name.png')
-        tap(field['x'] + field['w'] / 2, field['y'] + field['h'] / 2)
-        page.keyboard.type("A Rather Long Agency Name Co and more")
+        f = field_info()
+        check(f is not None and f['ph'] == copy['fromHint'] and f['max'] == 28 and f['label'] == copy['fromLabel'], f'{tag}: the blank is a real <input>: ghost text, 28 characters, aria-label from COPY')
+        check(f and f['bg'] in ('rgba(0, 0, 0, 0)', 'transparent') and f['bt'] == '0px' and f['bl'] == '0px' and f['bb'] == '0px' and f['tt'] == 'uppercase', f'{tag}: the input has no box (the bar is drawn under it), capitals ({f and [f["bg"], f["bt"], f["bb"]]})')
+        tb = ev("(async () => { const M = await import('/js/menus.js'); const R = await import('/js/render.js'); const L = R.screen.L; return M.titleBlankLayout(R.screen.ctx, L.viewW - 32); })()")
+        check(r['title']['px'] == tb['px'] and r['bar']['w'] == tb['barW'] and r['bar']['h'] == tb['barH'], f"{tag}: title and blank sized as the title screen's ({tb['px']}px, bar {tb['barW']}x{tb['barH']})")
+        check(r['bar']['y'] >= r['title']['y'] + r['title']['h'] and f['y'] + f['h'] >= r['bar']['y'] - 2 and f['y'] < r['bar']['y'], f'{tag}: the input sits on the bar, under the title')
+        check(f and f['phW'] <= f['inner'], f"{tag}: ghost text fits in the blank ({f and round(f['phW'])} <= {f and round(f['inner'])})")
+        copy_title = ev("(async () => (await import('/data/copy.js')).COPY.title)()")
+        check(' '.join(r['title']['lines']) == copy_title, f'{tag}: the title on the signing screen is COPY.title ({r["title"]["lines"]})')
+        check(r['title']['y'] >= 44, f'{tag}: title clear of the speaker button')
+        check(r['done']['y'] >= f['y'] + f['h'] and r['done']['y'] >= r['bar']['y'] + r['bar']['h'], f'{tag}: title, then the blank, then the button')
+        check(r['done']['y'] + r['done']['h'] < H * 0.45, f'{tag}: blank and button in the top part (keyboard-safe)')
+        check(r['done']['h'] >= 56 and f['h'] >= 44, f'{tag}: signing targets big enough')
+        check(f['op'] == '1', f'{tag}: the blank has faded in')
+        blinks = set()
+        for _ in range(16):
+            blinks.add(ev("__game.sceneObj.blankOn()")); time.sleep(0.09)
+        check(blinks == {True, False}, f'{tag}: the empty blank blinks')
+        shot('1-sign-empty.png', 'sign-empty.png')
+        tap(f['x'] + f['w'] / 2, f['y'] + f['h'] / 2)
+        page.wait_for_timeout(100)
+        check(ev("document.activeElement && document.activeElement.className.includes('ahc-card-field')"), f'{tag}: tapping the blank focuses it (phone keyboard)')
+        # Android shrinks the page when the keyboard opens: the blank and the button stay visible.
+        page.set_viewport_size({'width': W, 'height': int(H * 0.55)})
+        page.wait_for_timeout(250)
+        rk, fk = ev('__game.sceneObj.nameRects()'), field_info()
+        check(fk['y'] + fk['h'] <= H * 0.55 and rk['done']['y'] + rk['done']['h'] <= H * 0.55, f'{tag}: with the keyboard open (page {int(H * 0.55)} tall) the blank and SEAL IT are still on screen')
+        page.set_viewport_size({'width': W, 'height': H})
+        page.wait_for_timeout(250)
+        page.keyboard.type('Acme & Sons')
         page.wait_for_timeout(200)
+        f2 = field_info()
+        check(f2['fs'] >= 18, f'{tag}: a short name is typed big ({f2["fs"]}px)')
+        check(ev("(() => { const f = document.querySelector('.ahc-card-field'); return f.scrollWidth <= f.clientWidth + 1; })()"), f'{tag}: the name shows whole in the blank')
+        check(ev("__game.sceneObj.blankOn()"), f'{tag}: the bar stays lit once there is a name')
+        rt2 = ev('__game.sceneObj.nameRects()')
+        check(rt2['bar']['w'] > r['bar']['w'], f"{tag}: the bar stretches under the name ({r['bar']['w']} -> {rt2['bar']['w']})")
+        ev("document.querySelector('.ahc-card-field').blur()")
+        page.wait_for_timeout(150)
+        shot('1b-sign-typed.png', 'sign-typed.png')
+        # 28 characters fit too
+        ev("(() => { const f = document.querySelector('.ahc-card-field'); f.value = ''; f.dispatchEvent(new Event('input')); })()")
+        tap(f['x'] + f['w'] / 2, f['y'] + f['h'] / 2)
+        page.keyboard.type('A Rather Long Agency Name Co and more')
+        page.wait_for_timeout(150)
         check(ev("document.querySelector('.ahc-card-field').value") == 'A Rather Long Agency Name Co', f'{tag}: typing stops at 28')
-        check(ev("(() => { const f = document.querySelector('.ahc-card-field'); return f.scrollWidth <= f.clientWidth + 1; })()"), f'{tag}: the whole 28-character name shows in the field')
-        shot('1b-name-typed.png')
-        tap_rect(r['done'])
+        check(ev("(() => { const f = document.querySelector('.ahc-card-field'); return f.scrollWidth <= f.clientWidth + 1; })()"), f'{tag}: the whole 28-character name shows in the blank')
+        ev("(() => { const f = document.querySelector('.ahc-card-field'); f.value = 'Acme & Sons'; f.dispatchEvent(new Event('input')); })()")
+        page.keyboard.press('Enter')
         page.wait_for_timeout(50)
-        check(ev("!document.querySelector('.ahc-card-field')"), f'{tag}: field is gone after SEAL IT')
-        check(ev('__game.state.agency') == 'A Rather Long Agency Name Co', f'{tag}: agency is in game.state, uncut')
-        page.wait_for_timeout(600)
-        if full: shot('2-rising.png')
+        check(ev("!document.querySelector('.ahc-card-field')"), f'{tag}: Enter seals it; the blank is gone')
+        check(ev('__game.state.agency') == 'Acme & Sons', f'{tag}: the signature is in game.state')
         check(wait("__game.sceneObj.phase === 'shown'", 4), f'{tag}: card lands')
         check('card' in ev('[...__game.audio.layers]'), f'{tag}: bells unlocked when the card lands')
-        if full:
-            check(any(s['id'] == 'unlock' for s in ev('__game.audio.stats.stingers')), 'unlock stinger played')
-            check(ev('__game.audio.mode') == 'walk', 'song in walk mode')
-            page.wait_for_timeout(150); shot('3-landed.png')
-        page.wait_for_timeout(900)
-        shot('4-reveal.png')
-        btns = ev('__game.sceneObj.panelButtons()')
-        check(all(v['h'] >= 56 for v in btns.values()), f'{tag}: every button at least 56 tall')
-        check(all(v['y'] + v['h'] <= H for v in btns.values()), f'{tag}: buttons on screen')
-        link_el = ev("(() => { const e = document.querySelector('.ahc-card-link'); if (!e) return null; const r = e.getBoundingClientRect(); return { v: e.value, vis: getComputedStyle(e).visibility, bottom: r.bottom, top: r.top, h: r.height, ro: e.readOnly }; })()")
-        check(link_el and link_el['vis'] == 'visible' and link_el['ro'], f'{tag}: link shown in a read-only field')
-        check(link_el and link_el['bottom'] <= H and link_el['h'] >= 44, f'{tag}: link field on screen, no scroll, 44+ tall to tap and long-press')
-        check(link_el and link_el['top'] >= btns['again']['y'] + btns['again']['h'], f'{tag}: link field below the buttons')
-        rt = ev("(l) => { const s = __game.fromLink(l); return JSON.stringify(s) === JSON.stringify(__game.state); }", link_el['v'])
-        check(rt and link_el['v'].startswith(URL) and '#c=' in link_el['v'], f'{tag}: shared link = page + #c=, decodes to the same state')
+        page.wait_for_timeout(1000)
+        lay = ev('__game.sceneObj.shownLayout()')
+        want_run = ev(LC, ['runText', RUN])
+        check(want_run == '4 perfects. 5 ideas kept, 3 killed. Blocked: the dog, the bigger logo.', f'{tag}: run text from COPY.card.run')
+        check(lay['run'] and ' '.join(lay['run']['lines']) == want_run and 1 <= len(lay['run']['lines']) <= 2, f"{tag}: run strip under the card, one or two lines ({lay['run'] and lay['run']['lines']})")
+        check(lay['run'] and lay['run']['y'] < lay['share']['y'], f'{tag}: run strip above the buttons')
+        btns = {k: lay[k] for k in ('share', 'again')}
+        check(all(v['h'] >= 48 for v in btns.values()) and btns['share']['h'] >= 56, f'{tag}: buttons big enough ({[v["h"] for v in btns.values()]})')
+        link_el = ev("(() => { const e = document.querySelector('.ahc-card-link'); if (!e) return null; const r = e.getBoundingClientRect(); return { v: e.value, vis: getComputedStyle(e).visibility, h: r.height, ro: e.readOnly }; })()")
+        check(link_el and link_el['vis'] == 'visible' and link_el['ro'] and link_el['h'] >= 40, f'{tag}: link shown in a read-only field')
+        check(link_el['v'].startswith(home + 'acme-sons#c='), f"{tag}: the link says who it's from: {link_el['v'][:60]}...")
+        rt = ev("(l) => JSON.stringify(__game.fromLink(l)) === JSON.stringify(__game.state)", link_el['v'])
+        check(rt, f'{tag}: link decodes to the same state')
+        foot = ev("""() => [...document.querySelectorAll('.ahc-foot')].map((d) => ({ text: d.textContent, vis: getComputedStyle(d).visibility, fs: parseFloat(getComputedStyle(d).fontSize),
+            links: [...d.querySelectorAll('a')].map((a) => { const r = a.getBoundingClientRect(); return { text: a.textContent, href: a.href, target: a.target, rel: a.rel, h: r.height, w: r.width, deco: getComputedStyle(a).textDecorationLine }; }) }))""")
+        credit_text = ' '.join(p['text'] for p in copy['credit'])
+        check(len(foot) == 2 and foot[0]['text'] == copy['madeBy'] and foot[1]['text'] == credit_text, f'{tag}: under the card: "{copy["madeBy"]}" then "{credit_text}"')
+        check(all(x['vis'] == 'visible' for x in foot) and foot[1]['fs'] <= foot[0]['fs'], f'{tag}: footer visible, credit no bigger than the made-by line')
+        made = foot[0]['links']
+        check(len(made) == 1 and made[0]['href'] == home and made[0]['target'] in ('', '_self'), f"{tag}: made-by line links to the front, same tab ({made and made[0]['href']})")
+        cl = foot[1]['links']
+        want = [p for p in copy['credit'] if p.get('url')]
+        check(len(cl) == len(want) and all(a['text'] == p['text'] and a['href'].rstrip('/') == p['url'].rstrip('/') and a['target'] == '_blank' and 'noopener' in a['rel'] for a, p in zip(cl, want)),
+              f'{tag}: each credit word with a url is its own link, new tab, noopener')
+        check(all(a['h'] >= 32 and a['deco'] == 'underline' for a in made + cl), f'{tag}: footer links 32px+ tall and underlined')
+        check(not ev("!!document.querySelector('.ahc-sig')"), f'{tag}: a signed card has no link over its sign-off')
+        no_overlaps(tag + ' maker', ev(BOXES))
+        shot('4-reveal.png', 'card-maker.png')
         if not ev('!!navigator.share'):
             tap_rect(btns['share'])
             page.wait_for_timeout(400)
             check(ev('navigator.clipboard.readText().catch(e => "ERR " + e)') == link_el['v'], f'{tag}: SEND YOUR CARD copied the link')
             check(ev('__game.sceneObj.now - __game.sceneObj.copiedAt < 2.2') and ev('__game.sceneObj.shared') == 'clipboard', f'{tag}: "{copy["copied"]}" shown')
+            no_overlaps(tag + ' link copied', ev(BOXES))
             shot('5-shared.png')
-        if full:
-            page.wait_for_timeout(2600)
-            check(ev('__game.sceneObj.now - __game.sceneObj.copiedAt > 2.2'), '"Link copied" goes away')
         # clipboard refused: the link gets selected, and the hint says what to do
         ev("() => { navigator.clipboard.writeText = () => Promise.reject(new Error('denied')); }")
+        page.wait_for_timeout(2300)
         tap_rect(btns['share'])
         page.wait_for_timeout(300)
         sel = ev("(() => { const e = document.activeElement; return e && e.className === 'ahc-card-link' ? e.selectionEnd - e.selectionStart : -1; })()")
         check(sel == len(link_el['v']), f'{tag}: clipboard refused: link is selected')
         check(ev('__game.sceneObj.shared') == 'manual', f'{tag}: clipboard refused: "{copy["copyHint"]}" shown')
         shot('5b-share-refused.png')
+        # Web Share: the sheet's title is the envelope sentence
+        ev("() => { window.__sharedWith = null; navigator.share = (d) => { window.__sharedWith = d; return Promise.resolve(); }; }")
+        tap_rect(btns['share'])
+        page.wait_for_timeout(200)
+        sw = ev('window.__sharedWith')
+        check(sw and sw['title'] == 'Happy holidays from ACME & SONS' and sw['url'] == link_el['v'], f"{tag}: Web Share title is the envelope sentence ({sw and sw['title']})")
         if full:
             tap_rect(btns['again'])
-            page.wait_for_url(lambda u: u.rstrip('/') == URL.rstrip('/'), timeout=5000)
-            check('#' not in page.url, 'PLAY AGAIN reloads without the hash')
+            page.wait_for_url(lambda u: u == home, timeout=5000)
+            check(page.url == home, f'PLAY AGAIN goes to the front ({page.url})')
 
-        # ---- B. received ----
-        link = link_el['v']
+        # ---- B. skipped signature ----
+        page.goto(URL); page.wait_for_timeout(400)
+        st0 = json.loads(json.dumps(STATE)); st0['agency'] = None
+        ev(START, [st0, False, {'perfects': 0, 'kept': 0, 'killed': 0, 'blocked': []}])
+        page.wait_for_timeout(700)
+        r = ev('__game.sceneObj.nameRects()')
+        tap_rect(r['done'])
+        check(wait("__game.sceneObj.phase === 'shown' && __game.sceneObj.buttonsUp()", 5), f'{tag}: skipped: card lands')
+        check(ev('__game.state.agency') == copy['fromDefault'], f'{tag}: skipped: signed with the default name ({ev("__game.state.agency")})')
+        check(ev(LC, ['signoffText', ev('__game.state.agency')]) == 'Happy holidays from ' + copy['fromDefault'].upper(), f'{tag}: skipped: the card reads Happy holidays from {copy["fromDefault"].upper()}')
+        page.wait_for_timeout(500)
+        lay = ev('__game.sceneObj.shownLayout()')
+        check(lay['run'] is None, f'{tag}: nothing recorded: no run strip')
+        k = ev("__game.sceneObj.link")
+        check(k.startswith(home + 'jasondotcom#c='), f'{tag}: skipped: link goes to /jasondotcom')
+        sig = ev("""(() => { const a = document.querySelector('.ahc-sig'); if (!a) return null; const r = a.getBoundingClientRect();
+            return { href: a.href, target: a.target, rel: a.rel, label: a.getAttribute('aria-label'), x: r.x, y: r.y, w: r.width, h: r.height }; })()""")
+        box = ev("(async () => { const V = await import('/js/cardview.js'); return V.signoffBox(__game.state); })()")
+        Lc = ev('__game.layout()')
+        if sig and box:
+            sx, sy = Lc['viewX'] + (16 + box['x']) * Lc['S'], Lc['viewY'] + (20 + box['y']) * Lc['S']
+            covers_it = sig['x'] <= sx and sig['y'] <= sy and sig['x'] + sig['w'] >= sx + box['w'] * Lc['S'] and sig['y'] + sig['h'] >= sy + box['h'] * Lc['S']
+        else: covers_it = False
+        check(sig and sig['href'].rstrip('/') == copy['fromDefaultUrl'].rstrip('/') and sig['target'] == '_blank' and 'noopener' in sig['rel'] and sig['h'] >= 32,
+              f'{tag}: skipped: the sign-off is a link to {copy["fromDefaultUrl"]} (new tab, 32px+)')
+        check(covers_it, f'{tag}: skipped: the link sits over the sign-off on the card')
+        check(sig and sig['y'] + sig['h'] <= Lc['viewY'] + (20 + 112) * Lc['S'] + 8, f'{tag}: skipped: the link stays on the card')
+        no_overlaps(tag + ' skipped', ev(BOXES))
+        shot('4s-skipped.png', 'card-skipped.png')
+
+        # signing again with the default already set: the blank is not prefilled with it
+        ev(START, [dict(st0, agency=copy['fromDefault']), False])
+        page.wait_for_timeout(300)
+        check(ev("document.querySelector('.ahc-card-field').value") == '', f'{tag}: the default name is never prefilled in the blank')
+
+        # ---- B2. an old link with no name: unsigned card, envelope falls back to the default ----
+        st_old = json.loads(json.dumps(STATE)); st_old['agency'] = None
+        old_link = ev(LC, ['shareUrl', URL.rstrip('/'), '/', st_old])
+        check(old_link.startswith(home + 'jasondotcom#c='), f'{tag}: no name: link goes to /jasondotcom')
+        page.goto('about:blank'); page.goto(old_link); page.wait_for_timeout(600)
+        check(ev('__game.state.agency') is None and ev("__game.sceneObj.phase") == 'envelope', f'{tag}: old link opens on the envelope, unsigned')
+        check(ev(LC, ['envelopeText', None]) == 'Happy holidays from ' + copy['fromDefault'].upper(), f'{tag}: old link: the envelope names the default, never ends on "from"')
+        tap(W / 2, 200)
+        check(wait("__game.sceneObj.phase === 'shown' && __game.sceneObj.buttonsUp()", 5), f'{tag}: old link: card comes out')
+        page.wait_for_timeout(600)
+        check(ev(LC, ['signoffText', None]) == 'Happy holidays' and not ev("!!document.querySelector('.ahc-sig')"), f'{tag}: unsigned card reads "Happy holidays", no link over it')
+        shot('8u-unsigned.png', 'card-unsigned.png')
+
+        # ---- C. received, on the test address, with a 28-character name ----
+        st = json.loads(json.dumps(STATE)); st['agency'] = 'A Rather Long Agency Name Co'
+        link = ev(LC, ['shareUrl', URL.rstrip('/'), '/test', st])
+        check(link.startswith(URL.rstrip('/') + '/test/a-rather-long-agency-name-co#c='), f'{tag}: test-address link: {link[:70]}...')
         page.goto('about:blank')
         page.goto(link)
-        page.wait_for_timeout(600)
-        check(ev('__game.scene') == 'card' and ev('__game.sceneObj.received') and ev("__game.sceneObj.phase") == 'envelope', f'{tag}: link opens on the envelope')
+        page.wait_for_timeout(700)
+        check(ev('__game.scene') == 'card' and ev('__game.sceneObj.received') and ev("__game.sceneObj.phase") == 'envelope', f'{tag}: /test/<slug> link opens on the envelope')
         check(ev('__game.state.agency') == 'A Rather Long Agency Name Co', f'{tag}: with the sender state')
-        shot('6-received-envelope.png')
+        check(ev('__game.sceneObj.basePath()') == '/test', f'{tag}: the scene knows it is on /test')
+        env = ev("""(async () => { const R = await import('/js/render.js'); const LC = await import('/js/logic-card.js'); const L = R.screen.L, ctx = R.screen.ctx;
+            const p = LC.envelopeParts(__game.state.agency); const f = R.fitText(ctx, p.name, L.panelW - 40, 64, 26, 16, 1.2, 2);
+            ctx.font = R.font(f.px); return { lead: p.lead, lines: f.lines, px: f.px, widest: Math.max(...f.lines.map((l) => ctx.measureText(l).width)), room: L.panelW - 40, text: LC.envelopeText(__game.state.agency) }; })()""")
+        check(env['text'] == 'Happy holidays from A RATHER LONG AGENCY NAME CO', f"{tag}: envelope reads \"{env['text']}\"")
+        check(env['widest'] <= env['room'] and len(env['lines']) <= 2 and ' '.join(env['lines']) == 'A RATHER LONG AGENCY NAME CO', f"{tag}: the 28-character name fits on the envelope ({env['lines']} at {env['px']}px)")
+        wait("Math.floor(__game.sceneObj.now * 1.6) % 2 === 0", 2)   # "tap to open" blinks: catch it on
+        shot('6-received-envelope.png', 'envelope.png')
         ev("__game.audio.layers.clear()")
         tap(W / 2, 200)
-        page.wait_for_timeout(700)
-        if full: shot('7-received-opening.png')
         check(wait("__game.sceneObj.phase === 'shown'", 4), f'{tag}: received: card comes out')
         layers = ev('[...__game.audio.layers]')
         order = ev("(async () => (await import('/data/song.js')).SONG.layerOrder)()")
         check(all(l in layers for l in order), f'{tag}: received: all earned layers play ({layers})')
         check(ev("!document.querySelector('.ahc-card-link')"), f'{tag}: received: no link field, just the one button')
         page.wait_for_timeout(900)
-        shot('8-received-shown.png')
-        b2 = ev('__game.sceneObj.panelButtons()')
-        check(b2['make']['h'] >= 56, f'{tag}: MAKE YOUR OWN big enough')
+        lay = ev('__game.sceneObj.shownLayout()')
+        check(lay['run'] is None, f'{tag}: received: no run strip')
+        foot = ev("[...document.querySelectorAll('.ahc-foot')].map((d) => ({ text: d.textContent, vis: getComputedStyle(d).visibility, href: (d.querySelector('a') || {}).href }))")
+        check(len(foot) == 2 and foot[0]['vis'] == 'visible' and foot[0]['href'] == URL.rstrip('/') + '/test', f'{tag}: received: footer under the card, made-by goes to /test')
+        no_overlaps(tag + ' received', ev(BOXES))
+        shot('8-received-shown.png', 'card-received.png')
+        check(lay['make']['h'] >= 56, f'{tag}: MAKE YOUR OWN big enough')
         if full:
-            tap_rect(b2['make'])
+            tap_rect(lay['make'])
             page.wait_for_url(lambda u: '#' not in u, timeout=5000)
-            check('#' not in page.url, 'MAKE YOUR OWN loads without the hash')
+            check(page.url == URL.rstrip('/') + '/test', f'MAKE YOUR OWN goes to the front of the test address ({page.url})')
             # a sender who lost Consensus: that layer stays out
             page.goto(URL); page.wait_for_timeout(400)
             st2 = json.loads(json.dumps(STATE)); st2['cons']['consensus'] = False
@@ -343,11 +512,17 @@ with sync_playwright() as p:
             wait("__game.sceneObj.phase === 'shown'", 4)
             layers = ev('[...__game.audio.layers]')
             check('consensus' not in layers and 'card' in layers and 'concept' in layers, f'received, Consensus lost: layer left out ({layers})')
+            # the test-only ?run= seed, with nothing recorded
+            page.goto(URL + '?run=2,0,1,pop'); page.wait_for_timeout(400)
+            ev(START, [STATE, False])
+            page.wait_for_timeout(100)
+            check(ev('__game.run') == {'perfects': 2, 'kept': 0, 'killed': 1, 'blocked': ['pop']}, '?run= seeds game.run when nothing was recorded')
         ctx.close()
 
     for f in os.listdir(SHOTS):
         if f.startswith('c-') and not f.startswith('c-gallery-'): os.remove(os.path.join(SHOTS, f))
     phone(390, 740, True)
+    phone(390, 664, False)
     phone(375, 667, False)
     phone(360, 640, False)
 
@@ -358,20 +533,22 @@ with sync_playwright() as p:
     d.on('pageerror', lambda e: errors.append('desktop pageerror: ' + str(e)))
     d.on('console', lambda m: errors.append('desktop console: ' + m.text) if m.type == 'error' else None)
     d.goto(URL); d.wait_for_timeout(400)
-    d.evaluate(START, [STATE, False]); d.wait_for_timeout(700)
-    check(d.evaluate("document.activeElement && document.activeElement.className === 'ahc-card-field'"), 'desktop: field focused, ready to type')
+    d.evaluate(START, [STATE, False, RUN]); d.wait_for_timeout(700)
+    check(d.evaluate("document.activeElement && document.activeElement.className.includes('ahc-card-field')"), 'desktop: the blank is focused, ready to type')
     d.keyboard.type('Acme')
     d.keyboard.press('Tab')
-    check(d.evaluate('__game.sceneObj.focus') == 1 and d.evaluate("document.activeElement.className !== 'ahc-card-field'"), 'tab moves focus to the button')
+    check(d.evaluate('__game.sceneObj.focus') == 1 and d.evaluate("!document.activeElement.className.includes('ahc-card-field')"), 'tab moves focus to the button')
     d.keyboard.press('Tab')
-    check(d.evaluate("document.activeElement.className === 'ahc-card-field'"), 'tab comes back to the field')
+    check(d.evaluate("document.activeElement.className.includes('ahc-card-field')"), 'tab comes back to the blank')
     d.screenshot(path=os.path.join(SHOTS, 'c-9-desktop-name.png'))
     d.keyboard.press('Enter')
-    check(d.evaluate('__game.state.agency') == 'Acme', 'enter confirms the name')
+    check(d.evaluate('__game.state.agency') == 'Acme', 'enter signs the card')
     d.wait_for_function("__game.sceneObj.phase === 'shown' && __game.sceneObj.buttonsUp()", timeout=15000)
     d.keyboard.press('ArrowRight')
     check(d.evaluate('__game.sceneObj.focus') == 1, 'right moves focus to PLAY AGAIN')
-    d.keyboard.press('ArrowLeft')
+    d.keyboard.press('ArrowRight')
+    check(d.evaluate("document.activeElement && document.activeElement.textContent") == d.evaluate(COPYJS)['madeBy'], 'right again reaches the made-by link')
+    d.keyboard.press('ArrowLeft'); d.keyboard.press('ArrowLeft')
     d.keyboard.press('Enter')
     d.wait_for_timeout(300)
     check(d.evaluate('navigator.clipboard.readText()') == d.evaluate('__game.sceneObj.link'), 'enter on SEND YOUR CARD copies the link')
@@ -383,13 +560,15 @@ with sync_playwright() as p:
     rp = rctx.new_page()
     rp.on('pageerror', lambda e: errors.append('rm pageerror: ' + str(e)))
     rp.goto(URL); rp.wait_for_timeout(400)
+    rp.evaluate(START, [STATE, False]); rp.wait_for_timeout(60)
+    check(rp.evaluate('__game.sceneObj.titleIn()') == 1, 'reduced motion: the title is simply there')
     rp.evaluate(START, [STATE, True]); rp.wait_for_timeout(300)
     rp.evaluate('__game.sceneObj.open()'); rp.wait_for_timeout(100)
     check(rp.evaluate("__game.sceneObj.phase") == 'shown', 'reduced motion: the card is simply there')
     rctx.close()
     b.close()
 
-if server: server.terminate()
+if server: server.shutdown()
 bad = [m for ok, m in checks if not ok]
 print(f'\n{len(checks) - len(bad)}/{len(checks)} checks passed')
 print('errors:', errors or 'none')

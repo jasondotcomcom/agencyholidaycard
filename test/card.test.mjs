@@ -1,12 +1,14 @@
 // Run: node test/card.test.mjs
 import {
   cleanAgency, MAX_AGENCY, readCard, cardKey, signoffText, signoffParts, shareUrl, homeUrl, earnedLayers,
+  signature, signedByDefault, signoffLead, envelopeText, envelopeParts, slugFor, basePathFrom, runSentences, runText, parseRunParam,
   wrapText, wrapBalanced, textColours, contrast, hexToRgb, layoutCard, layoutProblems, safeBox, placeStickers,
   riseY, CARD_W, CARD_H,
 } from '../public/js/logic-card.js';
 import { FONTS, measure, covers, cardLayout, popSpot } from '../public/js/cardview.js';
 import { createState, toLink, fromLink } from '../public/js/state.js';
 import { CARD } from '../public/data/card.js';
+import { COPY } from '../public/data/copy.js';
 import { SONG } from '../public/data/song.js';
 import { AXES } from '../public/data/ideas.js';
 import * as ART from '../public/data/art.js';
@@ -31,21 +33,83 @@ ok(cleanAgency('  Acme   Partners ') === 'Acme Partners', 'agency trimmed and sp
 ok(cleanAgency('') === null && cleanAgency('   ') === null && cleanAgency(null) === null, 'empty agency is null');
 ok(MAX_AGENCY === 28 && [...cleanAgency('x'.repeat(40))].length === MAX_AGENCY, 'agency capped at 28');
 ok([...cleanAgency('😀'.repeat(30))].length === MAX_AGENCY, 'cap counts emoji as one character, never halves one');
-ok(signoffText(null) === CARD.signoffNoName, 'no agency: signoffNoName');
-ok(signoffText("o'brien & sons") === CARD.signoff.replace('{agency}', "O'BRIEN & SONS"), 'agency uppercased in the sign-off');
-{ const p = signoffParts('acme'); ok(p.name === 'ACME' && !p.lead.includes('{agency}'), 'sign-off splits around the name'); }
+// ---- the signature: null = not signed yet; an empty blank signs COPY.card.fromDefault ----
+const DEF = COPY.card.fromDefault;
+ok(typeof DEF === 'string' && DEF.length > 0, 'COPY.card.fromDefault exists');
+for (const none of [null, undefined, '', '   ', 7]) {
+  ok(signoffText(none) === CARD.signoffNoName, `unsigned (${JSON.stringify(none)}): the card reads signoffNoName`);
+  ok(signoffParts(none).name === null && signature(none) === null && !signedByDefault(none), `unsigned (${JSON.stringify(none)}): no name, not the default`);
+}
+ok(signoffText(DEF) === CARD.signoff.replace('{agency}', DEF.toUpperCase()), `signed with the default: sign-off reads ${DEF.toUpperCase()}`);
+ok(signedByDefault(DEF) && signedByDefault(DEF.toUpperCase()) && signedByDefault('  ' + DEF + ' '), 'the default is recognised whatever its case');
+ok(!signedByDefault('Acme') && !signedByDefault(DEF + ' inc'), 'other names are not the default');
+ok(signature('  Acme ') === 'Acme', 'a real name is the signature');
+ok(signoffLead() === CARD.signoffNoName, 'the card is laid out around the unsigned sign-off');
+ok(readCard({}).agency === null, 'readCard: unsigned stays null');
+ok(envelopeText('acme') === COPY.card.envelope.replace('{from}', 'ACME'), 'envelope: {from} in capitals');
+ok(envelopeText(DEF) === COPY.card.envelope.replace('{from}', DEF.toUpperCase()), 'envelope: signed with the default');
+ok(envelopeText(null) === envelopeText(DEF) && !envelopeText(null).includes('{from}'), 'envelope: an old link with no name falls back to the default name');
+{ const p = envelopeParts('Acme & Sons'); ok(p.name === 'ACME & SONS' && (p.lead + ' ' + p.name).trim() === envelopeText('Acme & Sons'), 'envelope splits around the name, nothing lost'); }
+ok(envelopeParts(null).name === DEF.toUpperCase(), 'envelope parts: no name -> the default');
 
-// ---- link round trip ----
+// ---- links ----
+ok(slugFor('Acme & Sons') === 'acme-sons', 'slug: "Acme & Sons" -> acme-sons');
+ok(slugFor("  O'Brien  &  Sons!! ") === 'o-brien-sons', 'slug: runs of anything else are one dash, none at the ends');
+ok(slugFor('ACME') === 'acme' && slugFor('Studio 54') === 'studio-54', 'slug: lowercase, digits kept');
+ok(slugFor(null) === 'jasondotcom' && slugFor('') === 'jasondotcom' && slugFor(undefined) === 'jasondotcom', 'slug: unsigned -> jasondotcom');
+ok(slugFor(DEF) === 'jasondotcom' && slugFor(DEF.toUpperCase()) === 'jasondotcom', 'slug: signed with the default -> jasondotcom');
+ok(slugFor('東京デザイン') === 'jasondotcom' && slugFor('😀 !!') === 'jasondotcom', 'slug: nothing a-z0-9 left -> jasondotcom');
+ok(slugFor('Café Müller') === 'cafe-muller' && slugFor('Ağ & Ως') === 'ag', 'slug: accents folded first (Café Müller -> cafe-muller)');
+{
+  const long = slugFor('abcdefghij abcdefghij abcdefghij abcdefghij abcdefghij');
+  ok(long.length <= 40 && !long.endsWith('-') && !long.startsWith('-'), `slug: at most 40, no dash at the end after the cut (${long})`);
+  ok(slugFor('Acme Holiday Partners & Co.!') === 'acme-holiday-partners-co', 'slug: trailing punctuation leaves no dash');
+  ok(slugFor('x'.repeat(28)) === 'x'.repeat(28), 'slug: a full 28-character signature is kept whole');
+  for (const n of ['x', 'The Very Long Name Agcy', 'A Rather Long Agency Name Co', 'a/b?c#d=e%f+g', '---', '😀 Emoji Co']) {
+    ok(/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slugFor(n)) && slugFor(n).length <= 40, `slug is url-safe: ${n} -> ${slugFor(n)}`);
+  }
+}
+ok(basePathFrom('/test') === '/test' && basePathFrom('/test/') === '/test' && basePathFrom('/test/acme-sons') === '/test', 'basePath: /test and below');
+ok(basePathFrom('/') === '/' && basePathFrom('/acme') === '/' && basePathFrom('/testing') === '/' && basePathFrom('') === '/' && basePathFrom(undefined) === '/', 'basePath: everything else is /');
+ok(homeUrl('https://x.com', '/') === 'https://x.com/', 'home: origin + /');
+ok(homeUrl('https://x.com', '/test') === 'https://x.com/test', 'home: origin + /test');
+ok(homeUrl('https://x.com/', '/') === 'https://x.com/' && homeUrl('https://x.com', undefined) === 'https://x.com/', 'home: no double slash, missing base is /');
+{
+  const s = fullState({ agency: 'Acme & Sons' });
+  ok(shareUrl('https://x.com', '/test', s) === 'https://x.com/test/acme-sons' + toLink(s), 'share: /test/acme-sons#c=...');
+  ok(shareUrl('https://x.com', '/', s) === 'https://x.com/acme-sons' + toLink(s), 'share: base / gives one slash');
+  ok(shareUrl('https://x.com/', '/test/', s) === 'https://x.com/test/acme-sons' + toLink(s), 'share: trailing slashes never doubled');
+  const n = fullState({ agency: DEF });
+  ok(shareUrl('https://x.com', '/', n) === 'https://x.com/jasondotcom' + toLink(n), 'share: signed with the default -> /jasondotcom');
+  ok(fromLink(shareUrl('https://x.com', '/', n)).agency === DEF, 'share: the default name travels in the link');
+}
 for (const name of ['Acme', 'The Very Long Name Agcy', "O'Brien & Sons", 'Café Müller & Co.', '東京デザイン', 'Ağ & Ως', '😀 Emoji Co', 'a/b?c#d=e%f+g']) {
   const s = fullState({ agency: name });
   const link = toLink(s);
   ok(/^#c=[A-Za-z0-9_-]+$/.test(link), `link is url-safe for ${name}`);
   ok(eq(fromLink(link), s), `state round-trips through the link: ${name}`);
-  const url = shareUrl('https://agencyholidaycard.com', '/', s);
-  ok(url.startsWith('https://agencyholidaycard.com/#c=') && eq(fromLink(url), s), `share URL round-trips: ${name}`);
+  for (const base of ['/', '/test']) {
+    const url = shareUrl('https://happyholidaysfrom.com', base, s);
+    const prefix = 'https://happyholidaysfrom.com' + (base === '/' ? '' : base) + '/' + slugFor(name) + '#c=';
+    ok(url.startsWith(prefix) && eq(fromLink(url), s), `share URL round-trips (${base}): ${name}`);
+  }
 }
-ok(homeUrl('https://x.com', '/play/') === 'https://x.com/play/', 'home URL has no hash');
 ok(eq(fromLink(toLink(createState({ axes: AXES }))), createState({ axes: AXES })), 'empty state round-trips');
+
+// ---- how you played ----
+{
+  const R = COPY.card.run;
+  ok(runText({ perfects: 4, kept: 5, killed: 3, blocked: ['dog', 'logo'] }) === '4 perfects. 5 ideas kept, 3 killed. Blocked: the dog, the bigger logo.', 'run: the example reads right');
+  ok(runText({ perfects: 1 }) === R.perfects.one, 'run: one perfect');
+  ok(runText({ perfects: 2 }) === R.perfects.many.replace('{n}', 2), 'run: many perfects');
+  ok(runText({ perfects: 0, kept: 0, killed: 2 }) === R.ideas.replace('{kept}', 0).replace('{killed}', 2), 'run: ideas shown when either count is above 0');
+  ok(runText({ blocked: ['pop', 'nope', 'pop', 3] }) === R.blocked.replace('{list}', R.blockedNames.pop), 'run: unknown and repeated ids dropped');
+  ok(runText(null) === '' && runText(undefined) === '' && runText({}) === '' && runText({ perfects: 0, kept: 0, killed: 0, blocked: [] }) === '', 'run: nothing to say -> empty');
+  ok(runText({ perfects: 'x', kept: -2, killed: NaN, blocked: 'dog' }) === '', 'run: junk is zero/empty');
+  ok(eq(runSentences({ perfects: 3, blocked: ['legal'] }), [R.perfects.many.replace('{n}', 3), R.blocked.replace('{list}', R.blockedNames.legal)]), 'run: sentences in order, zeros left out');
+  ok(eq(parseRunParam('4,5,3,dog.logo'), { perfects: 4, kept: 5, killed: 3, blocked: ['dog', 'logo'] }), 'run param parses');
+  ok(parseRunParam(null) === null && eq(parseRunParam('x'), { perfects: 0, kept: 0, killed: 0, blocked: [] }), 'run param: junk is zeros');
+}
 
 // ---- layers a received card has earned ----
 {
@@ -80,9 +144,10 @@ ok(eq(fromLink(toLink(createState({ axes: AXES }))), createState({ axes: AXES })
 
 // ---- pixel font + wrapping ----
 {
-  const all = Object.values(CARD.lines).flat().join('') + CARD.signoff + CARD.signoffNoName + CARD.tweaks.legal.text;
+  const all = Object.values(CARD.lines).flat().join('') + CARD.signoff + COPY.card.fromDefault + CARD.tweaks.legal.text;
   ok(covers(FONTS.main, all.replace(/\{agency\}/g, '')), 'main font has every character in the card bank');
   ok(covers(FONTS.tiny, (CARD.signoff + CARD.tweaks.legal.text).replace(/\{agency\}/g, '')), 'tiny font has every sign-off and legal character');
+  ok(covers(FONTS.tiny, signoffText(null)), 'tiny font spells the default signature');
   for (const f of Object.values(FONTS)) for (const [ch, rows] of Object.entries(f.glyphs)) {
     if (rows.some((r) => r.length !== rows[0].length) || rows.length > f.h) ok(false, `glyph ${f.name} '${ch}' ragged or too tall`);
   }
@@ -136,7 +201,7 @@ ok(eq(fromLink(toLink(createState({ axes: AXES }))), createState({ axes: AXES })
   const lineKeys = Object.keys(CARD.lines);
   const tweakSets = [[], ['dog'], ['legal'], ['logo'], ['pop'], Object.keys(CARD.tweaks)];
   for (const bg of CARD.bg) for (const pic of CARD.pic) for (const fin of CARD.finish) for (const key of lineKeys) for (let li = 0; li < 3; li++) for (const tw of tweakSets) {
-    for (const agency of [null, 'SUPERCALIFRAGILISTICEX', 'The Very Long Name Agcy']) {
+    for (const agency of [null, COPY.card.fromDefault, 'SUPERCALIFRAGILISTICEX', 'The Very Long Name Agcy']) {
       const [tone, about] = key.split('/');
       const s = fullState({ agency });
       s.taste = { tone: { funny: tone === 'funny' ? 1 : 0, sincere: tone === 'sincere' ? 1 : 0 }, about: { us: about === 'us' ? 1 : 0, them: about === 'them' ? 1 : 0 }, era: { nostalgic: 1, modern: 0 }, volume: { loud: 0, quiet: 1 } };
@@ -164,7 +229,7 @@ ok(eq(fromLink(toLink(createState({ axes: AXES }))), createState({ axes: AXES })
   // Built in that order: the picture doesn't change between "pic placed" and "line placed",
   // and when the name arrives at the end nothing else moves.
   let steady = 0, moved = [], nameMoved = [];
-  const names = ['Acme', "O'Brien & Sons", 'The Very Long Name Agcy', 'SUPERCALIFRAGILISTICEXPIALI', 'A Rather Long Agency Name Co', '東京デザイン'];
+  const names = [COPY.card.fromDefault, 'Acme', "O'Brien & Sons", 'The Very Long Name Agcy', 'SUPERCALIFRAGILISTICEXPIALI', 'A Rather Long Agency Name Co', '東京デザイン'];
   for (const bg of CARD.bg) for (const fin of CARD.finish) for (const pic of CARD.pic) for (const key of Object.keys(CARD.lines)) for (let li = 0; li < 3; li++) {
     const [tone, about] = key.split('/');
     const s = fullState({ agency: null, loot: ['snowflake', 'invite'] });

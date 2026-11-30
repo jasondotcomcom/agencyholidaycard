@@ -5,7 +5,7 @@ import { IDEAS, AXES } from '../data/ideas.js';
 import * as ART from '../data/art.js';
 import { audio } from './audio.js';
 import { Battle } from './battle.js';
-import { dealIdeas, recordTaste, tasteLine } from './logic.js';
+import { dealIdeas, recordTaste, tasteLine, runAdd } from './logic.js';
 import { screen, C, pal, windowBox, text, fitText, iconCv, bigCv, presentView, reducedMotion } from './render.js';
 import * as D from './logic-drag.js';
 
@@ -161,6 +161,8 @@ export class ConceptFight extends Battle {
       dur: love ? (j.perfect ? 0.2 : 0.32) : (j.perfect ? 0.42 : 0.55), rot0: this.note.rot,
     };
     this.answers.push({ love, perfect: j.perfect, delta: j.delta, text: idea.text });
+    runAdd(this.game.run, love ? 'kept' : 'killed');
+    if (j.perfect) runAdd(this.game.run, 'perfects');
     this.current = null;
     this.held = null;
     this.spring = null;

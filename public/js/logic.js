@@ -484,3 +484,28 @@ export function facingCandidates(x, y, dir, tile = 16) {
   const ty = tileOf(y, tile) + dy;
   return out.map(({ c }) => [c, ty]);
 }
+
+// ---- how you played -------------------------------------------------------------
+// game.run: counted while playing, shown under the finished card. Never part of state or the link.
+export const newRun = () => ({ perfects: 0, kept: 0, killed: 0, blocked: [] });
+// Add n to a count (perfects, kept, killed). A missing run is ignored.
+export function runAdd(run, key, n = 1) {
+  if (run && typeof run[key] === 'number') run[key] += n;
+  return run;
+}
+// After enemyLands: r.saved is a tweak the player stopped, r.tweak one that got through.
+// Each id once, in the order blocked; one that later gets through comes back off the list.
+export function runBlock(run, r) {
+  if (!run || !r) return run;
+  if (!Array.isArray(run.blocked)) run.blocked = [];
+  if (r.saved && !run.blocked.includes(r.saved)) run.blocked.push(r.saved);
+  if (r.tweak) run.blocked = run.blocked.filter((id) => id !== r.tweak);
+  return run;
+}
+
+// The path the game is served under: '/test' for /test and /test/<anything>, otherwise '/'.
+// Whatever follows the base (/test/acme) is only a human-readable "who it's from"; the code ignores it.
+export function basePathOf(pathname) {
+  const p = String(pathname || '/');
+  return p === '/test' || p.startsWith('/test/') ? '/test' : '/';
+}

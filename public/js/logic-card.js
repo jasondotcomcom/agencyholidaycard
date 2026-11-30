@@ -2,6 +2,7 @@
 // laying the card out, the cache key, the share link, and which song layers a card has earned.
 // No DOM, no canvas: node can import this (test/card.test.mjs).
 import { CARD, CARD_W, CARD_H, lineKey } from '../data/card.js';
+import { COPY } from '../data/copy.js';
 import { toLink } from './state.js';
 
 export const MAX_AGENCY = 28;
@@ -11,7 +12,7 @@ const ids = (list) => list.map((o) => o.id);
 const has = (list, id) => typeof id === 'string' && ids(list).includes(id);
 const arr = (a) => (Array.isArray(a) ? a : []);
 
-// What the person typed -> the agency name kept in state (trimmed, spaces collapsed, at most
+// What the person typed -> the signature kept in state.agency (trimmed, spaces collapsed, at most
 // MAX_AGENCY characters counted as code points so emoji and CJK are not cut in half). '' -> null.
 export function cleanAgency(s) {
   const t = String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim();
@@ -56,14 +57,46 @@ export function readCard(state, icons = null) {
   };
 }
 
-export function signoffText(agency) {
-  return agency ? CARD.signoff.replace(/\{agency\}/g, agency.toUpperCase()) : CARD.signoffNoName;
+// The signature. state.agency null (or missing) means NOT SIGNED YET: the card reads
+// CARD.signoffNoName, as it does all through Construction and the boardroom. Sealing with the
+// blank left empty signs it COPY.card.fromDefault, which from then on is just a name.
+export const fromDefault = () => (COPY.card && COPY.card.fromDefault) || '';
+// The cleaned name, or null when unsigned.
+export function signature(agency) {
+  return (typeof agency === 'string' && cleanAgency(agency)) || null;
 }
-// The sign-off split around the name: { lead: 'Happy holidays from', name: 'ACME' } (null name: no agency).
+// Signed with the default (the blank was left empty): the sign-off links to fromDefaultUrl.
+export function signedByDefault(agency) {
+  const s = signature(agency), d = fromDefault();
+  return !!(s && d && s.toLowerCase() === d.toLowerCase());
+}
+
+export function signoffText(agency) {
+  const s = signature(agency);
+  return s ? CARD.signoff.replace(/\{agency\}/g, s.toUpperCase()) : CARD.signoffNoName;
+}
+// The sign-off split around the name: { lead: 'Happy holidays from', name: 'ACME' } (unsigned: name null).
 export function signoffParts(agency) {
-  if (!agency) return { lead: CARD.signoffNoName, name: null };
+  const s = signature(agency);
+  if (!s) return { lead: CARD.signoffNoName, name: null };
   const [a, b = ''] = CARD.signoff.split('{agency}');
-  return { lead: (a + b).trim(), name: agency.toUpperCase() };
+  return { lead: (a + b).trim(), name: s.toUpperCase() };
+}
+// What the sign-off reads before the card is signed; the card is laid out around it.
+export const signoffLead = () => CARD.signoffNoName;
+// On the envelope, and the title of a shared link: "Happy holidays from ACME". An old link with no
+// name falls back to the default name, so the envelope never ends on "from".
+const envName = (agency) => (signature(agency) || fromDefault()).toUpperCase();
+export function envelopeText(agency) {
+  return String((COPY.card && COPY.card.envelope) || '').replace(/\{from\}/g, envName(agency));
+}
+// The envelope sentence split around the name, for drawing the name on its own line(s).
+export function envelopeParts(agency) {
+  const t = String((COPY.card && COPY.card.envelope) || '{from}');
+  const i = t.indexOf('{from}');
+  const name = envName(agency);
+  if (i < 0) return { lead: t.trim(), name: '' };
+  return { lead: t.slice(0, i).trim(), name: (name + t.slice(i + 6).replace(/\{from\}/g, name)).trim() };
 }
 export const legalText = () => (CARD.tweaks.legal && CARD.tweaks.legal.text) || '';
 
@@ -74,12 +107,60 @@ export function cardKey(state, icons = null) {
     r.pic === 'team' ? r.party : 0, r.agency, r.era, r.volume]);
 }
 
-// The link someone is sent.
-export function shareUrl(origin, pathname, state) {
-  return String(origin || '') + String(pathname || '/') + toLink(state);
+// ---- links ----------------------------------------------------------------------
+// '/test' for /test and /test/<anything>, otherwise '/'. (Only used when game.basePath is missing.)
+export function basePathFrom(pathname) {
+  const p = String(pathname || '/');
+  return p === '/test' || p.startsWith('/test/') ? '/test' : '/';
 }
-// The page with no card in it (play again / make your own).
-export const homeUrl = (origin, pathname) => String(origin || '') + String(pathname || '/');
+// The part of a link that says who it's from: accents folded (é -> e), lowercased, every run of
+// anything that isn't a-z or 0-9 one '-', no '-' at either end, at most 40 characters. Unsigned,
+// signed with the default, or nothing left (other scripts): 'jasondotcom'.
+export const SLUG_MAX = 40;
+export const SLUG_DEFAULT = 'jasondotcom';
+export function slugFor(agency) {
+  const name = signature(agency);
+  if (!name || signedByDefault(name)) return SLUG_DEFAULT;
+  const s = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, SLUG_MAX).replace(/-+$/, '');
+  return s || SLUG_DEFAULT;
+}
+// origin + basePath, never with a doubled slash: 'https://x.com/' or 'https://x.com/test'.
+export function homeUrl(origin, basePath = '/') {
+  const base = String(basePath || '/');
+  return String(origin || '').replace(/\/+$/, '') + (base.startsWith('/') ? base : '/' + base);
+}
+// The link someone is sent: origin + basePath + '/' + slug + '#c=...'.
+export function shareUrl(origin, basePath, state) {
+  const root = homeUrl(origin, basePath).replace(/\/+$/, '');
+  return root + '/' + slugFor(state && state.agency) + toLink(state);
+}
+
+// ---- how you played ----------------------------------------------------------------
+// game.run -> the strip under the maker's card, from COPY.card.run. A sentence is left out when
+// its number is zero or its list is empty; '' when there is nothing to say.
+export function runSentences(run, words = COPY.card && COPY.card.run) {
+  const w = words || {};
+  const r = run && typeof run === 'object' ? run : {};
+  const n = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.floor(Number(v)) : 0);
+  const perfects = n(r.perfects), kept = n(r.kept), killed = n(r.killed);
+  const names = w.blockedNames || {};
+  const seen = new Set();
+  const blocked = arr(r.blocked).filter((id) => typeof id === 'string' && names[id] && !seen.has(id) && seen.add(id)).map((id) => names[id]);
+  const out = [];
+  if (perfects && w.perfects) out.push(perfects === 1 ? w.perfects.one : String(w.perfects.many).replace(/\{n\}/g, perfects));
+  if ((kept || killed) && w.ideas) out.push(String(w.ideas).replace(/\{kept\}/g, kept).replace(/\{killed\}/g, killed));
+  if (blocked.length && w.blocked) out.push(String(w.blocked).replace(/\{list\}/g, blocked.join(', ')));
+  return out;
+}
+export const runText = (run, words) => runSentences(run, words).join(' ');
+// Test seeding only: '?run=4,5,3,dog.logo' -> { perfects: 4, kept: 5, killed: 3, blocked: ['dog', 'logo'] }.
+export function parseRunParam(s) {
+  if (typeof s !== 'string' || !s) return null;
+  const [p, k, x, b = ''] = s.split(',');
+  const n = (v) => Math.max(0, Math.floor(Number(v)) || 0);
+  return { perfects: n(p), kept: n(k), killed: n(x), blocked: b.split('.').filter(Boolean) };
+}
 
 // Layers a received card has earned: every layer in order, except a Con's layer when the
 // sender's state says that Con wasn't won. Layers that aren't Cons (the bells) always play.
@@ -365,7 +446,8 @@ function layoutCore(spec) {
   let best = null;
   for (const cfg of configs) {
     const { stuck, obstacles, textObstacles, legal, bottom0 } = cfg.dogUp ? high : cfg.loose ? lowLoose : low;
-    let bottom = bottom0;
+    // the very last layouts: two clear rows above the fine print instead of three
+    let bottom = cfg.tight && legal ? legal.top - 2 : bottom0;
     let sign = null;
     if (spec.signoff && cfg.sign === 'name') {
       // Only the name (the logo) at double size, under the rest of the sign-off at 1x.
@@ -402,8 +484,8 @@ function layoutCore(spec) {
     const line = spec.line ? textBlock(spec.line, fonts[cfg.line], 1, bottom, textObstacles, box) : null;
     if (roomBlock) bottom = roomBlock.top - gapPic;
     const pic = spec.pinPic
-      ? { ok: spec.pinPic.y + spec.pinPic.h <= bottom + gapPic - 2, box: spec.pinPic }
-      : fitPic(spec.pic, box.t, bottom, obstacles, box, cfg.loose ? 0.3 : 0, cfg.loose ? spec.looseTop : box.t);
+      ? { ok: spec.pinPic.y + spec.pinPic.h <= bottom + gapPic - 2 && !obstacles.some((o) => overlaps(o, spec.pinPic)), box: spec.pinPic }
+      : fitPic(spec.pic, box.t, bottom, obstacles, box, cfg.tight ? 0.4 : cfg.loose ? 0.3 : 0, cfg.loose ? spec.looseTop : box.t);
     const out = { cfg, sign, line, lineBottom, roomTop: roomBlock ? roomBlock.top : null, legal, pic: pic.box, ghost: false, picTop: box.t, picBottom: bottom, stuck, box, signFont, textObstacles,
       ok: pic.ok && !(sign && sign.tooWide) && !(roomBlock && roomBlock.tooWide) && !(sign && sign.broke && cfg.sign !== 1) };
     if (out.ok) return out;

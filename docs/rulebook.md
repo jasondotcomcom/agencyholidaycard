@@ -1,12 +1,12 @@
-# Agency Holiday Card: the rulebook
+# Happy Holidays From: the rulebook
 
-Written by Fable (game designer, in charge). First version 18 Nov 2026, rewritten 30 Nov 2026 after Jason's playtests. Every agent builds to this. If something here is wrong, say so and change it here first.
+Written by Fable (game designer, in charge). First version 18 Nov 2026, rewritten 30 Nov 2026 after Jason's playtests, and renamed the same day (it was Agency Holiday Card). Every agent builds to this. If something here is wrong, say so and change it here first.
 
 ## The point
-Fun and shareable. People play a short game, then walk away with a holiday card that feels like theirs and send it around. It lives at agencyholidaycard.com. It is a plain happy-holidays card: no charity, no give button, no money anywhere.
+Fun and shareable. People play a short game, then walk away with a holiday card that feels like theirs and send it around. Anyone can send one: a person, a company, a family. The card is the player's own work; no line may suggest a team made it for them. It will live at happyholidaysfrom.com (not bought yet). It is a plain happy-holidays card: no charity, no give button, no money anywhere.
 
 ## The game in one breath
-It's December and nobody has started the agency holiday card. One tap and you're in the office. You pick who you are, gather a party of four by walking up to people, and collect the Three Cons: Concept, Construction, Consensus. Each is a room you explore with something to beat in it. What you do along the way quietly makes your card. At the end you say who it's from, and the card arrives finished, playing the song your run built.
+It's December and nobody has started the holiday card. One tap and you're in the office. You pick who you are, gather a party of four by walking up to people, and collect the Three Cons: Concept, Construction, Consensus. Each is a room you explore with something to beat in it. What you do along the way quietly makes your card. At the end the Suit asks who it's from, the title comes back as HAPPY HOLIDAYS FROM and a blank, you sign the blank, and the card arrives finished, playing the song your run built.
 
 About five minutes. Seven at most.
 
@@ -43,7 +43,7 @@ Copywriter (drawn as Jason), Art Director, Suit, Strategist, Technologist, CEO.
 4. Encounters are visible and dodgeable. No random battles.
 5. The song is complete from the first second. Wins add layers on top of a song that already works.
 6. Judge by thumbs on a real phone, not by the spec.
-7. Playing as quickly as possible. Nothing is asked up front. The agency's name is asked once, at the very end.
+7. Playing as quickly as possible. Nothing is asked up front. The signature is asked once, at the very end. The name of the game is played three times only: the title's blank, the Suit's bench line, the signing. Nobody knows it's a game.
 8. The game can roast the process. The card lands warm, and the ending scene has no jokes in it.
 
 ## Look
@@ -67,9 +67,9 @@ Copywriter (drawn as Jason), Art Director, Suit, Strategist, Technologist, CEO.
 
 ## The card
 - 160 by 112 pixels of pixel art, scaled up crisp. Made of: a background, a picture, a line, a finish, any loot you found as stickers, and whatever the Committee managed to change.
-- Card lines come from a bank written by Fable and approved by Jason, chosen by taste, with the agency's name in the sign-off. Nothing is written live by a model.
-- The whole card is stored in its link. No accounts, no database. Opening a link shows the card, then offers "make your own".
-- The "N cards shipped" counter needs a small server and waits until the game is on the real domain.
+- Card lines come from a bank written by Fable and approved by Jason, chosen by taste, in the maker's own voice (always "I"), with the signature in the sign-off. A skipped signature signs as jasondotcom.com. Nothing is written live by a model.
+- The whole card is stored in its link. No accounts, no database. The link says who it's from (`/acme#c=...`). Opening one shows an envelope reading "Happy holidays from ACME", then the card, then offers "make your own". Under every card: "Made by playing happyholidaysfrom.com" and "another toy by jasondotcom.com". Under the maker's own card, a short strip says how they played.
+- The "N cards sent" counter needs a small server and waits until the game is on the real domain.
 
 ## Words
 Jason approves every word a player sees. Everything in `public/data/copy.js`, `ideas.js`, `battles.js` and `card.js` is a draft until he says so, except lines marked approved. Never swap in a word he didn't approve. No em dashes for drama, no explaining the joke.
@@ -79,7 +79,7 @@ Jason approves every word a player sees. Everything in `public/data/copy.js`, `i
 - `public/data/` belongs to the designer: art, song, rooms, battles, card, words. The engine reads it and never edits it. Rooms are data so new rooms don't touch engine code.
 - `public/js/` is the engine. `docs/interfaces.md` says which agent owns which file.
 - The card state is one plain object that can be turned into a link (`public/js/state.js`).
-- Nothing goes live on agencyholidaycard.com until Jason says "push it." Work in progress goes on a test page he can open on his phone.
+- Nothing goes live on the front page until Jason says "push it." Work in progress goes on a test page he can open on his phone.
 
 ## Who does what
 - **Fable**: this rulebook, all art, the song, the card's look, every word, briefs, review.
@@ -89,4 +89,4 @@ Jason approves every word a player sees. Everything in `public/data/copy.js`, `i
 
 ## Open, for Jason
 - Every draft word: move names for the Art Director, Suit and Strategist, the enemy moves, the card lines, the ending.
-- A GitHub repo and DNS for agencyholidaycard.com, so the test page can move to the real domain.
+- Buying happyholidaysfrom.com, once he has tested the game.

@@ -8,6 +8,7 @@ import { ROOM as BOARDROOM } from '../data/rooms/boardroom.js';
 import { audio } from './audio.js';
 import { input } from './input.js';
 import { createState, toLink, fromLink } from './state.js';
+import { newRun, basePathOf } from './logic.js';
 import { initScreen, resize, screen, beginFrame, resetButtons, hotspot, C, reducedMotion, windowBox, ui } from './render.js';
 import { Dialogue } from './dialogue.js';
 import { RoomScene } from './room.js';
@@ -30,6 +31,10 @@ input.attach(canvas);
 
 const game = {
   state: createState({ axes: AXES }),
+  // How you played (perfects, ideas kept/killed, tweaks blocked). Not state: never in the link.
+  run: newRun(),
+  // Where the game is served: '/test' under /test and /test/<from>, otherwise '/'. No trailing slash.
+  basePath: basePathOf(location.pathname),
   dialogue: null,
   audio,
   scene: null,
@@ -203,6 +208,7 @@ const linked = fromLink(location.hash);
 if (linked) {
   // Opened from a card link: show that card. The card scene handles its own tap to open.
   game.state = Object.assign(createState({ axes: AXES }), linked);
+  game.run = newRun();
   game.startCard({ received: true });
 } else if (skip === 'room') {
   preset(0);
@@ -225,6 +231,8 @@ requestAnimationFrame(frame);
 // ---- test hook ------------------------------------------------------------------
 window.__game = {
   get state() { return game.state; },
+  get run() { return game.run; },
+  get basePath() { return game.basePath; },
   get scene() { return game.scene ? game.scene.name : null; },
   get sceneObj() { return game.scene; },
   get room() { return game.room; },

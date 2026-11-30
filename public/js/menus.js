@@ -1,7 +1,53 @@
 // The title screen. One tap starts the song and goes straight to the room.
 import { COPY } from '../data/copy.js';
 import * as ART from '../data/art.js';
-import { screen, VIEW_W, VIEW_H, C, text, fitText, spriteCv, iconCv, presentView } from './render.js';
+import { screen, VIEW_W, VIEW_H, C, text, fitText, font, spriteCv, iconCv, presentView, reducedMotion } from './render.js';
+
+// ---- the title and its blank: HAPPY HOLIDAYS FROM ____ ----------------------------------
+// The title in yellow, then on the next line the blank: a short yellow bar where a name would
+// sit on its baseline. Empty, the bar blinks on the game clock (steady with reduced motion).
+// With a name, the name sits on the bar and the bar stretches under it, steady.
+export const TITLE_BLANK = {
+  maxPx: 30, minPx: 18,   // title font px (bold monospace), the biggest that fits on one line
+  lh: 1.15,               // title line height, in px of its font
+  lineGap: 1.0,           // from the title's last line to the bar: this x px (the name's line)
+  barW: 5,                // empty bar width: this x px (about five characters' worth)
+  barH: 0.14,             // bar thickness: this x px, at least 3 css px
+  blinkHz: 1,             // one on/off cycle a second: on for the first half
+};
+
+// Measure: where everything goes for a title at the top of a box maxW wide, centred on cx.
+export function titleBlankLayout(ctx, maxW, { name = '', maxPx = TITLE_BLANK.maxPx, minPx = TITLE_BLANK.minPx } = {}) {
+  const T = TITLE_BLANK;
+  const f = fitText(ctx, COPY.title, maxW, maxPx * T.lh * 2.2, maxPx, minPx, T.lh, 1);
+  const px = f.px;
+  let namePx = px, nameW = 0;
+  if (name) {
+    for (; namePx > minPx; namePx--) { ctx.font = font(namePx); if (ctx.measureText(name).width <= maxW) break; }
+    ctx.font = font(namePx); nameW = Math.min(maxW, ctx.measureText(name).width);
+  }
+  const barH = Math.max(3, Math.round(px * T.barH));
+  const barW = Math.min(maxW, Math.max(Math.round(px * T.barW), Math.round(nameW + px * 0.6)));
+  const titleH = f.lines.length * px * T.lh;
+  const barY = Math.round(titleH + px * T.lineGap);
+  return { px, lines: f.lines, namePx, titleH, barY, barW, barH, height: barY + barH };
+}
+
+// Draw it with its top at y, centred on cx. Returns the layout (height: how tall it was).
+export function drawTitleBlank(ctx, cx, y, maxW, now, opts = {}) {
+  const T = TITLE_BLANK;
+  const lay = titleBlankLayout(ctx, maxW, opts);
+  lay.lines.forEach((ln, i) => text(ctx, ln, cx, y + i * lay.px * T.lh, { px: lay.px, color: C.yellow, align: 'center' }));
+  const name = opts.name || '';
+  if (name) text(ctx, name, cx, y + lay.barY - 3, { px: lay.namePx, color: C.yellow, align: 'center', base: 'bottom' });
+  const on = name || reducedMotion() || Math.floor(now * T.blinkHz * 2) % 2 === 0;
+  if (on) {
+    const bx = Math.round(cx - lay.barW / 2), by = Math.round(y + lay.barY);
+    ctx.fillStyle = C.ink; ctx.fillRect(bx + 1, by + 1, lay.barW, lay.barH);   // the same 1px shadow as the text
+    ctx.fillStyle = C.yellow; ctx.fillRect(bx, by, lay.barW, lay.barH);
+  }
+  return lay;
+}
 
 // A quiet snowy view with the six jobs standing about.
 function snowView(v, now) {
@@ -26,20 +72,24 @@ export class TitleScene {
     const { ctx, L } = screen;
     snowView(screen.vctx, now);
     presentView();
-    // Title and opening lines share the space above the sprites (their heads are at view y 98).
-    const top = L.viewY + 8 * L.S, bottom = L.viewY + 94 * L.S;
-    const f = fitText(ctx, COPY.title, L.viewW - 32, (bottom - top) * 0.45, 30, 18, 1.15);
-    let y = top;
-    f.lines.forEach((ln) => { text(ctx, ln, L.viewX + L.viewW / 2, y, { px: f.px, color: C.yellow, align: 'center' }); y += f.px * 1.15; });
-    y += 8;
-    // The opening lines: the biggest size (16 down to 14) at which all of them fit.
+    // Title, blank and opening lines share the space above the sprites (their heads are at view y 98),
+    // under the speaker button in the top-right corner, centred in that space.
+    const top = L.viewY + 46, bottom = L.viewY + 94 * L.S, cx = L.viewX + L.viewW / 2;
+    const tl = titleBlankLayout(ctx, L.viewW - 32);
+    const gap = Math.round(tl.px * 0.7);
+    // The opening lines: the biggest size (16 down to 14) at which everything fits.
     let px = 16, wrapped = [];
     for (; px >= 14; px--) {
       wrapped = COPY.opening.flatMap((ln) => fitText(ctx, ln, L.viewW - 32, 999, px, px, 1.3).lines);
-      if (y + wrapped.length * px * 1.3 <= bottom) break;
+      if (tl.height + gap + wrapped.length * px * 1.3 <= bottom - top) break;
     }
     px = Math.max(14, px);
-    wrapped.forEach((l) => { text(ctx, l, L.viewX + L.viewW / 2, y, { px, color: C.light, align: 'center', weight: 400 }); y += px * 1.3; });
+    const total = tl.height + gap + wrapped.length * px * 1.3;
+    let y = Math.round(top + Math.max(0, (bottom - top - total) / 2));
+    this.titleAt = { y, ...tl };   // for tests
+    drawTitleBlank(ctx, cx, y, L.viewW - 32, now);
+    y += tl.height + gap;
+    wrapped.forEach((l) => { text(ctx, l, cx, y, { px, color: C.light, align: 'center', weight: 400 }); y += px * 1.3; });
     // "Turn your sound on...": just under the picture, small, wrapping to two lines if needed.
     if (COPY.sound) {
       const sf = fitText(ctx, COPY.sound, Math.min(320, L.panelW - 32), 50, 16, 14, 1.3);
