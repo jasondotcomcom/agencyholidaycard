@@ -38,5 +38,26 @@ for (const id of [...ART.JOBS, 'gotasec']) for (const d of ['down', 'up', 'left'
 for (const [id, b] of Object.entries(ART.BIG)) b.frames.forEach((f, i) => rowsOk(f, b.w, b.h, `big ${id} ${i}`));
 for (const j of ART.JOBS) { if (!COPY.jobs[j]) fail('no job copy ' + j); if (!COPY.bench[j]) fail('no bench copy ' + j); }
 for (const i of IDEAS) for (const [a, v] of Object.entries(i.tags)) if (!AXES[a] || !AXES[a].includes(v)) fail('bad tag ' + i.text);
+// Nobody left standing in a room may wall off a thing: with every recruit and parked person treated
+// as solid (worse than any real bench), each thing still needs a neighbour tile you can walk to.
+{
+  const rooms = [BULLPEN, STUDIO, BOARD];
+  for (const R of rooms) {
+    const people = new Set((R.recruits || []).map((r) => r.x + ',' + r.y));
+    const sol = (x, y) => x < 0 || y < 0 || x >= R.w || y >= R.h || !!(R.legend[R.map[y][x]] || {}).solid || people.has(x + ',' + y);
+    const comps = new Map(); let id = 0;
+    for (let y = 0; y < R.h; y++) for (let x = 0; x < R.w; x++) {
+      if (sol(x, y) || comps.has(x + ',' + y)) continue;
+      id++; const q = [[x, y]]; comps.set(x + ',' + y, id); let n = 0;
+      while (q.length) { const [cx, cy] = q.pop(); n++; for (const [a, b] of [[1,0],[-1,0],[0,1],[0,-1]]) { const k = (cx + a) + ',' + (cy + b); if (!sol(cx + a, cy + b) && !comps.has(k)) { comps.set(k, id); q.push([cx + a, cy + b]); } } }
+      comps.set('size' + id, n);
+    }
+    let main = 1; for (let i = 1; i <= id; i++) if (comps.get('size' + i) > comps.get('size' + main)) main = i;
+    for (const t of R.things || []) {
+      const ok = t.tiles.some(([x, y]) => [[1,0],[-1,0],[0,1],[0,-1]].some(([a, b]) => comps.get((x + a) + ',' + (y + b)) === main));
+      if (!ok) fail(`${R.id}: ${t.id} is walled off by someone standing in the way`);
+    }
+  }
+}
 console.log(bad ? `${bad} problems` : `data ok: ${open} walkable tiles, ${IDEAS.length} ideas, ${TOTAL_STEPS} steps`);
 process.exit(bad ? 1 : 0);

@@ -38,7 +38,7 @@ export const COPY = {
   bench: {
     copywriter:   'I have forty lines. Thirty-eight are puns.',
     artdirector:  'Whatever we make, the snow should be real.',
-    suit:         'They haven\'t told me their name. I said we\'d see.',   // approved 30 Nov
+    suit:         'This client is mysterious, even I don\'t know their name.',   // Jason's line, 30 Nov
     strategist:   'People don\'t read cards. They feel them. I have a slide.',
     technologist: 'What if the card is a game?',
     ceo:          'Put my dog on it.',

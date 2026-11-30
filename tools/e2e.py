@@ -166,7 +166,7 @@ with sync_playwright() as p:
     page.wait_for_timeout(120)
     shot('3-gather-2of4')
     check(wait('__game.room.debugInfo().followers[0].attached', 3), 'joiner reaches the line')
-    check(ask(10, 3), 'suit choice'); choose('right')
+    check(ask(9, 3), 'suit choice'); choose('right')
     check(len(ev('__game.state.party')) == 3, 'three in the party')
     # Boss refuses before four.
     x, y = tile_css(8, 4); tap(x, y)

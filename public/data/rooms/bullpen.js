@@ -57,7 +57,7 @@ export const ROOM = {
   recruits: [
     { job: 'strategist', x: 3, y: 2, dir: 'up' },
     { job: 'artdirector', x: 7, y: 2, dir: 'down' },
-    { job: 'suit', x: 10, y: 3, dir: 'down' },
+    { job: 'suit', x: 9, y: 3, dir: 'down' },   // not 10,3: that is the only way to the elevator, and a benched Suit walled it off
     { job: 'copywriter', x: 4, y: 4, dir: 'left' },
     { job: 'ceo', x: 11, y: 5, dir: 'left' },
     { job: 'technologist', x: 4, y: 7, dir: 'left' },
