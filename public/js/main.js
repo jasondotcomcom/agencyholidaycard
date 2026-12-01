@@ -270,10 +270,9 @@ window.__game = {
   get roomId() { return game.roomId; },
   // The team screen, while it's on: slots, selected, and where everything is drawn (see TeamScene.debugInfo).
   get team() { return game.scene && game.scene.name === 'team' ? game.scene.debugInfo() : null; },
-  // What the goal line says now, and which thing the arrow points at (null outside a room).
+  // What the goal line says now, and the goal (key, text, thing id; null outside a room).
   goalText: () => (game.scene && game.scene.name === 'room' && !game.dialogue.active && game.room.panelRects && game.room.panelRects.goal ? game.room.panelRects.goal.text : null),
   goal: () => (game.room && game.scene === game.room ? game.room.debugInfo().goal : null),
-  arrowTarget: () => (game.room && game.scene === game.room && game.room.arrowAt ? game.room.arrowAt.thing : null),
   get arrived() { return [...game.arrived]; },
   // The derby, while it's on: phase, both riders, lanes, obstacles, result (see DerbyScene.debugInfo).
   get derby() { return game.scene && game.scene.name === 'derby' ? game.scene.debugInfo() : null; },

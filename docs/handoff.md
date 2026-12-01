@@ -63,9 +63,11 @@ Jason's wife tried it: she couldn't follow the gathering, tried to pick Got-a-se
 - **Team screen** (`public/js/team.js`, rules in `logic-team.js`): "Choose your team", four slots with flip arrows, slot one is YOU, one of each job, a default team already in place, "To the bullpen". Jason wanted the old party-select feel of flipping between classes rather than being handed a team.
 - **No gathering in the bullpen.** The four arrive at `start`; the two not chosen stand at `bench` spots either side of the whiteboard.
 - **The guide.** `arrive: ['whiteboard', 'guide']` plays on entering the bullpen: the Three Cons bit, then "Concept first. Go end that brainstorm."
-- **Goal line and arrow** in every room: `COPY.goals`, a gold strip under the room and a double-size arrow over the goal, then over the elevator. A tap near the goal always goes to the goal.
+- **Goal line** in every room: `COPY.goals`, a gold strip under the room; the goal thing shows its own small marker. The double-size arrow over the goal was removed 1 Dec (Jason: the goal line is clear enough). A tap near the goal (its tiles or marker) always goes to the goal.
 - Words approved 1 Dec: "Choose your team" (his), YOU, To the bullpen, all six job lines, the guide line, the four goal lines.
 - Fresh non-gamer playtest of this build: title to the brainstorm in about 35 seconds and 10 taps, every step obvious. NEXT PROBLEM it found: in the brainstorm nothing teaches the drag. Tapping KILL IT or LOVE IT is the natural move and does nothing; the tester lost 85 seconds there. Proposed to Jason: a tap on either also sends the note, and the first note nudges toward the targets. Not built; he chose dragging over buttons earlier, so get his yes.
+- 1 Dec, Jason after playing it: "the instructions are clear", remove the big floating arrows. Done; the goal line and each goal's small marker stay.
+- 1 Dec, Jason on the brainstorm: NO to tap-to-send. "I like keeping brainstorm dragging." Offered instead: on the first note only, the note slides toward KILL IT, then LOVE IT, and settles back, no words. Waiting on his answer; don't build without it.
 - Also from that playtest: the empty Three Cons slots under the room read as broken before you've earned one; tapping the wandering Got-a-sec often misses.
 
 ### 4. After that

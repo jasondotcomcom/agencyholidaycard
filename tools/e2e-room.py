@@ -1,5 +1,5 @@
 # The team screen and the bullpen's arrival at four phone sizes, by touch: one tap on the button, the guide,
-# the bench at its spots, the goal line and the arrow, and nothing in the panel overlapping. Then the studio and the boardroom
+# the bench at its spots, the goal line and the goal's marker, and nothing in the panel overlapping. Then the studio and the boardroom
 # at 390x740 by touch: the people who stand and talk, the wanderers (dodged, fought, gone after),
 # the Hold's penalty on the Committee clock, and a run to the card that skips everything optional.
 # Room shots go to $AHC_SHOTS/rooms. Run from repo root:
@@ -92,8 +92,8 @@ with sync_playwright() as p:
         g = d['panel']['goal']
         check(g and g['text'] == COPY['goals']['concept'] and g['lines'] == 1 and g['px'] >= 18, '%s goal line: %s, one line at %spx' % (tag, g and g['text'], g and g['px']))
         check(g and g['y'] <= ev('__game.layout()')['panelY'] + 12, tag + ' goal line directly under the room')
-        a = d['arrow']; v = (192, 160)
-        check(a and a['thing'] == 'brainstorm' and a['x'] >= 0 and a['x'] + a['w'] <= v[0] and a['y'] + a['bob'] >= -4 and a['y'] + a['h'] <= v[1], '%s the arrow: over the brainstorm, inside the view %s' % (tag, a))
+        m = d['markerAt'].get('brainstorm'); v = (192, 160)
+        check('arrow' not in d and d['goal']['thing'] == 'brainstorm' and m and m['icon'] == 'storm' and m['x'] >= 0 and m['x'] + 16 <= v[0] and m['y'] >= -4 and m['y'] + 16 <= v[1], '%s no big arrow; the storm marker over the brainstorm, inside the view %s' % (tag, m))
         shot('room-goal')
         check(not errors, '%s no page or console errors %s' % (tag, errors[:3]))
         ctx.close()
@@ -343,7 +343,7 @@ with sync_playwright() as p:
     ctx.close()
 
     # ---- skip everything optional, from the title: one tap, one tap on the button, through the guide, then
-    # follow the arrow: dodge every wanderer, talk to nobody, open nothing. Every goal is reached by tapping its arrow.
+    # follow the goal line: dodge every wanderer, talk to nobody, open nothing. Every goal is reached by tapping its marker.
     ctx, page, cdp, errs = rooms_page(''); r = R(page, cdp)
     r.wait("__game.scene === 'title'", 6); page.wait_for_timeout(300)
     t_start = time.time()
@@ -352,16 +352,16 @@ with sync_playwright() as p:
     r.tap(*r.btn('go'))
     check(r.wait("__game.scene === 'room' && __game.dialogue.active && !__game.transitioning", 6), 'skip run: the bullpen, the guide')
     r.clear()
-    def tap_arrow(want):
-        a = r.info()['arrow']; l = r.ev('__game.layout()')
-        if not a or a['thing'] != want: check(False, 'skip run: the arrow should be over %s (%s)' % (want, a)); return
-        r.tap(l['viewX'] + (a['x'] + a['w'] / 2) * l['S'], l['viewY'] + (a['y'] + a['h'] / 2) * l['S'])
+    def tap_marker(want):
+        d = r.info(); m = d['markerAt'].get(want); l = r.ev('__game.layout()')
+        if d['goal']['thing'] != want or not m: check(False, 'skip run: the goal should be %s with its marker (%s, %s)' % (want, d['goal'], m)); return
+        r.tap(l['viewX'] + (m['x'] + 8) * l['S'], l['viewY'] + (m['y'] + 8) * l['S'])
     def goal_is(text_key, thing, where):
-        check(r.ev('__game.goalText()') == COPYG[text_key] and r.ev('__game.arrowTarget()') == thing, 'skip run: %s: %s, the arrow over the %s' % (where, COPYG[text_key], thing))
+        check(r.ev('__game.goalText()') == COPYG[text_key] and r.ev('(__game.goal() || {}).thing') == thing, 'skip run: %s: %s, the goal is the %s' % (where, COPYG[text_key], thing))
     COPYG = r.ev("import('/data/copy.js').then(m => m.COPY.goals)")
     goal_is('concept', 'brainstorm', 'bullpen')
     check(wait_safe(r.ev, 8, 4), 'skip run: a clear moment to reach the brainstorm')
-    tap_arrow('brainstorm')
+    tap_marker('brainstorm')
     check(r.wait('__game.dialogue.active', 10) and r.ev('__game.scene') == 'room', 'skip run: the brainstorm, Got-a-sec dodged')
     r.clear()
     check(r.wait("__game.scene === 'battle:concept' && !__game.transitioning", 6), 'skip run: concept starts')
@@ -370,7 +370,7 @@ with sync_playwright() as p:
     goal_is('exit', 'elevator', 'bullpen after Concept')
     def ride(to):
         check(wait_safe(r.ev, 10, 1), 'skip run: a clear moment to reach the elevator')
-        tap_arrow('elevator')
+        tap_marker('elevator')
         if to == 'ending': return r.wait("__game.scene === 'ending' && !__game.transitioning", 12)
         if to == 'boardroom':
             # the hallway first: the Intern asks for a race; skipping everything optional, NOT NOW
@@ -385,7 +385,7 @@ with sync_playwright() as p:
     check(ride('studio'), 'skip run: up to the studio')
     goal_is('construction', 'deadline', 'studio')
     check(wait_safe(r.ev, 5, 7), 'skip run: a clear moment to reach the table')
-    tap_arrow('deadline')
+    tap_marker('deadline')
     check(r.wait('__game.dialogue.active', 10) and r.ev('__game.scene') == 'room', 'skip run: the table, the follow-up dodged')
     r.clear()
     check(r.wait("__game.scene === 'construct' && !__game.transitioning", 6), 'skip run: construction starts from the table')
@@ -400,7 +400,7 @@ with sync_playwright() as p:
     check(ride('boardroom'), 'skip run: up to the boardroom')
     goal_is('consensus', 'committee', 'boardroom')
     check(wait_safe(r.ev, 5, 5), 'skip run: a clear moment to reach the Committee')
-    tap_arrow('committee')
+    tap_marker('committee')
     check(r.wait('__game.dialogue.active', 10) and r.ev('__game.scene') == 'room', 'skip run: the Committee, the Hold dodged')
     r.clear()
     check(r.wait("__game.scene === 'battle:committee' && !__game.transitioning", 6), 'skip run: the Committee starts')
@@ -412,7 +412,7 @@ with sync_playwright() as p:
     check(r.npc('hold') is None and r.ev('JSON.stringify(__game.sides)') == '{}', 'skip run: the dodged Hold is gone once Consensus is won, no result recorded')
     page.wait_for_timeout(1500)
     goal_is('exit', 'elevator', 'boardroom after Consensus')
-    tap_arrow('elevator')
+    tap_marker('elevator')
     ok_ = r.wait("__game.scene === 'ending' && !__game.transitioning", 12)
     check(ok_, 'skip run: the elevator to the ending (%s)' % ('' if ok_ else [r.ev('__game.scene'), r.ev('__game.dialogue.active') and r.ev('__game.dialogue.current.text'), r.info()['leader']['tile'], [n['tile'] for n in r.info()['npcs']]]))
     for _ in range(30):

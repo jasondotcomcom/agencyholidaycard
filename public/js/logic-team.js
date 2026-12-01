@@ -1,5 +1,5 @@
 // The team screen and the guide, as pure rules (node-testable: no DOM, no data imports).
-// Team: four slots, one of each job at most. Guide: what to do now in a room, and where the arrow goes.
+// Team: four slots, one of each job at most. Guide: what to do now in a room, and which taps mean the goal.
 
 // The team the screen opens with, so one tap on the button starts the game.
 export const DEFAULT_TEAM = ['copywriter', 'artdirector', 'strategist', 'technologist'];
@@ -37,7 +37,7 @@ export function benchSpots(spots, bench) {
 }
 
 // What to do now in a room: beat its Con (the boss thing), then leave (the exit).
-// key: a COPY.goals key. thing: the id of the thing the arrow points at (null if the room has none).
+// key: a COPY.goals key. thing: the id of the thing to go to (null if the room has none).
 export function goalOf(room, cons) {
   const boss = room.things.find((t) => t.kind === 'boss');
   const exit = room.things.find((t) => t.kind === 'exit');
@@ -58,23 +58,10 @@ export function markerRect(thing, T = 16) {
   return { x: b.cx - 8, y: b.y - 10, w: 16, h: 16 };
 }
 
-// The guide arrow (an icon drawn at double size, `size` view px square): over the thing, above its marker
-// if it has one. If that would leave the top of the view, it goes under the thing instead, pointing up.
-export const ARROW_SIZE = 32;
-export function arrowRect(thing, { T = 16, hasMarker = !!thing.marker, size = ARROW_SIZE, gap = 0 } = {}) {
-  const b = thingBox(thing, T);
-  const top = hasMarker ? markerRect(thing, T).y : b.y;
-  let y = top - size - gap, flip = false;
-  // The icon has two blank rows (at double size, 4 px) above its shaft: those may leave the view.
-  if (y < -4) { y = b.y + b.h + 2; flip = true; }
-  return { x: Math.round(b.cx - size / 2), y: Math.round(y), w: size, h: size, flip };
-}
-
-// The parts of the screen that mean "the goal": its tiles, its marker and the arrow, in view px.
-export function goalRects(thing, { T = 16, marker = !!thing.marker, arrow = null } = {}) {
+// The parts of the screen that mean "the goal": its tiles and its marker, in view px.
+export function goalRects(thing, { T = 16, marker = !!thing.marker } = {}) {
   const rs = thing.tiles.map(([x, y]) => ({ x: x * T, y: y * T, w: T, h: T }));
   if (marker) rs.push(markerRect(thing, T));
-  if (arrow) rs.push(arrow);
   return rs;
 }
 

@@ -32,7 +32,7 @@ Copywriter (drawn as Jason), Art Director, Suit, Strategist, Technologist, CEO.
 (Until 1 Dec the team was gathered by walking up to people in the bullpen. Jason and a non-gamer both found it slow and unclear, so it was replaced.)
 
 ## The guide
-The game says what to do. When the team walks into the bullpen the Strategist does the Three Cons bit and sends you at the brainstorm. From then on one short goal line sits at the bottom of the screen (END THE BRAINSTORM, TAKE THE ELEVATOR, BEAT THE DEADLINE, FACE THE COMMITTEE) and a gold arrow bobs over where to go. Nobody left standing in a room may be near enough to a goal to catch a tap meant for it.
+The game says what to do. When the team walks into the bullpen the Strategist does the Three Cons bit and sends you at the brainstorm. From then on one short goal line sits under the room (END THE BRAINSTORM, TAKE THE ELEVATOR, BEAT THE DEADLINE, FACE THE COMMITTEE). Each goal keeps its own small marker (the cloud, the alarm clock, the eyes, the elevator's arrow). A big gold arrow over the goal was tried and removed on 1 Dec: Jason found the goal line clear enough without it. Nobody left standing in a room may be near enough to a goal to catch a tap meant for it.
 
 ## Battles
 - **Turn-based, like a proper RPG.** Each party member has two moves of their own (`public/data/battles.js`). Pick a move, then land it on the beat for extra.
@@ -43,7 +43,7 @@ The game says what to do. When the team walks into the bullpen the Strategist do
 - Around that traditional base, the rooms' main events are more modern and hands-on: dragging, dropping, placing.
 
 ## Rules of feel
-1. One clear thing to do on every screen, and the game says what it is (the goal line and the arrow). This replaced "no instructions" on 1 Dec: that rule only worked for people who already play games.
+1. One clear thing to do on every screen, and the game says what it is (the guide and the goal line). This replaced "no instructions" on 1 Dec: that rule only worked for people who already play games.
 2. No wrong moves. Any choice moves you forward and shapes the card. Only indecision costs you.
 3. Everything lands on the beat. The game keeps its own clock that never stops, and audio is scheduled against it, so beats work even when a phone has sound asleep.
 4. Encounters are visible and dodgeable. No random battles.

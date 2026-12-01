@@ -1,7 +1,7 @@
 // Run: node test/team.test.mjs
-// The team screen's rules (flipping, party and bench) and the guide's (goal, arrow, which taps mean the goal).
+// The team screen's rules (flipping, party and bench) and the guide's (goal, markers, which taps mean the goal).
 import {
-  DEFAULT_TEAM, flipSlot, validTeam, teamFromSlots, benchSpots, goalOf, thingBox, markerRect, arrowRect, ARROW_SIZE,
+  DEFAULT_TEAM, flipSlot, validTeam, teamFromSlots, benchSpots, goalOf, thingBox, markerRect,
   goalRects, hitsGoal, nearRect, spriteRect, vSwipe,
 } from '../public/js/logic-team.js';
 import { mulberry32 } from '../public/js/logic.js';
@@ -73,7 +73,7 @@ ok(validTeam(DEFAULT_TEAM, JOBS), 'the default team is a legal team');
   ok(a.every((q) => q.dir === 'down'), 'bench people face the way the data says');
 }
 
-// ---- the goal and the arrow ----
+// ---- the goal and its marker ----
 const noCons = { concept: false, construction: false, consensus: false };
 {
   const cases = [
@@ -91,35 +91,26 @@ const noCons = { concept: false, construction: false, consensus: false };
   ok(COPY.goals.concept === 'END THE BRAINSTORM' && COPY.goals.exit === 'TAKE THE ELEVATOR', 'goal words come from COPY.goals');
 }
 {
-  // Arrow over the brainstorm: above its storm marker, inside the view.
-  const storm = BULLPEN.things.find((t) => t.id === 'brainstorm');
-  const m = markerRect(storm), a = arrowRect(storm);
-  ok(a.w === ARROW_SIZE && a.h === ARROW_SIZE && ARROW_SIZE === 32, 'the arrow is the 16px icon at double size');
-  ok(!a.flip && a.y + a.h <= m.y && a.y >= -4, 'brainstorm: the arrow sits above the storm marker (%j)'.replace('%j', JSON.stringify(a)));
-  ok(Math.abs(a.x + a.w / 2 - thingBox(storm).cx) < 1, 'brainstorm: centred over the table');
-  for (const [R, id] of [[STUDIO, 'deadline'], [BOARD, 'committee']]) {
-    const t = R.things.find((q) => q.id === id), r = arrowRect(t), mk = markerRect(t);
-    ok(!r.flip && r.y + r.h <= mk.y && r.y >= -4, `${R.id}: arrow above the ${t.marker} marker`);
-  }
-  // The elevators are in the top wall: no room above, so the arrow goes under, pointing up.
+  // Every goal thing has its own small marker, centred over its tiles, inside the view. No big arrow.
   for (const R of [BULLPEN, STUDIO, BOARD]) {
-    const e = R.things.find((t) => t.kind === 'exit'), r = arrowRect(e), b = thingBox(e);
-    ok(r.flip && r.y >= b.y + b.h && r.y + r.h <= VIEW_H && r.x >= 0 && r.x + r.w <= VIEW_W, `${R.id}: elevator arrow under the door, pointing up, inside the view`);
+    for (const g of [goalOf(R, noCons), goalOf(R, { [R.con]: true })]) {
+      const t = R.things.find((q) => q.id === g.thing), m = markerRect(t), b = thingBox(t);
+      ok(t.marker && m.w === 16 && m.h === 16 && Math.abs(m.x + 8 - b.cx) < 1 && m.y === b.y - 10 && m.x >= 0 && m.x + m.w <= VIEW_W,
+        `${R.id}: the ${t.id} has its ${t.marker} marker over its middle`);
+    }
   }
-  // Without a marker, the arrow sits straight over the thing.
-  const plain = { tiles: [[5, 5]] };
-  const r = arrowRect(plain, { hasMarker: false });
-  ok(r.y + r.h <= 5 * T && !r.flip, 'no marker: the arrow sits right over the thing');
+  ok(BULLPEN.things.find((t) => t.id === 'elevator').marker === 'arrow', 'the elevator keeps its small arrow marker');
 }
 
 // ---- taps near the goal go to the goal; people only on their own sprite ----
 {
   const storm = BULLPEN.things.find((t) => t.id === 'brainstorm');
-  const rects = goalRects(storm, { marker: true, arrow: arrowRect(storm) });
+  const rects = goalRects(storm, { marker: true });
+  ok(rects.length === storm.tiles.length + 1, 'the goal is its tiles and its marker, nothing else');
   ok(hitsGoal({ x: 8 * T + 8, y: 4 * T + 8 }, rects), 'a tap on the table is the goal');
   ok(hitsGoal({ x: 9 * T + 4, y: 3 * T + 2 }, rects), 'a tap on the storm marker is the goal');
-  const a = arrowRect(storm);
-  ok(hitsGoal({ x: a.x + 16, y: a.y + 10 }, rects), 'a tap on the arrow is the goal');
+  ok(!hitsGoal({ x: 9 * T, y: 3 * T + 6 - 24 }, rects), 'well above the storm marker (where the old big arrow was) is not the goal');
+  ok(eq(goalRects(storm, { marker: false }).length, storm.tiles.length), 'no marker showing: just its tiles');
   ok(hitsGoal({ x: 10 * T + 6, y: 4 * T + 8 }, rects) && hitsGoal({ x: 8 * T + 8, y: 5 * T + 6 }, rects), 'within half a tile of the table is the goal');
   ok(!hitsGoal({ x: 6 * T + 8, y: 6 * T + 8 }, rects), 'two tiles away is not the goal');
   // Nobody on the bench is anywhere near a goal (before or after the Con), so no tap meant for one can reach them.
@@ -127,7 +118,7 @@ const noCons = { concept: false, construction: false, consensus: false };
     const standing = [...(R.bench || []), ...(R.people || [])];
     for (const g of [goalOf(R, noCons), goalOf(R, { [R.con]: true })]) {
       const t = R.things.find((q) => q.id === g.thing);
-      const rs = goalRects(t, { marker: !!t.marker, arrow: arrowRect(t) });
+      const rs = goalRects(t, { marker: !!t.marker });
       const near = standing.filter((q) => rs.some((r) => { const s = spriteRect(q.x, q.y); return nearRect({ x: s.x + 8, y: s.y + 12 }, r, 8); }));
       ok(!near.length, `${R.id}: nobody standing has the middle of their sprite within half a tile of the ${t.id} (${near.map((q) => q.id || q.x + ',' + q.y)})`);
     }

@@ -1,12 +1,12 @@
 // The generic room scene. Any ROOM data file works: nothing here knows about the bullpen.
 // The party (chosen on the team screen) arrives at ROOM.start (or a passed-in spawn). ROOM.bench spots hold
 // the two who weren't chosen; ROOM.arrive plays once per run on arrival. Every room says what to do now
-// (the goal line in the panel) and points at it (the gold arrow).
+// (the goal line in the panel); the goal thing's own marker shows where.
 import { COPY } from '../data/copy.js';
 import * as ART from '../data/art.js';
 import { input } from './input.js';
 import { DIRS, approach, bfs, moveStep, tileOf, Trail, seedPath, copyAt, copyLines, facingCandidates, wandererGone, wandererDone, sideOver } from './logic.js';
-import { benchSpots, goalOf, arrowRect, goalRects, hitsGoal, nearRect, spriteRect, markerRect, ARROW_SIZE } from './logic-team.js';
+import { benchSpots, goalOf, goalRects, hitsGoal, nearRect, spriteRect, markerRect } from './logic-team.js';
 import { screen, VIEW_W, C, tileCv, spriteCv, iconCv, cssToView, inView, presentView, text, reducedMotion, fitText, blit } from './render.js';
 import { drawCard, consBlockHeight } from './card.js';
 import { drawCardArt } from './cardview.js';
@@ -140,20 +140,18 @@ export class RoomScene {
   get party() { return this.game.state.party; }
 
   // ---- the guide ----------------------------------------------------------------
-  // What to do now: { key, text, thing } (thing: the thing the arrow points at, or null).
+  // What to do now: { key, text, thing } (thing: the thing to go to, or null).
   goal() {
     const g = goalOf(this.room, this.game.state.cons);
     return { ...g, text: (COPY.goals && COPY.goals[g.key]) || '', thing: g.thing ? this.room.things.find((t) => t.id === g.thing) || null : null };
   }
   // Has this thing got a marker showing right now?
   markerShown(t) { return !!t.marker && (t.kind === 'exit' ? this.isOpen(t) : !this.beaten(t)); }
-  // Where the arrow is (view px, unbobbed), for the current goal.
-  arrowFor(t) { return t ? arrowRect(t, { T, hasMarker: this.markerShown(t), size: ARROW_SIZE }) : null; }
-  // Does a tap at view px v mean the goal? Its tiles, its marker, the arrow, or within half a tile of them.
+  // Does a tap at view px v mean the goal? Its tiles, its marker, or within half a tile of them.
   goalHit(v) {
     const t = this.goal().thing;
     if (!t) return null;
-    return hitsGoal(v, goalRects(t, { T, marker: this.markerShown(t), arrow: this.arrowFor(t) }), T / 2) ? t : null;
+    return hitsGoal(v, goalRects(t, { T, marker: this.markerShown(t) }), T / 2) ? t : null;
   }
 
   // ---- the party -----------------------------------------------------------
@@ -393,7 +391,7 @@ export class RoomScene {
     if (!inView(p)) return;
     this.tapAt(cssToView(p.x, p.y));
   }
-  // What a tap at view px v means. The goal first: its tiles, its marker, the arrow, or within half a tile
+  // What a tap at view px v means. The goal first: its tiles, its marker, or within half a tile
   // of them. Then a person, only on their own sprite (front-most first). Then whatever is on the tile.
   tapTarget(v) {
     const goal = this.goalHit(v);
@@ -532,24 +530,6 @@ export class RoomScene {
       const ic = iconCv(t.marker);
       if (ic) { v.drawImage(ic, Math.round(cx), cy); this.markerAt[t.id] = { icon: t.marker, x: Math.round(cx), y: cy }; }
     }
-
-    // The guide arrow: over the current goal, above its marker, on top of everyone. Double size.
-    this.arrowAt = this.drawArrow(v, now);
-  }
-
-  drawArrow(v, now) {
-    const t = this.goal().thing;
-    const ic = iconCv('arrow');
-    if (!t || !ic) return null;
-    const r = this.arrowFor(t);
-    // It bobs toward what it points at.
-    const bob = reducedMotion() ? 0 : Math.round((Math.sin(now * 5) + 1) * 1.5) * (r.flip ? -1 : 1);
-    v.save();
-    v.imageSmoothingEnabled = false;
-    if (r.flip) { v.translate(r.x, r.y + bob + r.h); v.scale(1, -1); v.drawImage(ic, 0, 0, r.w, r.h); }
-    else v.drawImage(ic, r.x, r.y + bob, r.w, r.h);
-    v.restore();
-    return { thing: t.id, x: r.x, y: r.y, w: r.w, h: r.h, flip: r.flip, bob };
   }
 
   // ---- the panel ---------------------------------------------------------------
@@ -625,7 +605,6 @@ export class RoomScene {
       opened: [...this.opened],
       auto: !!this.auto, autoTarget: this.auto ? this.auto.target || null : null,
       goal: (() => { const g = this.goal(); return { key: g.key, text: g.text, thing: g.thing ? g.thing.id : null }; })(),
-      arrow: this.arrowAt ? { ...this.arrowAt } : null,
       panel: this.panelRects || null,
     };
   }
