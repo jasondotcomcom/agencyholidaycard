@@ -231,7 +231,8 @@ export class TurnBattle extends Battle {
     if (r.blocked) {
       audio.stinger('perfect');
       this.popups.push({ text: BATTLE_COPY.blocked, life: 0.9, max: 0.9, big: true });
-      this.msg = [BATTLE_COPY.blocked, r.saved ? (this.opts.savedLine || '') : ''];
+      // An automatic block (Headphones On) says why, so it doesn't read as a block the player never made.
+      this.msg = [BATTLE_COPY.blocked, r.auto && !this.defended ? BATTLE_COPY.block : (r.saved ? (this.opts.savedLine || '') : '')];
     } else {
       this.doFlash(0.25);
       const note = r.tweak && this.opts.tweakNote ? this.opts.tweakNote(r.tweak) : '';

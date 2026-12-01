@@ -51,6 +51,12 @@ Jason noticed that not blocking "Just one thing" changes nothing. Today only the
 
 He loved that the first hits on One Small Tweak do nothing and it takes a while to land one. Do not change that.
 
+### 2b. Automatic blocks need to read as automatic
+Jason let "Redline" and "One More Round" land without tapping and the game said BLOCKED. That was Headphones On doing its job (it blocks the enemy's next move by itself), but nothing told him so. A first patch is live: the line under BLOCKED now reads "Sorry bro, gotta focus." when the block was automatic. Still to do: don't show the DEFEND ring at all when the next move is already blocked, and show a small headphones mark on the Technologist while the block is waiting. Confirm with him that it now makes sense.
+
+### 2c. Card lines: he asked "are there only three lines the card could be?"
+There are twelve; each run offers the three that match your brainstorm taste. If three feels thin to him, options are more lines per taste or letting him flip through more in Construction. Ask before building.
+
 ### 3. The Office Chair Derby (approved: "I want it in")
 Our chocobo race. In the hallway between the studio and the boardroom, the Intern challenges you to a rolling-chair race. Tap on the beat to kick off the floor, swipe to dodge the mail cart and the wet floor sign. About thirty seconds, optional, nobody can lose anything. Winning puts a small trophy sticker on the card. It should feel silly and physical and use the beat like everything else in the game.
 - Needs: a hallway scene (side-on, scrolling), seated-on-a-chair sprites for the leader and the Intern, obstacles, a trophy icon and sticker, a result beat, and a way to skip.
