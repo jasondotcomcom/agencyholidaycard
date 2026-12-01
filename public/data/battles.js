@@ -22,7 +22,7 @@
 
 export const MOVES = {
   copywriter: [ // approved
-    { id: 'redpen', name: 'Red Pen', power: 2, effect: 'cut', desc: 'Hits. Halves his next move.' },
+    { id: 'redpen', name: 'Red Pen', power: 2, effect: 'cut', desc: 'Hits. Halves their next move.' },
     { id: 'longstory', name: 'Long Story Short', power: 3, desc: 'Hits hard.' },
   ],
   artdirector: [
@@ -38,8 +38,8 @@ export const MOVES = {
     { id: 'offline', name: 'Take It Offline', power: 3, desc: 'Hits hard.' },
   ],
   technologist: [ // approved
-    { id: 'mute', name: 'You\'re On Mute', power: 1, effect: 'skip', desc: 'Light hit. He skips a turn.' },
-    { id: 'headphones', name: 'Headphones On', power: 1, effect: 'block', desc: 'Light hit. Blocks his next move.' },
+    { id: 'mute', name: 'You\'re On Mute', power: 1, effect: 'skip', desc: 'Light hit. They skip a turn.' },
+    { id: 'headphones', name: 'Headphones On', power: 1, effect: 'block', desc: 'Light hit. Blocks their next move.' },
   ],
   ceo: [ // approved
     { id: 'thought', name: 'Has A Thought', power: 6, effect: 'gamble', heal: 3, desc: 'Huge, half the time. Or it backfires.' },
@@ -48,19 +48,20 @@ export const MOVES = {
 };
 
 // What a move says when it lands. {who} is the job name, {move} the move name.
+// The enemy is always "they": one set of lines for the Got-a-sec guy and the Committee. Approved 30 Nov.
 export const BATTLE_COPY = {
   uses: '{who}: {move}!',
   perfect: 'PERFECT',
   good: 'GOOD',
   defend: 'DEFEND',
   blocked: 'BLOCKED',
-  cut: 'His next move is cut short.',
-  weaken: 'He\'s second-guessing himself.',
+  cut: 'Cut for length. Their next move is half as long.',
+  weaken: 'Now they\'re not so sure. Your next two hits land harder.',
   time: 'You get {minutes} minutes back.',
-  skip: 'He can\'t unmute.',
-  block: 'Can\'t hear a thing.',
+  skip: 'They can\'t attack if you can\'t hear them.',
+  block: 'Sorry bro, gotta focus.',
   gambleWin: 'It\'s brilliant.',
-  gambleLose: 'It is not. He likes it.',
+  gambleLose: 'It is not. They like it.',
   leave: '{who} has another thing.',
   clock: 'TIME LEFT',
 };
