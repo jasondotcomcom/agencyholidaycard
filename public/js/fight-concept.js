@@ -11,12 +11,13 @@ import * as D from './logic-drag.js';
 
 const MAX_HP = 12;
 const IDEA_BEATS = 8;
-const HINT_BEATS = 2;   // first idea: untouched this long, it leans toward each side once
+const HINT_BEATS = 2;   // first idea: not moved or sent this long, it leans toward each side once
 const HINT_TIME = 1.3;
 const BOSS = 'brainstorm';
 const REST_ROT = -0.05;
 const LIFT = 1.07;
 const PIN_NOTE = { w: 30, h: 26 };
+const TAP_READY = 0.12; // a note this new (still popping in) can't be sent by a tap yet
 const PX = 4; // chunky pixel size for the drawn objects
 
 const nowSec = () => performance.now() / 1000;
@@ -52,7 +53,8 @@ export class ConceptFight extends Battle {
     this.tflash = { love: 0, kill: 0 };
     this.wiggle = 0;
     this.ideaCount = 0;
-    this.touched = false;
+    this.toss = null;     // a tapped note on its way to a target: { id, t, from, to, k }
+    this.press = null;    // a press that began on a target, not on the note: { p, t }
   }
 
   enter() {
@@ -73,13 +75,14 @@ export class ConceptFight extends Battle {
   // Where the note is drawn right now (centre, CSS px).
   notePos(lay = this.lay()) {
     if (this.held) return { x: this.note.x, y: this.note.y };
+    if (this.toss) return D.tossPos(this.toss.from, this.toss.to, this.toss.k / D.TOSS_TIME, reducedMotion());
     if (this.spring) return D.springPos(this.spring.from, lay.rest, this.spring.t / D.SPRING_TIME, reducedMotion());
     const c = this.current;
     if (c && c.nudge) {
       const n = D.nudge(c.nudge.t / HINT_TIME);
       if (n.side) {
         const tc = D.rectCenter(n.side === 'left' ? lay.shred : lay.board);
-        return D.lerpPt(lay.rest, tc, 0.16 * n.k);
+        return D.lerpPt(lay.rest, tc, D.NUDGE_REACH * n.k);
       }
     }
     return { x: lay.rest.x, y: lay.rest.y };
@@ -104,7 +107,9 @@ export class ConceptFight extends Battle {
     // Lean into the direction of travel; settle back at rest.
     const held = this.held;
     let rotTarget = REST_ROT;
-    if (held && !reducedMotion()) {
+    if (this.toss && !reducedMotion()) {
+      rotTarget = REST_ROT + (this.toss.id === 'love' ? 0.18 : -0.18);
+    } else if (held && !reducedMotion()) {
       const s = held.samples, last = s[s.length - 1];
       const v = D.velocity([...s, { x: last.x, y: last.y, t: nowSec() }]);
       rotTarget = REST_ROT + D.tiltFor(v.x);
@@ -121,10 +126,20 @@ export class ConceptFight extends Battle {
         this.note.rot = REST_ROT;
       }
       const c = this.current;
-      if (c && c.first && !this.touched && !c.nudge && !c.nudged && bi >= c.startBeat + HINT_BEATS) { c.nudge = { t: 0 }; c.nudged = true; }
+      if (c && !c.nudge && D.hintDue({ first: c.first, beat: bi, startBeat: c.startBeat, beats: HINT_BEATS, moved: c.moved,
+        sent: !!this.toss, held: !!held || !!this.spring, done: c.nudged, reduced: reducedMotion() })) { c.nudge = { t: 0 }; c.nudged = true; }
       if (c && c.nudge) { c.nudge.t += dt; if (c.nudge.t >= HINT_TIME) c.nudge = null; }
-      // Out of time: only while nobody is holding it.
-      if (c && !held && !this.spring && bi >= c.startBeat + IDEA_BEATS) this.pin(bi, lay);
+      // A tapped note: fly to the target, then it lands as a drop would, judged at the tap.
+      if (this.toss) {
+        this.toss.k += dt;
+        if (this.toss.k >= D.TOSS_TIME) {
+          const s = this.toss;
+          this.toss = null;
+          this.answer(s.id === 'love', s.t, s.to);
+        }
+      }
+      // Out of time: only while nobody is holding it (or sending it).
+      if (this.current && !held && !this.spring && !this.toss && bi >= this.current.startBeat + IDEA_BEATS) this.pin(bi, lay);
     } else if (this.phase === 'break') {
       this.breakT += dt;
       for (const p of this.particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 140 * dt; }
@@ -146,7 +161,7 @@ export class ConceptFight extends Battle {
 
   // love: pinboard (true) or shredder (false). t: the release (or key) time. from: where the note was.
   answer(love, t, from = null) {
-    if (this.phase !== 'fight' || !this.current || this.fly) return false;
+    if (this.phase !== 'fight' || !this.current || this.fly || this.toss) return false;
     const j = this.judge(t) || { perfect: false, damage: 1, delta: 0, index: audio.beatIndex(t) };
     const idea = this.current.idea;
     const lay = this.lay();
@@ -166,6 +181,7 @@ export class ConceptFight extends Battle {
     this.current = null;
     this.held = null;
     this.spring = null;
+    this.press = null;
     this.nextIdx = j.index + 2;
     if (this.hp <= 0) this.win();
     return true;
@@ -197,6 +213,8 @@ export class ConceptFight extends Battle {
     this.breakT = 0;
     this.current = null;
     this.held = null;
+    this.toss = null;
+    this.press = null;
     this.game.state.cons[ConceptFight.con] = true;
     audio.stinger('victory');
     audio.setMode('walk');
@@ -234,13 +252,22 @@ export class ConceptFight extends Battle {
   }
 
   // ---- input ---------------------------------------------------------------
-  onDown(p) {
-    if (this.phase !== 'fight' || !this.current || this.fly) return;
+  // Ready to be sent by a tap: there, popped in, not already on its way anywhere.
+  noteReady() {
+    return this.phase === 'fight' && !!this.current && !this.fly && !this.toss && !this.held && this.t - this.current.born >= TAP_READY;
+  }
+  onDown(p, t) {
+    this.press = null;
+    // No note ready: a press anywhere (targets included) does nothing at all.
+    if (this.phase !== 'fight' || !this.current || this.fly || this.toss) return;
     const lay = this.lay();
     const pos = this.notePos(lay);
     const r = { x: pos.x - lay.note.w / 2, y: pos.y - lay.note.h / 2, w: lay.note.w, h: lay.note.h };
-    if (!D.inRect(p, r, D.GRAB_MARGIN)) return;
-    this.touched = true;
+    if (!D.inRect(p, r, D.GRAB_MARGIN)) {
+      // Not the note: maybe a tap on a target (sent on the lift, see onUp).
+      if (D.tapTarget(p, this.targets(lay))) this.press = { p, t };
+      return;
+    }
     this.current.nudge = null;
     this.spring = null;
     this.held = { offX: p.x - pos.x, offY: p.y - pos.y, samples: [{ x: p.x, y: p.y, t: nowSec() }] };
@@ -249,6 +276,7 @@ export class ConceptFight extends Battle {
   onMove(p) {
     const h = this.held;
     if (!h) return;
+    if (this.current && Math.hypot(p.x - h.samples[0].x, p.y - h.samples[0].y) > 2) this.current.moved = true;
     // Straight from the event: the note never lags the finger.
     this.note.x = p.x - h.offX;
     this.note.y = p.y - h.offY;
@@ -257,7 +285,7 @@ export class ConceptFight extends Battle {
   }
   onUp(p, t) {
     const h = this.held;
-    if (!h) return;
+    if (!h) { this.tapUp(p, t); return; }
     this.held = null;
     if (this.phase !== 'fight' || !this.current) return;
     this.note.x = p.x - h.offX; this.note.y = p.y - h.offY;
@@ -269,9 +297,25 @@ export class ConceptFight extends Battle {
     if (hit && this.answer(hit.id === 'love', t, center)) return;
     this.spring = { from: center, t: 0 };
   }
+  // The lift of a press that began on a target: send the note there, if one is ready.
+  tapUp(p, t) {
+    const pr = this.press;
+    this.press = null;
+    if (!pr) return;
+    const lay = this.lay();
+    const s = D.tapSend({ ready: this.noteReady(), down: pr.p, up: p, tDown: pr.t, tUp: t, targets: this.targets(lay) });
+    if (!s) return;
+    this.lastDrop = s; // for tests
+    this.lastTap = s;
+    this.current.moved = true;
+    this.current.nudge = null;
+    const r = s.id === 'love' ? lay.board : lay.shred;
+    const to = s.id === 'love' ? D.rectCenter(r) : { x: r.x + r.w / 2, y: r.y + r.h * 0.42 };
+    this.toss = { id: s.id, t: s.t, from: this.notePos(lay), to, k: 0 };
+  }
   onKey(k, t) {
     if (this.phase === 'fight') {
-      if (this.held) return;
+      if (this.held || this.toss) return;
       if (k === 'left') this.answer(false, t);
       else if (k === 'right') this.answer(true, t);
     } else super.onKey(k, t);
@@ -318,8 +362,9 @@ export class ConceptFight extends Battle {
 
     const held = this.held;
     const pos = (this.current && this.phase === 'fight') ? this.notePos(lay) : lay.rest;
-    const nearKill = held ? D.nearness(pos, lay.shred) : 0;
-    const nearLove = held ? D.nearness(pos, lay.board) : 0;
+    const moving = held || (this.toss && this.current && this.phase === 'fight');
+    const nearKill = moving ? D.nearness(pos, lay.shred) : 0;
+    const nearLove = moving ? D.nearness(pos, lay.board) : 0;
     this.drawShredder(ctx, lay.shred, now, nearKill);
     this.drawBoard(ctx, lay.board, lay, now, nearLove);
     this.drawStrips(ctx);
@@ -332,7 +377,7 @@ export class ConceptFight extends Battle {
 
     // Beats left, as pips under the note.
     const c = this.current;
-    if (c && !held && this.phase === 'fight') {
+    if (c && !held && !this.toss && this.phase === 'fight') {
       const left = Math.max(0, c.startBeat + IDEA_BEATS - audio.beatIndex());
       for (let i = 0; i < IDEA_BEATS; i++) {
         ctx.fillStyle = i < left ? C.light : C.slate;
@@ -354,9 +399,10 @@ export class ConceptFight extends Battle {
       const pop = reducedMotion() ? 1 : Math.min(1, 0.85 + age / 0.12 * 0.15);
       ctx.globalAlpha = Math.min(1, age / 0.1);
       // Shrinks as it nears a target, so the target stays in sight and it reads as going in.
-      const sc = (1 + (LIFT - 1) * this.note.lift) * pop * (1 - 0.55 * Math.max(nearKill, nearLove));
+      const lift = this.toss ? Math.max(this.note.lift, Math.min(1, this.toss.k / D.TOSS_TIME * 2)) : this.note.lift;
+      const sc = (1 + (LIFT - 1) * lift) * pop * (1 - 0.55 * Math.max(nearKill, nearLove));
       if (held) this.drawBeatFrame(ctx, pos, lay.note, sc, this.note.rot);
-      drawSticky(ctx, pos.x, pos.y, lay.note.w, lay.note.h, this.note.rot, sc, this.note.lift, c.idea.text);
+      drawSticky(ctx, pos.x, pos.y, lay.note.w, lay.note.h, this.note.rot, sc, lift, c.idea.text);
       ctx.globalAlpha = 1;
     }
 

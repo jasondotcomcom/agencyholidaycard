@@ -165,5 +165,74 @@ for (const [w, h] of [[390, 740], [360, 640], [414, 896], [375, 667], [1280, 800
   for (const k of ['name', 'prompt', 'perfect', 'crooked', 'win']) ok(COPY.construction[k], `COPY.construction.${k}`);
 }
 
+// ---- tapping a target (the Brainstorm) ----
+{
+  const { judgeTap } = await import('../public/js/logic.js');
+  for (const [w, h] of [[390, 740], [375, 667], [360, 640], [1280, 800]]) {
+    const lay = D.layoutConcept(D.dragPanel(L(w, h)));
+    const targets = [{ id: 'kill', rect: lay.shred }, { id: 'love', rect: lay.board }];
+    const ctr = (r) => D.rectCenter(r);
+    const label = (r) => ({ x: r.x + r.w / 2, y: r.y + 6 });        // the label sits at the top of the rect
+    // just outside the outer side / the bottom / the top (above the label), within the margin
+    const edges = (t) => [{ x: t.id === 'kill' ? t.rect.x - D.TAP_MARGIN + 2 : t.rect.x + t.rect.w + D.TAP_MARGIN - 2, y: t.rect.y + t.rect.h - 4 },
+      { x: t.rect.x + t.rect.w / 2, y: t.rect.y + t.rect.h + D.TAP_MARGIN - 2 }, { x: t.rect.x + t.rect.w / 2, y: t.rect.y - D.TAP_MARGIN + 2 }];
+    for (const t of targets) {
+      for (const pt of [ctr(t.rect), label(t.rect), ...edges(t)]) ok(D.tapTarget(pt, targets)?.id === t.id, `${w}x${h}: tap ${t.id} at ${JSON.stringify(pt)}`);
+    }
+    ok(D.tapTarget(lay.rest, targets) === null, `${w}x${h}: the note's home is not a target`);
+    // The tap zones stay clear of the note's grab zone at rest.
+    const note = { x: lay.rest.x - lay.note.w / 2, y: lay.rest.y - lay.note.h / 2, w: lay.note.w, h: lay.note.h };
+    ok(!targets.some((t) => overlap(D.grow(t.rect, D.TAP_MARGIN), D.grow(note, D.GRAB_MARGIN))), `${w}x${h}: tap zones clear of the note`);
+    // A point in the gap between the two goes to the nearer.
+    const gapX = (lay.shred.x + lay.shred.w + lay.board.x) / 2;
+    const g = D.tapTarget({ x: gapX - 1, y: ctr(lay.shred).y }, targets);
+    ok(g && g.id === 'kill', `${w}x${h}: the gap goes to the nearer target`);
+
+    // Tap on a target at time t -> the same result a drop at that time gets.
+    const prev = 10, next = 10.5;
+    for (const t of [10.0, 10.02, 10.2, 10.49]) {
+      for (const tg of targets) {
+        const drop = D.dropTarget({ point: ctr(tg.rect), center: ctr(tg.rect), targets });
+        const tap = D.tapSend({ ready: true, down: ctr(tg.rect), up: ctr(tg.rect), tDown: t, tUp: t + 0.06, targets });
+        ok(tap && drop && tap.id === drop.id && tap.t === t, `${w}x${h}: tap ${tg.id} at ${t} sends like a drop`);
+        ok(JSON.stringify(judgeTap(tap.t, prev, next)) === JSON.stringify(judgeTap(t, prev, next)), `${w}x${h}: tap judged as a drop released at ${t}`);
+      }
+    }
+    ok(judgeTap(D.tapSend({ ready: true, down: ctr(lay.board), up: ctr(lay.board), tDown: 10.5, tUp: 10.58, targets }).t, prev, next).perfect, 'a tap on the beat is PERFECT');
+    // A long press is judged at the lift.
+    const lp = D.tapSend({ ready: true, down: ctr(lay.board), up: ctr(lay.board), tDown: 10, tUp: 11, targets });
+    ok(lp && lp.t === 11, 'long press: judged at the lift');
+    // No note ready, a note in hand, or a slide off / to the other target: nothing.
+    ok(D.tapSend({ ready: false, down: ctr(lay.board), up: ctr(lay.board), tDown: 1, tUp: 1.05, targets }) === null, 'no note ready: no effect');
+    ok(D.tapSend({ ready: true, held: true, down: ctr(lay.board), up: ctr(lay.board), tDown: 1, tUp: 1.05, targets }) === null, 'note in hand: no tap');
+    ok(D.tapSend({ ready: true, down: ctr(lay.board), up: ctr(lay.shred), tDown: 1, tUp: 1.05, targets }) === null, 'down on one, up on the other: nothing');
+    ok(D.tapSend({ ready: true, down: ctr(lay.board), up: lay.rest, tDown: 1, tUp: 1.05, targets }) === null, 'slid off the target: nothing');
+    ok(D.tapSend({ ready: true, down: lay.rest, up: lay.rest, tDown: 1, tUp: 1.05, targets }) === null, 'not on a target: nothing');
+  }
+  // The flight: starts at the note, ends on the target, rises in between (not when reduced).
+  const a = { x: 100, y: 100 }, b = { x: 40, y: 300 };
+  ok(near(D.tossPos(a, b, 0).x, 100) && near(D.tossPos(a, b, 0).y, 100), 'toss starts at the note');
+  ok(near(D.tossPos(a, b, 1).x, 40) && near(D.tossPos(a, b, 1).y, 300), 'toss ends on the target');
+  ok(D.tossPos(a, b, 0.5).y < D.lerpPt(a, b, 0.5 * 1.5).y - 20, 'toss arcs');
+  ok(near(D.tossPos(a, b, 1, true).y, 300) && D.tossPos(a, b, 0.5, true).y > 100, 'reduced: straight there');
+  ok(near(D.TOSS_TIME, 0.2), 'toss takes about 0.2 s');
+}
+
+// ---- the first-note hint ----
+{
+  const base = { first: true, startBeat: 10, beats: 2 };
+  ok(!D.hintDue({ ...base, beat: 11 }), 'hint waits HINT_BEATS');
+  ok(D.hintDue({ ...base, beat: 12 }) && D.hintDue({ ...base, beat: 15 }), 'hint after HINT_BEATS (taps elsewhere are not an input to it)');
+  ok(!D.hintDue({ ...base, beat: 12, moved: true }), 'moved: no hint');
+  ok(!D.hintDue({ ...base, beat: 12, sent: true }), 'sent: no hint');
+  ok(!D.hintDue({ ...base, beat: 12, held: true }), 'in hand: not now');
+  ok(!D.hintDue({ ...base, beat: 12, done: true }), 'once only');
+  ok(!D.hintDue({ ...base, first: false, beat: 12 }), 'first note only');
+  ok(!D.hintDue({ ...base, beat: 12, reduced: true }), 'none with reduced motion');
+  ok(D.NUDGE_REACH >= 0.3, 'the lean is about double the old 0.16');
+  let maxK = 0; for (let p = 0; p <= 1; p += 0.01) maxK = Math.max(maxK, D.nudge(p).k);
+  ok(near(maxK, 1, 1e-3), 'the lean reaches its full reach each way');
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -79,6 +79,37 @@ export function dropTarget({ point, center = null, vel = null, rest = null, targ
   return best ? { id: best.id, how: 'flick' } : null;
 }
 
+// ---- tapping a target (the Brainstorm) ----------------------------------------------
+export const TAP_MARGIN = 14;  // around the whole target (its art and its label, which sit inside the rect)
+export const TAP_QUICK = 0.45; // a press shorter than this is judged at the touch, a longer one at the lift
+export const TOSS_TIME = 0.2;  // a tapped note's flight to the target
+// Which target a point taps: inside a target's rect grown by the margin; the nearer one if both.
+export function tapTarget(point, targets, margin = TAP_MARGIN) {
+  let best = null, bd = Infinity;
+  for (const t of targets) {
+    if (!inRect(point, t.rect, margin)) continue;
+    const d = distToRect(point, t.rect);
+    if (d < bd) { bd = d; best = t; }
+  }
+  return best ? { id: best.id, how: 'tap' } : null;
+}
+// A whole tap: down and up on the same target, while a note is ready and not picked up.
+// -> { id, how: 'tap', t } with t the time it is judged at, or null (nothing happens).
+export function tapSend({ ready, held = false, down, up, tDown, tUp, targets, margin = TAP_MARGIN }) {
+  if (!ready || held || !down || !up) return null;
+  const a = tapTarget(down, targets, margin), b = tapTarget(up, targets, margin);
+  if (!a || !b || a.id !== b.id) return null;
+  return { id: a.id, how: 'tap', t: tUp - tDown <= TAP_QUICK ? tDown : tUp };
+}
+// The tapped note's flight: an arc from `from` to `to` over p 0..1 (straight, no lift, if reduced).
+export function tossPos(from, to, p, reduced = false, lift = 36) {
+  p = clamp01(p);
+  const e = reduced ? easeOut(p) : p * (2 - p);
+  const at = lerpPt(from, to, e);
+  if (!reduced) at.y -= Math.sin(p * Math.PI) * lift;
+  return at;
+}
+
 // Dropping a piece on the card: the finger or the piece's centre within the margin.
 export const cardDrop = (point, center, card, margin = CARD_MARGIN) => inRect(point, card, margin) || inRect(center, card, margin);
 
@@ -95,6 +126,11 @@ export const easeOut = (p) => 1 - Math.pow(1 - clamp01(p), 3);
 export const easeIn = (p) => Math.pow(clamp01(p), 2);
 
 // The hint by motion: over p 0..1 the thing leans toward the left target, then the right.
+export const NUDGE_REACH = 0.32; // how far toward each target the hint leans (share of the way)
+// Start the hint now? First note only, once, not moved or sent yet, not in hand, not reduced motion.
+export function hintDue({ first, beat, startBeat, beats, moved = false, sent = false, held = false, done = false, reduced = false }) {
+  return !!first && !moved && !sent && !held && !done && !reduced && beat >= startBeat + beats;
+}
 export function nudge(p) {
   if (!(p > 0 && p < 1)) return { side: null, k: 0 };
   const first = p < 0.5;

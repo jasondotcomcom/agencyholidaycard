@@ -71,9 +71,13 @@ def run_phone(p, W, H, prefix, reduced=False):
     time.sleep(0.25)
     shot('01-note-rest')
     check(ev('__game.sceneObj.current.first'), f'{prefix}: first idea is marked for the hint')
-    check(wait('__game.sceneObj.current && __game.sceneObj.current.nudged', 6), f'{prefix}: untouched first idea nudges (hint by motion)')
-    time.sleep(0.3); shot('02-nudge')
-    wait('__game.sceneObj.current && !__game.sceneObj.current.nudge', 3)
+    if reduced:
+        time.sleep(2.5)
+        check(not ev('__game.sceneObj.current && __game.sceneObj.current.nudged'), f'{prefix}: reduced motion: no hint lean')
+    else:
+        check(wait('__game.sceneObj.current && __game.sceneObj.current.nudged', 6), f'{prefix}: untouched first idea nudges (hint by motion)')
+        time.sleep(0.3); shot('02-nudge')
+        wait('__game.sceneObj.current && !__game.sceneObj.current.nudge', 3)
 
     def answered(): return ev('__game.sceneObj.answers.length')
     def next_idea(): return wait('!!__game.sceneObj.current && !__game.sceneObj.fly && __game.sceneObj.phase === "fight"', 8)
@@ -280,6 +284,179 @@ def run_sweep(p, W, H, prefix, shots=False):
     b.close()
 
 
+# Tapping the targets (no drag at all). The playtester's way: a tap on the shredder or the
+# pinboard sends the note there. Two brainstorms in one page: kill everything by taps only,
+# then a mixed run of drags and taps.
+TAP_SHOTS = os.environ.get('AHC_TAP_SHOTS', '/home/claude/shots/taptarget')
+
+def run_taps(p, W, H, prefix, shots=False):
+    b = p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'])
+    ctx = b.new_context(viewport={'width': W, 'height': H}, has_touch=True, is_mobile=True, device_scale_factor=2)
+    page = ctx.new_page()
+    page.on('console', lambda m: errors.append(f'{prefix} console: ' + m.text) if m.type == 'error' else None)
+    page.on('pageerror', lambda e: errors.append(f'{prefix} pageerror: ' + str(e)))
+    cdp = ctx.new_cdp_session(page)
+    ev = page.evaluate
+    def touch(kind, x, y):
+        pts = [] if kind == 'touchEnd' else [{'x': x, 'y': y, 'id': 1}]
+        cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': pts})
+    def tap(x, y, hold=0.03):
+        touch('touchStart', x, y); time.sleep(hold); touch('touchEnd', x, y)
+    def wait(js, timeout=10):
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            if ev(js): return True
+            time.sleep(0.02)
+        return False
+    def shot(name):
+        if shots:
+            os.makedirs(TAP_SHOTS, exist_ok=True)
+            page.screenshot(path=os.path.join(TAP_SHOTS, name + '.png'))
+    def tap_on_beat(x, y):
+        # touch down just after the next beat (the game takes 30 ms off for latency)
+        w = ev('(() => { const a = __game.audio; const n = a.now(); return a.beats(n).next.t - n; })()')
+        if w < 0.1: w += ev('__game.audio.beatDur()')
+        time.sleep(max(0, w + 0.02)); tap(x, y)
+    S = '__game.sceneObj'
+    def ready(): return wait(f'!!{S}.current && !{S}.fly && !{S}.toss && {S}.phase === "fight" && {S}.t - {S}.current.born > 0.15', 8)
+    def spy():
+        # every pin records how many beats its note had had (must be >= IDEA_BEATS)
+        ev(f"""(() => {{ const s = {S}; window.__pinAt = []; const o = s.pin.bind(s);
+          s.pin = (bi, lay) => {{ window.__pinAt.push(bi - s.current.startBeat); o(bi, lay); }}; }})()""")
+
+    page.goto(URL + '?skip=room')
+    wait('__game.scene && __game.scene.startsWith("room") && !__game.transitioning')
+    L = ev('__game.layout()')
+    tap(L['cssW'] / 2, L['panelY'] + 40); time.sleep(0.2)
+    ev('__game.debug.finishDialogue()')
+    tc = ev('(async () => (await import("/data/copy.js")).COPY.taste)()')
+
+    # ---------- 1. kill everything by tapping the shredder ----------
+    tag = f'{prefix}taps-kill'
+    ev('__game.debug.startFight("concept")')
+    check(wait('__game.scene === "battle:concept" && !__game.transitioning'), f'{tag}: brainstorm starts')
+    spy()
+    lay = ev(f'{S}.lay()'); rest = lay['rest']; shred = lay['shred']; board = lay['board']
+    sc = (shred['x'] + shred['w'] / 2, shred['y'] + shred['h'] / 2)
+    bc = (board['x'] + board['w'] / 2, board['y'] + board['h'] / 2)
+    slabel = (sc[0], shred['y'] + 10)
+    # before the first note: taps on the targets do nothing
+    n = 0
+    while not ev(f'!!{S}.current') and n < 12:
+        tap(*(sc if n % 2 else bc)); time.sleep(0.05); n += 1
+    check(ev(f'{S}.answers.length') == 0 and ev(f'{S}.hits.length') == 0 and ev(f'{S}.pins') == 0 and not ev(f'!!{S}.toss'),
+          f'{tag}: {n} taps on the targets before any note: nothing happens')
+    wait(f'!!{S}.current')
+    c0 = ev(f'{S}.current.startBeat'); b0 = ev('__game.audio.beatIndex()')
+    check(b0 - c0 <= 1, f'{tag}: the first note arrives with all its beats (startBeat {c0}, now {b0})')
+    # the hint: taps elsewhere (on the view, away from note and targets) don't cancel it
+    for _ in range(3): tap(L['cssW'] / 2, 30); time.sleep(0.12)
+    check(wait(f'{S}.current && {S}.current.nudged', 6), f"{tag}: the hint plays for a tapper (taps elsewhere don't cancel it)")
+    # furthest lean each way: sample during the hint, shoot at the peaks
+    reach = ev(f"""(() => {{ const s = {S}, l = s.lay(), r = l.rest; const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+      const c = (q) => ({{ x: q.x + q.w / 2, y: q.y + q.h / 2 }}); return {{ kill: d(r, c(l.shred)), love: d(r, c(l.board)) }}; }})()""")
+    wait(f'{S}.current.nudge && {S}.current.nudge.t >= 0.31', 2); shot('01-hint-lean-left')
+    pl = ev(f'{S}.notePos()')
+    wait(f'{S}.current.nudge && {S}.current.nudge.t >= 0.96', 2); shot('02-hint-lean-right')
+    pr = ev(f'{S}.notePos()')
+    dl = ((pl['x'] - rest['x']) ** 2 + (pl['y'] - rest['y']) ** 2) ** 0.5
+    dr = ((pr['x'] - rest['x']) ** 2 + (pr['y'] - rest['y']) ** 2) ** 0.5
+    check(pl['x'] < rest['x'] and pr['x'] > rest['x'] and dl > 0.27 * reach['kill'] and dr > 0.27 * reach['love'],
+          f'{tag}: the hint leans clearly each way ({dl:.0f}px left, {dr:.0f}px right; old reach ~{0.16 * reach["kill"]:.0f}px)')
+    wait(f'{S}.current && !{S}.current.nudge', 3)
+    # taps on the shredder, trying for the beat: the first flies there; some are PERFECT
+    perfect_shot = False
+    k = 0; deltas = []
+    while ev(f'{S}.phase') == 'fight' and k < 50:
+        if not ready(): break
+        if ev(f'{S}.phase') != 'fight': break
+        h0 = ev(f'{S}.answers.length')
+        tap_on_beat(*(slabel if k % 3 == 1 else sc))
+        if k == 0:
+            check(wait(f'!!{S}.toss', 0.15), f'{tag}: a tap on the shredder sends the note flying')
+            time.sleep(0.07); shot('03-tap-mid-flight')
+            fp = ev(f'{S}.notePos()')
+            check(fp['y'] > rest['y'] + 10 and fp['x'] < rest['x'], f'{tag}: mid-flight, on its way to the shredder ({fp["x"]:.0f},{fp["y"]:.0f})')
+        if not wait(f'{S}.answers.length === {h0 + 1}', 1.5):
+            check(False, f'{tag}: tap {k} answered'); break
+        last = ev(f'{S}.answers[{h0}]'); deltas.append(round(last['delta'] * 1000))
+        if last['perfect'] and not perfect_shot:
+            time.sleep(0.12); shot('04-tapped-perfect'); perfect_shot = True
+        if k == 1:
+            # between notes: taps on both targets do nothing
+            a0, h0b = ev(f'{S}.answers.length'), ev(f'{S}.hits.length')
+            m = 0
+            while not ev(f'!!{S}.current && {S}.t - {S}.current.born > 0.13') and m < 10 and ev(f'{S}.phase') == 'fight':
+                tap(*(bc if m % 2 else sc)); time.sleep(0.04); m += 1
+            check(m > 0 and ev(f'{S}.answers.length') == a0 and ev(f'{S}.hits.length') == h0b, f'{tag}: {m} taps between notes do nothing')
+        if k == 2:
+            # leave one alone: it gets pinned; during the pin line, taps on the targets do nothing
+            ready(); p0 = ev(f'{S}.pins')
+            check(wait(f'{S}.pins > {p0}', 10), f'{tag}: an untouched note is pinned')
+            a0, h0b = ev(f'{S}.answers.length'), ev(f'{S}.hits.length')
+            m = 0
+            while not ev(f'!!{S}.current') and m < 10:
+                tap(*(bc if m % 2 else sc)); time.sleep(0.03); m += 1
+            check(m > 0 and ev(f'{S}.answers.length') == a0 and ev(f'{S}.hits.length') == h0b and ev(f'{S}.pinToast') > 0,
+                  f'{tag}: {m} taps during the pin line do nothing')
+        k += 1
+    a = ev(f'{S}.answers')
+    perf = sum(1 for x in a if x['perfect'])
+    print('     tap deltas (ms):', deltas)
+    check(ev(f'{S}.phase') != 'fight' and a and all(x['love'] is False for x in a), f'{tag}: brainstorm beaten by taps only ({len(a)} kills, {perf} perfect)')
+    check(perf > 0, f'{tag}: a tap on the beat scores PERFECT')
+    check(ev(f'{S}.lastTap && {S}.lastTap.how') == 'tap', f'{tag}: answered by tap')
+    pa = ev('window.__pinAt')
+    check(pa and all(x >= 8 for x in pa), f'{tag}: the pin line only ever after the full beats {pa}')
+    run = ev('__game.run')
+    check(run['killed'] == len(a) and run['perfects'] == perf and run['kept'] == 0, f'{tag}: run strip counts taps {run}')
+    # a tap on a target after the win (break / talk) does nothing to the fight
+    tap(*sc); time.sleep(0.1)
+    check(ev(f'{S}.answers.length') == len(a), f'{tag}: a tap on a target after the win does nothing')
+    h0 = ev('__game.dialogue.history.length')
+    n = 0
+    while ev('__game.scene') == 'battle:concept' and n < 40:
+        tap(L['cssW'] / 2, L['panelY'] + 80); time.sleep(0.15); n += 1
+    said = ev(f'__game.dialogue.history.slice({h0})')
+    check(len(said) >= 2 and said[-2] == tc['killedAll'] and said[-1].startswith(tc['lead']), f'{tag}: killed all by taps: the killedAll line, then taste {said[-2:]}')
+
+    # ---------- 2. a mixed run: drags and taps ----------
+    tag = f'{prefix}taps-mixed'
+    wait('__game.scene && __game.scene.startsWith("room") && !__game.transitioning')
+    ev('__game.debug.startFight("concept")')
+    check(wait(f'__game.scene === "battle:concept" && !__game.transitioning && !!{S}.current'), f'{tag}: brainstorm starts')
+    hows = []
+    k = 0
+    while ev(f'{S}.phase') == 'fight' and k < 50:
+        if not ready(): break
+        if ev(f'{S}.phase') != 'fight': break
+        h0 = ev(f'{S}.answers.length')
+        mode = k % 4  # 0 drag to board, 1 tap shredder, 2 tap board, 3 drag to shredder
+        if mode in (0, 3):
+            tx, ty = bc if mode == 0 else sc
+            touch('touchStart', rest['x'], rest['y']); time.sleep(0.04)
+            for i in range(1, 9):
+                touch('touchMove', rest['x'] + (tx - rest['x']) * i / 8, rest['y'] + (ty - rest['y']) * i / 8); time.sleep(0.016)
+            touch('touchEnd', tx, ty)
+        else:
+            tap(*(sc if mode == 1 else bc))
+        if not wait(f'{S}.answers.length === {h0 + 1}', 1.5):
+            check(False, f'{tag}: answer {k} (mode {mode})'); break
+        hows.append((ev(f'{S}.lastDrop.how'), ev(f'{S}.answers[{h0}].love')))
+        k += 1
+    want = [('drop', True), ('tap', False), ('tap', True), ('drop', False)]
+    check(ev(f'{S}.phase') != 'fight' and all(h == want[i % 4] for i, h in enumerate(hows)), f'{tag}: drags and taps both land where aimed ({len(hows)}: {hows[:4]})')
+    run = ev('__game.run')
+    check(run['kept'] >= sum(1 for h in hows if h[1]), f'{tag}: run strip counts kept ideas {run}')
+    h0 = ev('__game.dialogue.history.length')
+    n = 0
+    while ev('__game.scene') == 'battle:concept' and n < 40:
+        tap(L['cssW'] / 2, L['panelY'] + 80); time.sleep(0.15); n += 1
+    said = ev(f'__game.dialogue.history.slice({h0})')
+    check(said and said[-1].startswith(tc['lead']) and tc['killedAll'] not in said and tc['keptAll'] not in said, f'{tag}: mixed: just the taste line')
+    b.close()
+
+
 def run_desktop(p):
     b = p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'])
     ctx = b.new_context(viewport={'width': 1280, 'height': 800})
@@ -311,6 +488,11 @@ def run_desktop(p):
     page.keyboard.press('ArrowRight'); time.sleep(0.05)
     a = ev('__game.sceneObj.answers')
     check(len(a) == 3 and a[2]['love'] is True, 'desktop: right arrow = pinboard')
+    wait('!!__game.sceneObj.current && !__game.sceneObj.fly'); time.sleep(0.15)
+    sh = lay['shred']
+    page.mouse.click(sh['x'] + sh['w'] / 2, sh['y'] + 10)  # a click on its label
+    check(wait('__game.sceneObj.answers.length === 4', 2) and ev('__game.sceneObj.answers[3].love') is False
+          and ev('__game.sceneObj.lastTap && __game.sceneObj.lastTap.how') == 'tap', 'desktop: a mouse click on the shredder kills it')
     time.sleep(0.5)
     page.screenshot(path=os.path.join(SHOTS, 'b-desk-01-brainstorm.png'))
     # Construction by keys
@@ -333,6 +515,7 @@ def run_desktop(p):
 
 with sync_playwright() as p:
     run_phone(p, 390, 740, 'p-')
+    run_taps(p, 390, 740, 'p-', shots=True)
     run_sweep(p, 390, 740, 'p-', shots=True)
     run_sweep(p, 360, 640, 's-')
     if '--quick' not in sys.argv:
