@@ -113,17 +113,24 @@ export function emptyTaste(axes) {
 }
 
 // LOVE adds 1 to each tag's side; KILL adds 1 to the opposite side.
+// The side just voted for also holds a quarter point (TIE_EDGE), and only that side: so an even
+// split goes to the player's most recent call, not to a fixed default. The counts stay whole
+// numbers underneath (Math.floor), and every reader that compares the two sides (tasteWinners,
+// lineKey, tasteSide, a shared card link) agrees without knowing about it.
+export const TIE_EDGE = 0.25;
 export function recordTaste(taste, tags, love, axes) {
   for (const [axis, side] of Object.entries(tags || {})) {
     const sides = axes[axis];
     if (!sides) continue;
     const target = love ? side : sides.find((s) => s !== side);
-    taste[axis][target] = (taste[axis][target] || 0) + 1;
+    for (const s of sides) taste[axis][s] = Math.floor(taste[axis][s] || 0);
+    taste[axis][target] += 1 + TIE_EDGE;
   }
   return taste;
 }
 
-// Winning side per axis. Ties go to the first-listed side.
+// Winning side per axis. An even split goes to the last call (see recordTaste); an axis nobody
+// voted on goes to the first-listed side.
 export function tasteWinners(taste, axes) {
   const out = {};
   for (const [axis, [a, b]] of Object.entries(axes)) {

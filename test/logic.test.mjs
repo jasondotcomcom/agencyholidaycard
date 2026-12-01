@@ -90,11 +90,22 @@ const near = (a, b, e = 1e-9) => Math.abs(a - b) <= e;
   const t = emptyTaste(AXES);
   ok(Object.keys(t).length === 4 && t.tone.funny === 0, 'empty taste');
   recordTaste(t, { tone: 'funny', era: 'modern' }, true, AXES);
-  ok(t.tone.funny === 1 && t.era.modern === 1, 'love adds to tagged side');
+  ok(Math.floor(t.tone.funny) === 1 && Math.floor(t.era.modern) === 1, 'love adds to tagged side');
   recordTaste(t, { tone: 'funny', volume: 'loud' }, false, AXES);
-  ok(t.tone.sincere === 1 && t.volume.quiet === 1, 'kill adds to opposite side');
+  ok(Math.floor(t.tone.sincere) === 1 && Math.floor(t.volume.quiet) === 1 && t.tone.funny === 1, 'kill adds to opposite side; only the last call holds the edge');
   const w = tasteWinners(t, AXES);
-  ok(w.tone === 'funny', 'tie goes to first-listed side');
+  ok(w.tone === 'sincere', 'an even split goes to the most recent call');
+  ok(w.era === 'modern' && tasteWinners(emptyTaste(AXES), AXES).tone === 'funny', 'no votes on an axis: first-listed side');
+  {
+    // Love everything and kill everything are mirror images, whatever the ideas.
+    const ideas = [{ tone: 'funny', about: 'us' }, { tone: 'sincere', about: 'them' }, { tone: 'sincere', about: 'us' }, { tone: 'funny', about: 'them' }];
+    const a = emptyTaste(AXES), b = emptyTaste(AXES);
+    ideas.forEach((tags) => { recordTaste(a, tags, true, AXES); recordTaste(b, tags, false, AXES); });
+    const wa = tasteWinners(a, AXES), wb = tasteWinners(b, AXES);
+    ok(wa.tone === 'funny' && wb.tone === 'sincere' && wa.about === 'them' && wb.about === 'us', 'love-all and kill-all land on opposite sides of an even deck');
+    recordTaste(a, { tone: 'sincere' }, true, AXES); recordTaste(a, { tone: 'sincere' }, true, AXES); recordTaste(a, { tone: 'funny' }, true, AXES);
+    ok(tasteWinners(a, AXES).tone === 'sincere', 'the edge never outvotes a real majority');
+  }
   ok(w.volume === 'quiet' && w.about === 'us', 'winners');
   const line = tasteLine(COPY.taste, { tone: { funny: 2, sincere: 0 }, era: { nostalgic: 0, modern: 1 }, volume: { loud: 1, quiet: 0 }, about: { us: 0, them: 3 } }, AXES);
   ok(line === 'Your card will be funny, modern, loud and about whoever opens it.', 'taste line: ' + line);
