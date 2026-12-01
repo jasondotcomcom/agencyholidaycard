@@ -176,6 +176,14 @@ export function runSentences(run, words = COPY.card && COPY.card.run) {
   return out;
 }
 export const runText = (run, words) => runSentences(run, words).join(' ');
+// The counter under every card: "1,204 holiday cards made". '' for anything that isn't a count of at least one.
+export function countText(n, words = COPY.card) {
+  const v = Math.floor(Number(n));
+  if (!Number.isFinite(v) || v < 1 || !words || !words.made) return '';
+  if (v === 1 && words.madeOne) return words.madeOne;
+  return String(words.made).replace(/\{n\}/g, String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ','));
+}
+
 // The score under the maker's card: how many of the Committee's changes are NOT on the card.
 // null until Consensus is decided. total counts every tweak in CARD.tweaks.
 export function committeeScore(state) {

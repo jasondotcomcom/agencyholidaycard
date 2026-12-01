@@ -89,7 +89,7 @@ Jason loved everything, then killed everything, and got the same three card line
 
 ### 4. After that
 - Link previews in Slack, iMessage and email reading "Happy holidays from Acme". Needs the card's code moved out of the `#` part of the link and a small Vercel function. About half a day.
-- The counter, worded "N cards sent". Needs a server.
+- **The counter (BUILT 1 Dec, waiting on a store).** Jason's words: "N holiday cards made" (written "1,204 holiday cards made"; `COPY.card.made`). It sits in gold above the made-by line under every card. Finishing and signing your own card adds one (`POST /api/count`, once per card, one per address every 20 seconds); opening a card someone sent only reads it. `api/count.js` keeps one number in Redis over REST and reads `KV_REST_API_URL` / `KV_REST_API_TOKEN` (or the `UPSTASH_REDIS_REST_*` pair). Until those exist it answers 503 and the game shows no count. No request is made on a local address unless a test sets `window.__countUrl`. Checks: `node test/count.test.mjs`. STILL NEEDED: a Redis store connected to the Vercel project (Jason has to add it), and resetting the number to zero before launch since test plays count.
 - `public/soon.html` still says Agency Holiday Card. Jason asked for test address only so far.
 - Open the real domain: buy it (ask first), add a `/:from` rewrite, take down the holding page when he says "push it".
 

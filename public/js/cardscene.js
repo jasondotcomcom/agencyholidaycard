@@ -13,7 +13,7 @@ import { drawCardArt, signoffBox } from './cardview.js';
 import { titleBlankLayout, TITLE_BLANK } from './menus.js';
 import {
   CARD_W, CARD_H, MAX_AGENCY, cleanAgency, shareUrl, homeUrl, basePathFrom, earnedLayers, riseY, clamp01, easeOutCubic,
-  envelopeText, envelopeParts, signedByDefault, runText, parseRunParam, committeeScore, scoreText,
+  envelopeText, envelopeParts, signedByDefault, runText, parseRunParam, committeeScore, scoreText, countText,
 } from './logic-card.js';
 
 const CARD_X = (VIEW_W - CARD_W) / 2; // 16: where the card rests in the view
@@ -25,6 +25,15 @@ const COPIED_FOR = 2.2;
 const TITLE_IN = 0.55;     // the title coming back on the signing screen
 const BLINK = 1.6;         // "tap to open", as the title screen's "tap to start"
 const ROW = 32;            // tap height of each footer link line
+const COUNT_H = 20;       // the "N holiday cards made" line above the footer, when the count is known
+// Where the count lives. Nothing is asked on a local address (the playthroughs have no server behind them)
+// unless a test sets window.__countUrl.
+const countUrl = () => {
+  if (typeof window === 'undefined') return '';
+  if (window.__countUrl) return window.__countUrl;
+  const h = window.location.hostname;
+  return !h || h === 'localhost' || h === '127.0.0.1' || h === '[::1]' ? '' : '/api/count';
+};
 
 const P = (k, fb) => (ART.PALETTE && ART.PALETTE[k]) || fb;
 
@@ -134,6 +143,7 @@ export class CardScene {
   constructor(game, { received = false } = {}) {
     this.game = game;
     this.received = !!received;
+    this.countStr = '';      // "N holiday cards made", once the counter has answered
     this.name = 'card';
     // name -> rise -> shown (in-game);  envelope -> opening -> shown (received)
     this.phase = this.received ? 'envelope' : 'name';
@@ -367,6 +377,7 @@ export class CardScene {
       { top: 14, runGap: 12, share: 64, msg: 30, again: 58, gapLink: 14, link: 44, gapFoot: 22, make: 68 },
       { top: 10, runGap: 8, share: 58, msg: 26, again: 52, gapLink: 10, link: 42, gapFoot: 10, make: 64 },
       { top: 8, runGap: 6, share: 56, msg: 24, again: 48, gapLink: 8, link: 40, gapFoot: 4, make: 60 },
+      { top: 6, runGap: 4, share: 52, msg: 20, again: 44, gapLink: 6, link: 38, gapFoot: 6, make: 56 },   // the shortest phones, with the count line
     ];
     let out = null;
     for (const z of sizes) {
@@ -381,10 +392,12 @@ export class CardScene {
         o.again = { x: x + Math.round(w * 0.15), y, w: Math.round(w * 0.7), h: z.again }; y += z.again + z.gapLink;
         o.link = { x, y, w, h: z.link }; y += z.link;
       }
-      const footTop = Math.min(y + z.gapFoot, L.cssH - 2 * ROW - 6);
+      const countH = this.countStr ? COUNT_H : 0;
+      const footTop = Math.min(y + z.gapFoot, L.cssH - 2 * ROW - 6 - countH);
       o.fits = footTop >= y + 2;
-      o.made = { x: Math.round((L.cssW - foot.w) / 2), y: footTop, w: foot.w, h: ROW, px: foot.madePx };
-      o.credit = { x: Math.round((L.cssW - foot.w) / 2), y: footTop + ROW, w: foot.w, h: ROW, px: foot.creditPx };
+      if (countH) o.count = { y: footTop + 2, px: 14, text: this.countStr };
+      o.made = { x: Math.round((L.cssW - foot.w) / 2), y: footTop + countH, w: foot.w, h: ROW, px: foot.madePx };
+      o.credit = { x: Math.round((L.cssW - foot.w) / 2), y: footTop + countH + ROW, w: foot.w, h: ROW, px: foot.creditPx };
       out = o;
       if (o.fits) break;
     }
@@ -489,6 +502,18 @@ export class CardScene {
     this.focus = 0;
     if (reducedMotion() && (phase === 'rise' || phase === 'opening')) this.land();
   }
+  // The counter: finishing your own card adds one (once per card); opening someone else's only reads it.
+  // Any failure just means no count is shown.
+  askCount() {
+    const url = countUrl();
+    if (!url || typeof fetch !== 'function') return;
+    const add = !this.received && !this.game.counted;
+    if (add) this.game.counted = true;
+    fetch(url, { method: add ? 'POST' : 'GET' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { this.countStr = countText(d && d.n); if (this.countStr) this.place(); })
+      .catch(() => {});
+  }
   land() {
     if (this.landedAt !== null) return;
     this.phase = 'shown';
@@ -501,6 +526,7 @@ export class CardScene {
     }
     this.link = this.shareLink();
     this.buildShownDom();
+    this.askCount();
     if (!this.received) {
       const el = document.createElement('input');
       el.type = 'text'; el.readOnly = true; el.className = 'ahc-card-link'; el.value = this.link;
@@ -696,6 +722,7 @@ export class CardScene {
       const first = lay.run.lines.length - (lay.run.score || 0);   // the score's lines come last, in gold
       lay.run.lines.forEach((ln, i) => text(ctx, ln, L.cssW / 2, lay.run.y + i * lay.run.px * 1.3, { px: lay.run.px, color: i >= first ? C.yellow : C.light, align: 'center', weight: 400 }));
     }
+    if (lay.count) text(ctx, lay.count.text, L.cssW / 2, lay.count.y, { px: lay.count.px, color: C.yellow, align: 'center', weight: 400 });
     if (this.received) {
       this.rects.make = lay.make;
       button(ctx, 'make', lay.make.x, lay.make.y, lay.make.w, lay.make.h, COPY.card.makeYours, { px: 22, focus: ids[this.focus] === 'make' });
