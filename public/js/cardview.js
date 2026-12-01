@@ -199,6 +199,16 @@ const pal = () => ({
   ice: P('c', '#7fd0e0'), navy: P('n', '#1f2a56'), light: P('l', '#c9cbd6'), mid: P('m', '#8a8fa3'),
 });
 
+// Every picture but the team is one drawing: a room tile, a boss, or art made just for the card (ART.PICS).
+// max is the biggest whole-number scale it may be drawn at.
+const BIG_PICS = { storm: 'brainstorm', deadline: 'deadline', committee: 'committee' };
+export function picArt(id) {
+  if (id === 'tree') return ART.TILES.tree ? { key: 't:tree', rows: ART.TILES.tree, w: ART.TILE, h: ART.TILE, max: 3 } : null;
+  if (BIG_PICS[id]) { const b = ART.BIG[BIG_PICS[id]]; return b ? { key: `b:${BIG_PICS[id]}:0`, rows: b.frames[0], w: b.w, h: b.h, max: 2 } : null; }
+  const p = ART.PICS && ART.PICS[id];
+  return p ? { key: 'pic:' + id, rows: p.rows, w: p.w, h: p.h, max: 2 } : null;
+}
+
 // The team stands shoulder to shoulder: sprites overlap by their soft outer edge.
 const TEAM_STEP = ART.SPRITE_W - 2;
 function picSize(r) {
@@ -207,8 +217,8 @@ function picSize(r) {
     if (!n) return null;
     return { w: ART.SPRITE_W + (n - 1) * TEAM_STEP, h: ART.SPRITE_H, min: 1, max: 2 };
   }
-  if (r.pic === 'tree') return ART.TILES.tree ? { w: ART.TILE, h: ART.TILE, min: 1, max: 3 } : null;
-  if (r.pic === 'storm') { const b = ART.BIG.brainstorm; return b ? { w: b.w, h: b.h, min: 1, max: 2 } : null; }
+  const a = picArt(r.pic);
+  if (a) return { w: a.w, h: a.h, min: 1, max: a.max };
   return null;
 }
 
@@ -228,7 +238,7 @@ function picCanvas(r, scale) {
       parts.push({ x, w: (i === r.party.length - 1 ? ART.SPRITE_W : TEAM_STEP) * scale });
     });
   } else {
-    const src = r.pic === 'tree' ? gridCanvas('t:tree', ART.TILES.tree) : gridCanvas('b:brainstorm:0', ART.BIG.brainstorm.frames[0]);
+    const art = picArt(r.pic), src = gridCanvas(art.key, art.rows);
     g.drawImage(src, 0, 0, cv.width, cv.height);
     // three strips on whole art pixels
     const cols = sz.w, a = Math.round(cols / 3), b = Math.round((cols * 2) / 3);

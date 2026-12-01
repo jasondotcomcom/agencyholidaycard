@@ -75,6 +75,15 @@ Jason's wife tried it: she couldn't follow the gathering, tried to pick Got-a-se
 - 1 Dec, Jason: the Technologist's two moves came to the same thing (skip a turn vs block the next move). He agreed the change: Headphones On is now `effect: 'focus'`: a light hit, then the party's next two hits count as PERFECT however they are timed, the last boss form included (flagged to him: it can cut short the One Small Tweak stretch he likes; he hasn't objected). Line under the button, approved: "Light hit. Your next two hits are perfect." While charges remain the Technologist wears a small headphones mark with a pip per charge and the ring is gold. `block` still exists in the rules but no move uses it, so the auto-block note in 2b no longer applies. KNOWN: at 360 wide that line wraps to three lines (two `e2e.py` checks fail on it); dropping "Your" would fix it and needs his yes.
 - 1 Dec, Jason: the Derby hallway should wear the studio's colours. Done (`DERBY.skin: 'studio'`).
 
+### 3e. More variety from game to game (1 Dec, live on the test address)
+Jason loved everything, then killed everything, and got the same three card lines; he also said the three backgrounds and three pictures never change.
+- **The start line.** The title's blinking line reads "Choose your team" (his words), not "tap to start". Nothing on the opening claims an agency.
+- **Ties.** An even split on a taste axis used to go to funny / about-us every time. It now goes to the player's most recent call (`recordTaste` in `logic.js`: the side just voted for holds a quarter point). Love-all and kill-all are mirror images.
+- **Nine backgrounds, nine pictures** (`CARD.bg`, `CARD.pic`, each tagged by taste). Each game offers three of each: the two that best fit the brainstorm, and one wildcard (`offerFor` in `logic-card.js`, held by the Construction scene). Finishes are still the same three.
+- New backgrounds: Wrapping paper, Ugly sweater, Fire's going, Blue frost, City lights, Tinsel. New pictures: A snowman, A mug of cocoa, The deadline, A snow globe, A gingerbread person, The committee. "The office tree" is now "Festive tree". All names approved 1 Dec.
+- **Drawing a background: what the layout needs.** `safeBox` reads the art. Keep the top decoration above row 12, give the bottom a clear edge around rows 100 to 104, keep the bottom corners close in colour to the middle, and keep any pattern faint and scattered, or `test/card.test.mjs` fails. That test now takes about three minutes (nine times the combinations).
+- Not yet seen by Jason on his phone. The 32-pixel pictures draw at 1x on most cards, so they sit smaller than the team does.
+
 ### 4. After that
 - Link previews in Slack, iMessage and email reading "Happy holidays from Acme". Needs the card's code moved out of the `#` part of the link and a small Vercel function. About half a day.
 - The counter, worded "N cards sent". Needs a server.

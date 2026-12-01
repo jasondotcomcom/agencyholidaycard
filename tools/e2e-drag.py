@@ -507,9 +507,12 @@ def run_desktop(p):
         page.keyboard.press('ArrowLeft')
         if si == 0: time.sleep(0.2); page.screenshot(path=os.path.join(SHOTS, 'b-desk-02-construct.png'))
         page.keyboard.press('Enter'); time.sleep(0.05)
+    # Backgrounds and pictures are three of nine, picked per game: the middle one offered is the one placed.
+    mid = ev('({ bg: __game.sceneObj.options("bg")[1].id, pic: __game.sceneObj.options("pic")[1].id, n: [__game.sceneObj.options("bg").length, __game.sceneObj.options("pic").length] })')
     wait('__game.sceneObj.phase === "talk"', 5)
     c = ev('__game.state.card')
-    check(c['bg'] == 'candy' and c['pic'] == 'tree' and c['line'] == 1 and c['finish'] == 'lights', f'desktop: keys place the highlighted piece {c}')
+    check(mid['n'] == [3, 3], f'desktop: three backgrounds and three pictures offered {mid}')
+    check(c['bg'] == mid['bg'] and c['pic'] == mid['pic'] and c['line'] == 1 and c['finish'] == 'lights', f'desktop: keys place the highlighted piece {c}')
     b.close()
 
 

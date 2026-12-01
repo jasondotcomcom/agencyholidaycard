@@ -11,6 +11,7 @@ import * as CV from './cardview.js';
 import { screen, C, text, fitText, gridCanvas, spriteCv, tileCv, bigCv, presentView, reducedMotion, viewToCss } from './render.js';
 import * as D from './logic-drag.js';
 import { runAdd } from './logic.js';
+import { offerFor } from './logic-card.js';
 
 const BOSS = 'deadline';
 const LATE_BEATS = 8;
@@ -56,7 +57,10 @@ export class ConstructScene extends Battle {
   get stepId() { return CARD.steps[this.step]; }
   options(step = this.stepId) {
     if (step === 'line') return (CARD.lines[lineKey(this.game.state.taste)] || []).map((t, i) => ({ id: i, text: t }));
-    return CARD[step] || [];
+    // Backgrounds and pictures: three of the nine, picked once per game by the brainstorm's taste.
+    if (!this.offer) this.offer = {};
+    if (!this.offer[step]) this.offer[step] = offerFor(CARD[step] || [], this.game.state.taste);
+    return this.offer[step];
   }
   panel() { return D.dragPanel(screen.L); }
   tray() { return D.layoutTray(this.panel(), this.stepId === 'line' ? 'strips' : 'tiles', this.options().length || 3); }
@@ -435,12 +439,12 @@ export class ConstructScene extends Battle {
         const cv = spriteCv(job, 'down', 0);
         ctx.drawImage(cv, Math.round(cx - total / 2 + i * step2), Math.round(cy - cv.height), cv.width * 2, cv.height * 2);
       });
-    } else if (id === 'tree') {
-      const cv = tileCv('tree');
-      if (cv) ctx.drawImage(cv, Math.round(cx - 24), Math.round(cy - 26), 48, 48);
-    } else if (id === 'storm') {
-      const cv = bigCv('brainstorm', 0);
-      if (cv) ctx.drawImage(cv, Math.round(cx - 30), Math.round(cy - 30), 60, 60);
+    } else {
+      // Any other picture: its drawing, about 60px across (the wide committee a little more).
+      const a = CV.picArt(id);
+      if (!a) return;
+      const dw = a.w <= 16 ? 48 : a.w <= 32 ? 60 : 72, dh = Math.round((dw * a.h) / a.w);
+      ctx.drawImage(gridCanvas(a.key, a.rows), Math.round(cx - dw / 2), Math.round(cy - dh / 2 - (a.w <= 16 ? 2 : 0)), dw, dh);
     }
   }
 

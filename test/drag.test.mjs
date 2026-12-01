@@ -2,6 +2,7 @@
 import * as D from '../public/js/logic-drag.js';
 import { CARD, lineKey } from '../public/data/card.js';
 import { COPY } from '../public/data/copy.js';
+import { offerFor } from '../public/js/logic-card.js';
 
 let pass = 0, fail = 0;
 const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL', msg); } };
@@ -158,7 +159,26 @@ for (const [w, h] of [[390, 740], [360, 640], [414, 896], [375, 667], [1280, 800
 // ---- data the scenes need ----
 {
   ok(CARD.steps.length === 4 && ['bg', 'pic', 'line', 'finish'].every((k) => CARD.steps.includes(k)), 'four steps, each once');
-  for (const s of ['bg', 'pic', 'finish']) ok(CARD[s].length === 3, `three ${s} options`);
+  ok(CARD.finish.length === 3, 'three finish options');
+  for (const s of ['bg', 'pic']) {
+    ok(CARD[s].length === 9 && new Set(CARD[s].map((o) => o.id)).size === 9 && CARD[s].every((o) => o.name && o.tags), `nine ${s} options, each named and tagged`);
+    // every taste is offered three, the best two fit it, and over many games every piece turns up
+    const seen = new Set();
+    for (const era of ['nostalgic', 'modern']) for (const volume of ['loud', 'quiet']) for (const tone of ['funny', 'sincere']) for (const about of ['us', 'them']) {
+      const taste = { era: { nostalgic: 0, modern: 0, [era]: 2 }, volume: { loud: 0, quiet: 0, [volume]: 2 }, tone: { funny: 0, sincere: 0, [tone]: 2 }, about: { us: 0, them: 0, [about]: 2 } };
+      const want = { era, volume, tone, about };
+      const fit = (o) => Object.entries(o.tags).filter(([a, v]) => want[a] === v).length;
+      const top = Math.max(...CARD[s].map(fit));
+      for (let i = 0; i < 40; i++) {
+        const got = offerFor(CARD[s], taste);
+        got.forEach((o) => seen.add(o.id));
+        if (got.length !== 3 || new Set(got).size !== 3 || got.filter((o) => fit(o) === top).length < Math.min(2, CARD[s].filter((o) => fit(o) === top).length)) { ok(false, `${s} offer for ${era}/${volume}/${tone}/${about}: ${got.map((o) => o.id)}`); break; }
+      }
+    }
+    ok(seen.size === 9, `${s}: every piece is offered to someone (${seen.size}/9)`);
+    ok(offerFor(CARD[s], {}).length === 3 && offerFor(CARD[s], null).length === 3, `${s}: three offered with no taste at all`);
+  }
+  ok(offerFor(CARD.finish, {}).length === 3, 'a list of three is offered whole');
   for (const k of ['funny/us', 'funny/them', 'sincere/us', 'sincere/them']) ok(CARD.lines[k] && CARD.lines[k].length === 3, `three lines for ${k}`);
   ok(CARD.lines[lineKey({})], 'lineKey works on empty taste');
   for (const k of ['love', 'kill', 'perfect', 'good', 'pin', 'win']) ok(COPY.boss[k], `COPY.boss.${k}`);

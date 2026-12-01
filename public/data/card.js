@@ -11,8 +11,31 @@ export const CARD_H = 112;
 export const CARD = {
   steps: ['bg', 'finish', 'pic', 'line'], // the order they are placed in Construction: the frame first, the words last
   stepNames: { bg: 'BACKGROUND', pic: 'PICTURE', line: 'LINE', finish: 'FINISH' },
-  bg: [{ id: 'night', name: 'Snowy night' }, { id: 'candy', name: 'Red and gold' }, { id: 'paper', name: 'Plain paper' }],
-  pic: [{ id: 'team', name: 'The team' }, { id: 'tree', name: 'The office tree' }, { id: 'storm', name: 'The brainstorm' }],
+  // Nine backgrounds and nine pictures; each game offers three of each, picked by the brainstorm
+  // (offerFor() in js/logic-card.js): the two that best fit your taste, and one wildcard.
+  // tags: which side of a taste axis a piece fits. All names approved by Jason, 1 Dec.
+  bg: [
+    { id: 'night', name: 'Snowy night', tags: { era: 'nostalgic', volume: 'quiet' } },
+    { id: 'candy', name: 'Red and gold', tags: { era: 'nostalgic', volume: 'loud' } },
+    { id: 'paper', name: 'Plain paper', tags: { era: 'modern', volume: 'quiet' } },
+    { id: 'wrap', name: 'Wrapping paper', tags: { era: 'nostalgic', volume: 'loud' } },
+    { id: 'sweater', name: 'Ugly sweater', tags: { era: 'nostalgic', volume: 'loud' } },
+    { id: 'fire', name: 'Fire\'s going', tags: { era: 'nostalgic', volume: 'quiet' } },
+    { id: 'frost', name: 'Blue frost', tags: { era: 'modern', volume: 'quiet' } },
+    { id: 'city', name: 'City lights', tags: { era: 'modern', volume: 'loud' } },
+    { id: 'tinsel', name: 'Tinsel', tags: { era: 'modern', volume: 'loud' } },
+  ],
+  pic: [
+    { id: 'team', name: 'The team', tags: { tone: 'sincere', about: 'us' } },
+    { id: 'tree', name: 'Festive tree', tags: { tone: 'sincere', about: 'them' } },   // was "The office tree"; Jason's word, 1 Dec
+    { id: 'storm', name: 'The brainstorm', tags: { tone: 'funny', about: 'us' } },
+    { id: 'snowman', name: 'A snowman', tags: { tone: 'funny', about: 'them' } },
+    { id: 'cocoa', name: 'A mug of cocoa', tags: { tone: 'sincere', about: 'them' } },
+    { id: 'deadline', name: 'The deadline', tags: { tone: 'funny', about: 'us' } },
+    { id: 'globe', name: 'A snow globe', tags: { tone: 'sincere', about: 'us' } },
+    { id: 'ginger', name: 'A gingerbread person', tags: { tone: 'funny', about: 'them' } },
+    { id: 'committee', name: 'The committee', tags: { tone: 'funny', about: 'us' } },
+  ],
   finish: [{ id: 'gold', name: 'Gold border' }, { id: 'lights', name: 'String lights' }, { id: 'ribbon', name: 'A ribbon' }],
 
   // Three lines offered in Construction, chosen by taste: tone (funny|sincere) and about (us|them).

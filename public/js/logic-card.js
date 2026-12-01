@@ -26,6 +26,25 @@ export function tasteSide(taste, axis, a, b) {
   return t && (Number(t[b]) || 0) > (Number(t[a]) || 0) ? b : a;
 }
 
+// Which three of a list of card pieces a game offers: the two that best fit the taste (a piece
+// scores one for each of its tags on the winning side), then one wildcard from the rest. Ties are
+// broken by chance, so two games with the same taste still differ. Returned in the list's own order.
+export function offerFor(list, taste, rng = Math.random, n = 3) {
+  const all = arr(list);
+  if (all.length <= n) return all.slice();
+  const fits = (o) => Object.entries(o.tags || {}).filter(([axis, side]) => {
+    const t = taste && taste[axis];
+    if (!t) return false;
+    const mine = Number(t[side]) || 0, other = Math.max(0, ...Object.entries(t).filter(([k]) => k !== side).map(([, v]) => Number(v) || 0));
+    return mine > other;
+  }).length;
+  const ranked = all.map((o) => ({ o, s: fits(o), r: rng() })).sort((a, b) => b.s - a.s || a.r - b.r);
+  const best = ranked.slice(0, n - 1), rest = ranked.slice(n - 1);
+  const wild = rest[Math.floor(rng() * rest.length) % rest.length];
+  const picked = new Set([...best, wild].map((x) => x.o));
+  return all.filter((o) => picked.has(o));
+}
+
 // A state -> the plain facts the card is drawn from. Anything unknown or malformed is dropped,
 // so a hand-edited or old link still draws something sensible.
 export function readCard(state, icons = null) {

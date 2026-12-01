@@ -1,7 +1,7 @@
 // The art. Owned by the designer. The engine reads, never edits.
 // 16-bit set: everything is rows of palette characters. Tiles and icons are 16x16; people are
 // SPRITE_W x SPRITE_H. '.' is transparent. A palette value may be any CSS colour.
-// The engine must only use these exports: TILE, SPRITE_W, SPRITE_H, PORTRAIT, PALETTE, TILES, JOBS, PEOPLE, sprite(), portrait(), BIG, ICONS, rider(), emptyChair(), RIDER_W, RIDER_H, PROPS.
+// The engine must only use these exports: TILE, SPRITE_W, SPRITE_H, PORTRAIT, PALETTE, TILES, JOBS, PEOPLE, sprite(), portrait(), BIG, ICONS, rider(), emptyChair(), RIDER_W, RIDER_H, PROPS, PICS, cardBg(), cardFinish().
 
 export const TILE = 16;
 
@@ -876,7 +876,8 @@ export const ICONS = {
 // the hand-drawn cast. Names, sizes and shapes are a contract with the engine.
 //   TILES (16x16), ICONS (16x16)
 //   BIG: brainstorm, deadline (32x32), committee, aligned (48x32), tweak (16x16); each { w, h, frames: [rows, rows] }
-//   cardBg(id)     -> CARD_H rows of CARD_W characters, opaque. ids: night | candy | paper
+//   cardBg(id)     -> CARD_H rows of CARD_W characters, opaque. ids: night | candy | paper | wrap | sweater | fire | frost | city | tinsel
+//   PICS           -> card pictures drawn only for the card, { w, h, rows }: snowman | cocoa | globe | ginger
 //   cardFinish(id) -> CARD_H rows of CARD_W characters, mostly transparent, drawn on top. ids: gold | lights | ribbon
 // ===================================================================================
 export const CARD_W = 160;
@@ -1361,6 +1362,13 @@ Object.assign(BIG, {
 });
 
 // ---- the card ----
+// A banded gradient with a row of checker dither between bands. v(x, y) -> 0 (first colour) .. 1 (last).
+function grad(t, cols, v) {
+  for (let y = 0; y < t.h; y++) for (let x = 0; x < t.w; x++) {
+    const b = Math.max(0, Math.min(0.9999, v(x, y))) * cols.length, up = b % 1 > 0.72 && (x + y) % 2 === 0 ? 1 : 0;
+    t.g[y][x] = cols[Math.min(cols.length - 1, Math.floor(b) + up)];
+  }
+}
 const bgCache = new Map();
 export function cardBg(id) {
   if (bgCache.has(id)) return bgCache.get(id);
@@ -1379,6 +1387,96 @@ export function cardBg(id) {
     t.r(9, 9, CARD_W - 10, CARD_H - 10, GOLD[2]); t.r(10, 10, CARD_W - 11, CARD_H - 11, GOLD[1]); t.r(12, 12, CARD_W - 13, CARD_H - 13, CREAM[0]);
     t.r(12, 12, CARD_W - 13, 12, CREAM[2]); t.r(12, 12, 12, CARD_H - 13, CREAM[2]);
     for (const [cx, cy] of [[12, 12], [CARD_W - 13, 12], [12, CARD_H - 13], [CARD_W - 13, CARD_H - 13]]) t.e(cx, cy, 3, 3, GOLD[1]);
+  } else if (id === 'wrap') {
+    // Wrapping paper: green on green diagonal stripes, small gold stars and red berries on a staggered grid.
+    const G = ['#2a7d56', '#236b4a'];
+    for (let y = 0; y < CARD_H; y++) for (let x = 0; x < CARD_W; x++) t.g[y][x] = G[((x + CARD_H - y) >> 3) % 2];
+    // Small and scattered (no two in a row or column close together), so words still read on top.
+    for (let j = 0, y = 8; y < CARD_H; y += 18, j++) for (let i = 0, x = 6 + (j % 3) * 7; x < CARD_W; x += 24, i++) {
+      if ((i + j) % 2) { t.r(x - 1, y, x + 1, y, GOLD[2]); t.r(x, y - 1, x, y + 1, GOLD[2]); t.p(x, y, GOLD[1]); }
+      else { t.r(x, y, x + 1, y + 1, RED[1]); t.p(x, y, RED[0]); t.p(x + 2, y - 1, LEAF[0]); t.p(x + 1, y - 1, LEAF[0]); }
+    }
+    for (const [x0, y0, x1, y1] of [[6, 6, CARD_W - 7, 6], [6, CARD_H - 7, CARD_W - 7, CARD_H - 7], [6, 6, 6, CARD_H - 7], [CARD_W - 7, 6, CARD_W - 7, CARD_H - 7]]) t.r(x0, y0, x1, y1, GOLD[1]);
+  } else if (id === 'sweater') {
+    // Ugly sweater: red knit, with a band of diamonds, a gold line and a zigzag at the top and the bottom.
+    const K = ['#c93a3f', '#b12e36'];
+    for (let y = 0; y < CARD_H; y++) for (let x = 0; x < CARD_W; x++) { const sx = x % 4, sy = y % 3; t.g[y][x] = (sy === 0 && (sx === 0 || sx === 3)) || (sy === 1 && (sx === 1 || sx === 2)) ? K[1] : K[0]; }
+    for (let x = 0; x < CARD_W; x++) {
+      // top: a band of diamonds and a gold line (kept shallow: the picture needs the room)
+      for (let y = 0; y <= 8; y++) { const d = Math.abs(y - 4) + Math.abs((x % 12) - 5.5); t.p(x, y, d < 1 ? RED[0] : d < 3.6 ? CREAM[0] : LEAF[2]); }
+      t.p(x, 9, CREAM[0]); t.p(x, 11, GOLD[1]);
+      // bottom: the zigzag and the lines only, so the words have room
+      const zb = CARD_H - 8 - Math.abs((x % 8) - 4); t.p(x, zb, CREAM[0]); t.p(x, zb - 1, CREAM[0]);
+      t.p(x, CARD_H - 6, GOLD[1]); t.r(x, CARD_H - 4, x, CARD_H - 1, LEAF[2]); if (x % 6 === 2) t.r(x, CARD_H - 3, x + 1, CARD_H - 2, CREAM[0]);
+    }
+  } else if (id === 'fire') {
+    // Fire's going: a dark room lit from below, a mantel across the top with a garland and stockings.
+    const W = ['#2a141e', '#3a1822', '#4d1f24', '#63271f', '#7a3020', '#91391f', '#a84420'];
+    grad(t, W, (x, y) => 1.12 - Math.hypot((x - 80) / 120, (y - 128) / 104));
+    for (let i = 0; i < 26; i++) { const x = Math.floor(R() * CARD_W), y = 34 + Math.floor(R() * 70); t.p(x, y, R() < 0.5 ? GOLD[0] : '#ffb45a'); }
+    // the hearth along the bottom: dark stone, logs, embers, and the tops of the flames
+    t.r(0, 101, CARD_W - 1, CARD_H - 1, '#1c0d14'); t.r(0, 101, CARD_W - 1, 101, '#3a1a1c');
+    for (let x = 0; x < CARD_W; x += 16) { t.r(x, 106, x + 14, 106, '#2a141a'); t.r(x + 8, 102, x + 8, 105, '#2a141a'); t.r(x, 107, x, CARD_H - 1, '#2a141a'); }
+    t.e(64, 108, 22, 3.4, WOOD[3]); t.e(98, 108, 22, 3.4, WOOD[3]); t.e(80, 105, 24, 3.2, WOOD[2]); t.r(58, 104, 100, 104, WOOD[1]);
+    for (let x = 60; x < 101; x++) {
+      const hgt = Math.round(1 + 6 * Math.exp(-(((x - 80) / 16) ** 2)) * (0.5 + 0.5 * Math.abs(Math.sin(x * 0.9) * Math.cos(x * 0.37))));
+      for (let k = 0; k < hgt; k++) t.p(x, 103 - k, k >= hgt - 1 ? '#f2a03a' : k >= hgt - 3 ? '#ffc04a' : GOLD[0]);
+    }
+    for (let i = 0; i < 22; i++) t.p(44 + Math.floor(R() * 72), 104 + Math.floor(R() * 7), R() < 0.5 ? '#ff8a3a' : GOLD[0]);
+    for (const [x, c] of [[12, RED], [30, LEAF], [129, LEAF], [147, RED]]) {
+      t.r(x - 3, 13, x + 3, 25, c[1]); t.e(x + 2, 26, 6, 3.4, c[1]); t.r(x - 3, 13, x - 3, 25, c[0]); t.r(x + 3, 17, x + 3, 23, c[2]); t.e(x + 2, 26, 6, 3.4, c[2], (px, py) => py >= 28);
+      t.r(x - 4, 12, x + 4, 15, WHITE); t.r(x - 4, 15, x + 4, 15, CREAM[2]);
+    }
+    t.r(0, 7, CARD_W - 1, 8, WOOD[0]); t.r(0, 9, CARD_W - 1, 10, WOOD[1]); t.r(0, 11, CARD_W - 1, 11, WOOD[3]);
+    for (let i = 0, x = 2; x < CARD_W + 4; x += 6, i++) { t.e(x, 4 + (i % 2), 4.2, 3, i % 2 ? LEAF[2] : LEAF[1]); if (i % 3 === 1) t.p(x - 1, 3, LEAF[0]); if (i % 4 === 2) { t.r(x, 5, x + 1, 6, RED[1]); t.p(x, 5, RED[0]); } }
+  } else if (id === 'frost') {
+    // Blue frost: pale ice, bluer at the edges, with frost ferns growing in from the corners.
+    const ICE = ['#eaf5ff', '#deeefc', '#d0e6f9', '#c1ddf5', '#b3d5f1'];
+    grad(t, ICE, (x, y) => Math.hypot((x - 80) / 112, (y - 56) / 80) - 0.08);
+    const fern = (x0, y0, sx, sy, len) => {
+      for (let i = 0; i < len; i++) {
+        const x = x0 + sx * i, y = y0 + sy * i; t.p(x, y, WHITE); t.p(x + sx, y, WHITE);
+        if (i % 5 !== 4) continue;
+        const L = Math.round((len - i) * 0.5);
+        for (let k = 1; k <= L; k++) { t.p(x + sx * k, y, WHITE); t.p(x, y + sy * k, WHITE); if (k % 3 === 2 && k < L) { t.p(x + sx * k, y - sy, WHITE); t.p(x + sx * k, y + sy, WHITE); t.p(x - sx, y + sy * k, WHITE); t.p(x + sx, y + sy * k, WHITE); } }
+      }
+    };
+    fern(0, 0, 1, 1, 38); fern(CARD_W - 1, 0, -1, 1, 30); fern(0, CARD_H - 1, 1, -1, 28); fern(CARD_W - 1, CARD_H - 1, -1, -1, 38);
+    for (let i = 0; i < 16; i++) { const x = 6 + Math.floor(R() * (CARD_W - 12)), y = 6 + Math.floor(R() * (CARD_H - 12)); if (Math.hypot((x - 80) / 60, (y - 56) / 40) < 1) continue; t.r(x - 2, y, x + 2, y, WHITE); t.r(x, y - 2, x, y + 2, WHITE); t.pts([[x - 1, y - 1], [x + 1, y + 1], [x + 1, y - 1], [x - 1, y + 1]], '#f6fbff'); }
+    for (let i = 0; i < 50; i++) t.p(Math.floor(R() * CARD_W), Math.floor(R() * CARD_H), WHITE);
+    for (const [x0, y0, x1, y1] of [[6, 6, CARD_W - 7, 6], [6, CARD_H - 7, CARD_W - 7, CARD_H - 7], [6, 6, 6, CARD_H - 7], [CARD_W - 7, 6, CARD_W - 7, CARD_H - 7]]) t.r(x0, y0, x1, y1, '#7fb4e0');
+  } else if (id === 'city') {
+    // City lights: dusk over a skyline, far towers and near ones with their windows on. Lower in the middle.
+    const SKY = ['#17123a', '#211850', '#32206a', '#4a2a82', '#6a3690', '#8f4796', '#b45c98'];
+    grad(t, SKY, (x, y) => (y / CARD_H) * 1.04);
+    for (let i = 0; i < 46; i++) t.p(Math.floor(R() * CARD_W), Math.floor(R() * 52), R() < 0.3 ? '#ffd9f0' : WHITE);
+    const skyline = (seed, minH, maxH, c, lit, shape) => {
+      const Q = rnd(seed); let x = -2;
+      while (x < CARD_W) {
+        const w = 7 + Math.floor(Q() * 10), mid = Math.exp(-(((x + w / 2 - 80) / 44) ** 2));
+        const hgt = Math.round((minH + Q() * (maxH - minH)) * shape(mid)), top = CARD_H - hgt;
+        t.r(x, top, x + w - 1, CARD_H - 1, c);
+        if (!lit && Q() < 0.3) t.r(x + (w >> 1), top - 4, x + (w >> 1), top - 1, c);
+        if (lit) for (let yy = top + 2; yy < CARD_H - 1; yy += 4) for (let xx = x + 1; xx < x + w - 1; xx += 3) if (Q() < 0.5) t.r(xx, yy, xx, yy + 1, Q() < 0.8 ? '#ffd76a' : '#9fe6ff');
+        x += w;
+      }
+    };
+    skyline(7, 26, 56, '#5a3488', false, (mid) => 1 - 0.6 * mid); skyline(31, 7, 10, '#151026', true, (mid) => 1 + 0.5 * mid);
+    for (let i = 0; i < 30; i++) t.p(Math.floor(R() * CARD_W), Math.floor(R() * CARD_H), WHITE);
+  } else if (id === 'tinsel') {
+    // Tinsel: deep blue, with swags of silver and gold fringe across the top and a pink one along the bottom.
+    t.r(0, 0, CARD_W - 1, CARD_H - 1, '#142a52');
+    for (let i = 0; i < 120; i++) t.p(Math.floor(R() * CARD_W), Math.floor(R() * CARD_H), R() < 0.5 ? '#1b3566' : '#0f2144');
+    const SILVER = ['#ffffff', '#d6dcec', '#9aa3c0', '#6a7396'], PINK = ['#ffe0f0', '#ffa3cf', '#f0569d', '#b02a70'], GILT = ['#fff6c8', GOLD[0], GOLD[1], GOLD[2]];
+    const swag = (y0, sag, span, shift, C, up) => {
+      for (let x = 0; x < CARD_W; x++) {
+        const yc = y0 + (up ? -1 : 1) * sag * Math.sin(((x + shift) / span) * Math.PI) ** 2, len = 2 + Math.floor(R() * 3), c = C[1 + Math.floor(R() * 3)];
+        for (let k = -2; k <= len; k++) t.p(x, Math.round(yc + (up ? -k : k)), k === len && R() < 0.5 ? C[3] : c);
+        if (R() < 0.16) t.p(x, Math.round(yc + (up ? -1 : 1) * Math.floor(R() * len)), C[0]);
+      }
+    };
+    swag(0, 3, 53.4, 0, SILVER, false); swag(4, 4, 80, 20, GILT, false); for (let x = 0; x < CARD_W; x++) { const top = CARD_H - 4 - Math.round(5 * Math.exp(-(((x - 80) / 50) ** 2))) - Math.floor(R() * 3); for (let y = top; y < CARD_H; y++) t.p(x, y, y === top && R() < 0.5 ? PINK[3] : PINK[1 + Math.floor(R() * 3)]); if (R() < 0.2) t.p(x, top + 1 + Math.floor(R() * 4), PINK[0]); }
+    [[14, 30], [35, 84], [58, 26], [101, 88], [124, 28], [146, 80], [22, 58], [139, 52]].forEach(([x, y], i) => { const c = [SILVER[0], GILT[1], PINK[1]][i % 3]; t.r(x - 1, y, x + 1, y, c); t.r(x, y - 1, x, y + 1, c); t.p(x, y, WHITE); });
   } else {
     t.r(0, 0, CARD_W - 1, CARD_H - 1, '#f6efdf');
     for (let i = 0; i < 260; i++) t.p(Math.floor(R() * CARD_W), Math.floor(R() * CARD_H), R() < 0.5 ? '#ece2cb' : '#fffaf0');
@@ -1412,6 +1510,67 @@ export function cardFinish(id) {
   }
   const rows = t.rows(); finCache.set(id, rows); return rows;
 }
+
+// ---- pictures made just for the card (1 Dec). 32x32, outlined like the cast. ----
+function snowman() {
+  const t = paint(32, 32), S = ['#ffffff', '#e4edf8', '#c3d3e8'];
+  t.e(15.5, 23, 9, 7.5, S[0]); t.e(15.5, 12.5, 6.5, 6, S[0]);
+  for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) if (t.g[y][x] === S[0]) { if (y >= 28 || (y >= 16 && y <= 17)) t.g[y][x] = S[2]; else if (x >= 21 || y >= 26) t.g[y][x] = S[1]; }
+  t.r(11, 2, 20, 7, '#2a2636'); t.r(8, 7, 23, 8, '#2a2636'); t.r(11, 5, 20, 6, RED[1]); t.r(11, 2, 12, 4, '#4a4560');
+  t.r(13, 11, 13, 12, INK); t.r(18, 11, 18, 12, INK);
+  t.r(15, 13, 19, 13, CLAY[1]); t.r(15, 14, 17, 14, CLAY[2]); t.p(20, 13, CLAY[2]);
+  t.pts([[12, 15], [13, 16], [14, 16], [18, 16], [19, 15]], INK);
+  t.r(9, 17, 22, 18, RED[1]); t.r(9, 17, 22, 17, RED[0]); t.r(18, 19, 20, 24, RED[1]); t.r(20, 19, 20, 24, RED[2]); t.pts([[18, 25], [20, 25]], RED[1]);
+  for (const y of [21, 24, 27]) t.r(14, y, 15, y, INK);
+  t.pts([[6, 21], [5, 20], [4, 19], [3, 18], [4, 17], [2, 19]], WOOD[2]).pts([[25, 21], [26, 20], [27, 19], [28, 18], [27, 17], [29, 19]], WOOD[2]);
+  return t.ink().shade().rows();
+}
+function cocoa() {
+  const t = paint(32, 32);
+  t.pts([[11, 1], [12, 1], [12, 2], [13, 2], [12, 3], [13, 3], [11, 4], [12, 4], [10, 5], [11, 5], [11, 6], [12, 6]], '#eef3fb');
+  t.pts([[18, 0], [19, 0], [19, 1], [20, 1], [19, 2], [20, 2], [18, 3], [19, 3], [17, 4], [18, 4], [18, 5], [19, 5]], '#eef3fb');
+  t.r(5, 11, 22, 27, RED[1]); t.r(6, 28, 21, 28, RED[1]); t.r(7, 29, 20, 29, RED[2]); t.r(5, 11, 6, 27, RED[0]); t.r(20, 11, 22, 28, RED[2]);
+  t.r(23, 14, 26, 15, RED[1]); t.r(26, 15, 28, 23, RED[1]); t.r(23, 23, 26, 24, RED[1]); t.r(28, 16, 28, 22, RED[2]); t.r(23, 16, 25, 22, null);
+  t.r(5, 17, 22, 22, CREAM[0]); t.r(20, 17, 22, 22, CREAM[2]);
+  t.r(11, 19, 16, 20, LEAF[1]); t.r(13, 17, 14, 22, LEAF[1]); t.pts([[11, 17], [16, 17], [11, 22], [16, 22]], LEAF[1]);
+  t.e(13.5, 10.5, 9.2, 3.4, CREAM[0]); t.e(13.5, 10.8, 8, 2.4, '#6e4226'); t.r(7, 10, 9, 10, '#8a5836');
+  t.r(10, 10, 12, 11, WHITE); t.r(15, 9, 17, 10, WHITE); t.p(12, 11, CREAM[2]); t.p(17, 10, CREAM[2]);
+  return t.ink().shade().rows();
+}
+function globe() {
+  const t = paint(32, 32), inside = (x, y) => ((x - 15.5) / 11) ** 2 + ((y - 13) / 11) ** 2 <= 1;
+  t.e(15.5, 13, 11, 11, '#a9d8f2'); t.e(15.5, 13, 11, 11, '#8cc4e8', (x, y) => x + y > 34);
+  t.e(15.5, 13, 11, 11, WHITE, (x, y) => y >= 19 + Math.round(Math.sin(x / 2.4))); t.e(15.5, 13, 11, 11, '#dbe7f5', (x, y) => y >= 22);
+  for (const [y0, y1, half] of [[6, 9, 2], [9, 13, 3.5], [13, 18, 5]]) for (let y = y0; y <= y1; y++) { const w = Math.round(0.5 + ((y - y0) / (y1 - y0)) * half); t.r(16 - w, y, 15 + w, y, LEAF[1]); t.p(15 + w, y, LEAF[2]); t.p(16 - w, y, LEAF[0]); }
+  t.r(15, 19, 16, 20, WOOD[2]); t.r(15, 4, 16, 5, GOLD[1]); t.p(15, 4, GOLD[0]); t.pts([[14, 11], [17, 15], [13, 16]], RED[1]).pts([[17, 10], [14, 14]], GOLD[0]);
+  for (const [x, y] of [[9, 8], [22, 7], [8, 13], [23, 12], [11, 5], [21, 16], [7, 17], [19, 4], [10, 15], [24, 15]]) if (inside(x, y)) t.p(x, y, WHITE);
+  t.pts([[8, 6], [7, 7], [7, 8], [6, 9], [6, 10], [6, 11]], WHITE);
+  t.r(8, 23, 23, 24, GOLD[1]); t.r(8, 23, 23, 23, GOLD[0]); t.r(22, 24, 23, 24, GOLD[2]);
+  t.r(6, 25, 25, 29, WOOD[1]); t.r(6, 25, 25, 25, WOOD[0]); t.r(6, 29, 25, 29, WOOD[3]); t.r(24, 26, 25, 29, WOOD[2]);
+  return t.ink().shade().rows();
+}
+function ginger() {
+  const t = paint(32, 32), G = ['#dfa468', '#bd7a3e', '#94582a'];
+  t.e(15.5, 8, 6.6, 6.6, G[1]); t.r(11, 14, 20, 24, G[1]);
+  t.r(5, 15, 26, 19, G[1]); t.e(5, 17, 2.7, 2.7, G[1]); t.e(26, 17, 2.7, 2.7, G[1]);
+  t.r(10, 24, 14, 28, G[1]); t.r(17, 24, 21, 28, G[1]); t.e(11.5, 28.5, 3.2, 2.2, G[1]); t.e(19.5, 28.5, 3.2, 2.2, G[1]);
+  const body = (x, y) => x >= 0 && y >= 0 && x < 32 && y < 32 && t.g[y][x];
+  const edge = [];
+  for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) if (t.g[y][x]) { if (!body(x + 1, y) || !body(x, y + 1)) edge.push([x, y, G[2]]); else if (!body(x - 1, y) || !body(x, y - 1)) edge.push([x, y, G[0]]); }
+  for (const [x, y, c] of edge) t.g[y][x] = c;
+  t.r(13, 6, 13, 8, INK); t.r(18, 6, 18, 8, INK); t.p(13, 6, WHITE); t.p(18, 6, WHITE);
+  t.pts([[12, 10], [13, 11], [14, 12], [15, 12], [16, 12], [17, 12], [18, 11], [19, 10]], '#6a2c22'); t.r(10, 9, 11, 9, RED[0]); t.r(20, 9, 21, 9, RED[0]);
+  for (const m of [0, 1]) { const X = (x) => (m ? 31 - x : x); t.pts([[X(7), 15], [X(8), 16], [X(7), 17], [X(8), 18], [X(7), 19]], WHITE); }
+  t.pts([[10, 26], [11, 25], [12, 26], [13, 25], [14, 26], [17, 26], [18, 25], [19, 26], [20, 25], [21, 26]], WHITE);
+  t.r(15, 15, 16, 16, RED[1]); t.p(15, 15, RED[0]); t.r(15, 19, 16, 20, LEAF[1]); t.p(15, 19, LEAF[0]); t.r(15, 22, 16, 23, RED[1]); t.p(15, 22, RED[0]);
+  return t.ink().shade().rows();
+}
+export const PICS = {
+  snowman: { w: 32, h: 32, rows: snowman() },
+  cocoa: { w: 32, h: 32, rows: cocoa() },
+  globe: { w: 32, h: 32, rows: globe() },
+  ginger: { w: 32, h: 32, rows: ginger() },
+};
 
 // ---- every floor has its own colours (1 Dec) ----
 // Jason: the second floor looked too much like the first. Each room can wear a skin: the same tiles with the
