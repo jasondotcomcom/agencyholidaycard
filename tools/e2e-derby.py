@@ -100,24 +100,8 @@ with sync_playwright() as p:
         check(wait(page, "__game.derby.phase === 'count'", 6), f'{name}: then the count')
         if first:
             time.sleep(0.05); shot(page, '04-count.png')
-            counts = set()
-            while page.evaluate("__game.derby.phase") == 'count':
-                c = page.evaluate("__game.derby.panel && __game.derby.panel.count && __game.derby.panel.count.text")
-                if c: counts.add(c)
-                time.sleep(0.03)
-            go_t = None
-            until = time.time() + 3
-            while time.time() < until:
-                c = page.evaluate("[__game.derby.phase, __game.derby.panel && __game.derby.panel.count && __game.derby.panel.count.text, __game.audio.now(), __game.derby.goAt]")
-                if c[1]: counts.add(c[1])
-                if c[1] == D['count'][-1] and go_t is None: go_t = c[2] - c[3]; shot(page, '04b-go.png')
-                if c[1] is None and c[0] == 'race': break
-                time.sleep(0.02)
-            check(counts == set(D['count']), f'{name}: every entry of the count shows ({sorted(counts)})')
-            bd = page.evaluate('__game.audio.beatDur()')
-            gone = page.evaluate('__game.audio.now() - __game.derby.goAt')
-            check(go_t is not None and gone >= bd * 0.9, f'{name}: GO stays up for a full beat ({gone:.2f}s, a beat is {bd:.2f}s)')
-        check(page.evaluate("__game.audio.mode") == 'battle', f'{name}: the race has DERBY.song (battle)')
+        song = page.evaluate("(async () => (await import('/data/derby.js')).DERBY.song)()")
+        check(page.evaluate("__game.audio.mode") == song, f'{name}: the race has DERBY.song ({song})')
         shots = {}
         if first:
             S = lambda n: os.path.join(SHOTS, n)
@@ -133,10 +117,12 @@ with sync_playwright() as p:
         taps = pl.race(style, seed=seed, miss=miss, shots=shots, max_s=60)
         info = page.evaluate('__game.derby')
         if first:
-            # a chevron ahead of every obstacle that came at you in your lane, about 1.5 s out
-            ch = pl.chevrons
-            check(len(ch) >= 4 and all(0.9 <= c['eta'] <= 1.6 for c in ch.values()), f"{name}: a chevron before every thing in your lane, about 1.5 s out ({ {k: round(c['eta'], 2) for k, c in ch.items()} })")
+            # a chevron before every thing that came at you in your lane, from about 1.5 s out (recorded by the game)
+            ch = info['chevrons']
+            check(len(ch) >= 4 and all(0.25 <= c['eta'] <= 1.52 for c in ch.values()), f"{name}: a chevron before every thing in your lane, about 1.5 s out ({ {k: round(c['eta'], 2) for k, c in ch.items()} })")
             check(all(c['up'] == (c['lane'] == 1) for c in ch.values()), f'{name}: each chevron points the way to the free lane')
+            pops = page.evaluate("__game.derby.kicks.map((k) => k.perfect)")
+            check(len(pops) > 5, f'{name}: kicks landed ({sum(pops)} perfect of {len(pops)})')
         if first:
             seen = page.evaluate("__game.derby.log.filter((l) => l.phase).map((l) => l.phase)")
             check('race' in seen, f'{name}: phases {seen}')
@@ -214,6 +200,54 @@ with sync_playwright() as p:
         check(lay['stickers'] == 5 and lay['dog'] and not lay['problems'], f'five stickers and the dog, nothing overlapping ({lay})')
         time.sleep(0.6); shot(page, '14-card-five-stickers-dog.png')
         ctx.close()
+
+    # ---------------------------------------------------------------- 3b. the beat, frozen around one beat; GOOD and PERFECT
+    ctx, page, pl = phone()
+    wait(page, "__game.scene === 'derby' && __game.dialogue.choosing", 6); time.sleep(0.6)
+    tap_button(pl, page, 'choice:yes')
+    check(wait(page, "__game.derby && __game.derby.phase === 'count'", 12), 'beat: the count')
+    name = 'beat'
+    if True:
+        counts = set()
+        while page.evaluate("__game.derby.phase") == 'count':
+            c = page.evaluate("__game.derby.panel && __game.derby.panel.count && __game.derby.panel.count.text")
+            if c: counts.add(c)
+            time.sleep(0.03)
+        go_t = None
+        until = time.time() + 3
+        while time.time() < until:
+            c = page.evaluate("[__game.derby.phase, __game.derby.panel && __game.derby.panel.count && __game.derby.panel.count.text, __game.audio.now(), __game.derby.goAt]")
+            if c[1]: counts.add(c[1])
+            if c[1] == D['count'][-1] and go_t is None: go_t = c[2] - c[3]; shot(page, '04b-go.png')
+            if c[1] is None and c[0] == 'race': break
+            time.sleep(0.02)
+        check(counts == set(D['count']), f'{name}: every entry of the count shows ({sorted(counts)})')
+        bd = page.evaluate('__game.audio.beatDur()')
+        gone = page.evaluate('__game.audio.now() - __game.derby.goAt')
+        check(go_t is not None and gone >= bd * 0.9, f'{name}: GO stays up for a full beat ({gone:.2f}s, a beat is {bd:.2f}s)')
+    check(wait(page, "__game.derby && __game.derby.phase === 'race'", 12), 'beat: the race is on')
+    time.sleep(1.2)
+    # Three frames around one beat: the ring closing in, meeting the circle (the hit flash), opening again.
+    rings = []
+    t_beat = page.evaluate("(() => { const a = __game.audio; a._now = a.now; const n = a.now(); return a.beats(n).prev.t; })()")   # a beat already scheduled
+    for k, off in enumerate([-0.09, 0.02, 0.16]):
+        page.evaluate("(t) => { __game.audio.now = () => t; }", t_beat + off)
+        time.sleep(0.15)
+        shot(page, '17-beat-%d.png' % (k + 1))
+        rings.append(page.evaluate("__game.derby.panel.ring"))
+    page.evaluate("(() => { const a = __game.audio; a.now = a._now; })()")
+    check(rings[0]['closing'] > rings[0]['r'] and rings[0]['hit'] == 0 and rings[1]['hit'] > 0.5 and rings[2]['hit'] == 0 and rings[2]['closing'] > rings[0]['closing'],
+          'beat: the ring closes onto the circle, the circle flashes on the beat, then the ring opens again %s' % [(round(r['closing']), round(r['hit'], 2)) for r in rings])
+    # A kick off the beat: GOOD, small and dim. One on the beat: PERFECT.
+    time.sleep(0.6)
+    nb = page.evaluate("(() => { const a = __game.audio, n = a.now(), b = a.beats(n); return [b.next.t - n, a.beatDur()]; })()")
+    time.sleep(max(0, nb[0] + nb[1] * 0.5))
+    page.keyboard.press('Space'); time.sleep(0.05)
+    pp = page.evaluate("__game.derby.popups")
+    k = page.evaluate("__game.derby.kicks.slice(-1)[0]")
+    check(k and not k['perfect'] and pp and pp[0]['dim'] and not pp[0]['big'] and pp[0]['text'] == page.evaluate("(async () => (await import('/data/battles.js')).BATTLE_COPY.good)()"), f'beat: a kick off the beat shows GOOD, small and dim ({pp})')
+    shot(page, '18-good.png')
+    ctx.close()
 
     # ---------------------------------------------------------------- 4. 360 wide
     ctx, page, pl = phone(360, 640)

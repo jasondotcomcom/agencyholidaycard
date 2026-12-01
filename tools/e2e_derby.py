@@ -12,7 +12,8 @@ class Player:
     def __init__(self, page, cdp):
         self.page, self.cdp, self.ev = page, cdp, page.evaluate
         self.busy_until = 0.0
-        self.chevrons = {}   # obstacle index -> how it looked when its chevron first showed
+        self.chevrons = {}
+        self.last_tap = 0.0   # obstacle index -> how it looked when its chevron first showed
 
     def touch(self, kind, x, y):
         pts = [] if kind == 'touchEnd' else [{'x': x, 'y': y, 'id': 1}]
@@ -67,7 +68,9 @@ class Player:
             o = info['o'] if info else None
             if o and info['phase'] == 'race' and o['lane'] == info['lane'] and o['i'] not in miss and o['i'] not in swiped:
                 ahead = o['x'] - info['x']
-                if ahead < 44 + R.random() * 14:
+                # a thumb swipes between kicks, not on top of one: soon after a tap, or when it can't wait
+                since_tap = time.monotonic() - self.last_tap
+                if ahead < 80 and (since_tap < 0.3 or ahead < 36):
                     swiped.add(o['i'])
                     dy = -70 if info['lane'] == 1 else 70
                     self.swipe(tx + R.uniform(-30, 30), ty - dy / 2, dy)
@@ -95,5 +98,6 @@ class Player:
                 time.sleep(0.03); continue      # come back for another look at the lanes
             if wait > 0: time.sleep(wait)
             self.tap(tx + R.uniform(-25, 25), ty + R.uniform(-25, 25), hold=R.uniform(0.03, 0.07)); taps += 1
+            self.last_tap = time.monotonic()
             last_i = i
         return taps

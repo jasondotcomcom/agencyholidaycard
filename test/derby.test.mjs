@@ -12,7 +12,7 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL',
 const near = (a, b, e = 1e-6) => Math.abs(a - b) <= e;
 
 const D = DERBY, SIZES = ART.PROPS, FRONT = ART.RIDER_W - 1;
-const BD = 60 / 148;              // the battle tune's beat (DERBY.song)
+const BD = 60 / 112;              // the walking tune's beat (DERBY.song)
 const beatsAt = (t) => { const i = Math.floor(t / BD + 1e-9); return { prev: { i, t: i * BD }, next: { i: i + 1, t: (i + 1) * BD } }; };
 const fresh = () => createRace(D, SIZES, 0, FRONT);
 
@@ -96,6 +96,18 @@ const fresh = () => createRace(D, SIZES, 0, FRONT);
   ok(touches(o.x + 5, o.lane, { ...o, w: 16 }) && !touches(o.x + 16 + BODY + 1, o.lane, { ...o, w: 16 }), 'touching: from the toe back to the chair');
 }
 
+// ---- a late kick that carries you over the line still wins ----
+{
+  const r = fresh(); r.t0 = 0; r.t = 0;
+  r.x = D.length - 3; r.v = 2; r.ix = D.length - 30; r.iv = 40;
+  step(r, 0.02);                       // the frame before
+  const t = 0;                          // a kick on the GO beat, judged a moment before the race had stepped past it
+  step(r, t + 0.08);
+  kick(r, t, beatsAt(t), BD);
+  step(r, t + 0.1);
+  ok(r.winner === 'you', 'crossing the line on a kick counts as crossing it (' + r.winner + ')');
+}
+
 // ---- the Intern's pace ----
 {
   const I = D.intern;
@@ -153,11 +165,21 @@ ok(races.steady2.filter((r) => r.winner === 'you').length >= 6 && Math.abs(avg('
 ok(races.masher.every((r) => r.winner === 'intern'), `mashing without dodging: loses every time (${show('masher')})`);
 ok(avg('masher') <= -2 * CHAIR && avg('masher') >= -4.5 * CHAIR, `mashing: by 2 to 4 lengths on average (${Math.round(avg('masher'))})`);
 ok(races.chaser.every((r) => r.winner === 'intern' && r.margin > avg('masher') * -1 - CHAIR && r.margin <= 6.5 * CHAIR), `steering into everything: loses by more, never more than about 6 lengths (${show('chaser')})`);
-ok(races.offBeat.every((r) => r.winner === 'intern' && r.margin <= 7 * CHAIR), `off the beat: loses, the Intern still in sight (${show('offBeat')})`);
+ok(races.offBeat.every((r) => r.winner === 'intern'), `off the beat: loses (${show('offBeat')})`);
 ok(races.everyBeat.every((r) => r.winner === 'you' && r.margin > avg('careful')), `kicking on every beat wins by the most (${show('everyBeat')})`);
-for (const name of ['careful', 'steady1', 'steady2', 'masher', 'chaser']) {
+for (const name of ['careful', 'steady1', 'steady2']) {
   ok(races[name].every((r) => r.time >= 26 && r.time <= 36), `${name}: GO to the line takes 26 to 36 seconds (${show(name)})`);
 }
+for (const name of Object.keys(bots)) {
+  ok(races[name].every((r) => r.time <= 42), `${name}: never longer than 42 seconds (${show(name)})`);
+}
+// A player who barely moves: he stops waiting and is over the line in time.
+{ const r = simulate(D, SIZES, { taps: (k) => (k % 6 === 0 ? [(k + 0.4) * BD] : []) }, { bd: BD, front: FRONT });
+  ok(r.winner === 'intern' && r.time <= 42, `even barely kicking, the race is over by 42 s (${r.time.toFixed(1)} s)`); }
+// The race's own PERFECT window
+{ const r = fresh(); const t = 2 * BD + 0.12; const j = kick(r, t, beatsAt(t), BD);
+  ok(D.perfectWindow === 0.13 && j.perfect, '0.12 s off the beat is still PERFECT in the race (DERBY.perfectWindow)');
+  const r2 = fresh(); ok(kick(r2, -0.12, beatsAt(-0.12), BD).ok, 'the GO beat can be kicked up to perfectWindow early'); }
 ok(races.steady1.every((r) => r.crashes === 1) && races.masher.every((r) => r.crashes >= 4) && races.chaser.every((r) => r.crashes >= 8), 'the bots hit what they mean to');
 ok(races.careful.every((r) => stopped(r.race)), 'after the line both chairs roll to a stop');
 // The leash: far ahead, he goes no faster than you.

@@ -27,26 +27,31 @@
 // Feel: silly and physical. About thirty seconds from GO to the line, and skill shows (changed after the first playtest,
 // where every race ended in a near tie and winning didn't feel earned):
 // - Careful play (kicks near the beat on most beats, dodging most things) wins by 2 to 4 chair lengths.
-// - Steady every-other-beat play with a crash or two wins by about one.
+// - Steady every-other-beat play with a crash or two wins by about two.
 // - Mashing without dodging loses by 2 to 4.
-// - Steering into everything loses by more, but the Intern eases off when he's far ahead, so he is never more than about six lengths away.
+// - Steering into everything loses by more, but the Intern eases off when he's far ahead, so he is rarely more than about six lengths away.
+// - Whatever happens, the Intern is over the line by 40 seconds after GO, so a very slow race still ends.
 // - A crash costs about a chair length.
 // Tune the numbers below by playing, and say what you changed.
 
 export const DERBY = {
-  song: 'battle',            // which version of the tune plays during the race
+  // Jason couldn't find the timing on his phone at the battle tempo (a beat every 0.4 s). So the race runs to the
+  // walking tune (a beat every 0.54 s), the window for a PERFECT is wider here than in fights, and the cue is the
+  // same closing ring fights use: a ring shrinks onto the circle and touches it exactly on each beat.
+  song: 'walk',              // which version of the tune plays during the race
+  perfectWindow: 0.13,       // seconds either side of the beat that count as PERFECT in the race (fights use their own)
   length: 1700,              // hallway pixels (at 1x) from the start line to the finish line
   startX: 40,                // where the chairs sit at the start, in hallway pixels
   lanes: 2,                  // yours. Lane 0 is the far one (nearer the wall), lane 1 the near one.
   laneFeetY: [116, 146],     // where your chair's wheels sit, in room pixels (the room is 192 x 160)
   internFeetY: 84,           // his lane, along the wall
   startLane: 1,
-  kick: { perfect: 50, good: 10 },   // speed added by a kick, pixels a second
+  kick: { perfect: 49, good: 13 },   // speed added by a kick, pixels a second
   minGap: 0.6,               // a kick sooner than this many beats after the last one does nothing (no mashing)
-  maxSpeed: 77,
-  drag: 0.8,                 // speed falls by e^(-drag) each second
-  crash: { keep: 0.4, spin: 0.6 },   // hit something: keep this share of your speed, spin for this many seconds
-  intern: { speed: 51, behind: 58, ahead: 50, band: 76 },   // his pace; faster when you're ahead (up to `behind` at `band` px), slower when he's ahead (`ahead` at `band` px); past two bands ahead he goes no faster than you
+  maxSpeed: 80,
+  drag: 0.7,                 // speed falls by e^(-drag) each second
+  crash: { keep: 0.3, spin: 0.7 },   // hit something: keep this share of your speed, spin for this many seconds
+  intern: { speed: 47.5, behind: 60, ahead: 41, band: 74 },   // his pace; faster when you're ahead (up to `behind` at `band` px), slower when he's ahead (`ahead` at `band` px); past two bands ahead he goes no faster than you
   // Things in the way: hallway x of the thing's left edge, which of your lanes, and what it is.
   // Always at least 150 px between one and the next, never both lanes at once, and none in the first 200 or last 120.
   obstacles: [

@@ -21,6 +21,8 @@ const END_X = 150;             // the camera stops with the finish line this far
 const NAME_BEATS = 3;          // the name is up for at least this many beats before the count
 const KICK_SHOW = 0.16;        // seconds the kick frame shows
 const PRESS_WAIT = 0.09;       // a touch that hasn't moved this long is a kick (a swipe moves first)
+const LURCH = { perfect: 4, good: 1, time: 0.2 };   // view px the chair jumps forward on a kick, and for how long
+const BEAT_HIT = 0.11;         // seconds the beat's hit (target flash, chair bump) lasts
 const DEAD = 12;               // CSS px before a touch is a drag, not a tap (as input.js)
 const SWIPE = 26;              // CSS px of vertical travel that changes lane
 const SIT = 0.7;               // seconds for your leader to walk to the empty chair
@@ -216,10 +218,12 @@ export class DerbyScene extends Battle {
     const j = R.kick(this.race, t, audio.beats(t), audio.beatDur());
     if (!j.ok) return j;
     audio.stinger(j.perfect ? 'perfect' : 'good');
+    // Every kick says how it landed: PERFECT big and bright, GOOD small and dim; the chair lurches to match.
     if (j.perfect) {
       this.popups = [{ text: BATTLE_COPY.perfect, life: 0.6, max: 0.6, big: true }];
       this.doFlash(0.12);
-    }
+    } else this.popups = [{ text: BATTLE_COPY.good, life: 0.45, max: 0.45, big: false, dim: true }];
+    this.lurch = { at: audio.now(), px: j.perfect ? LURCH.perfect : LURCH.good };
     this.hits.push({ t, delta: j.delta, perfect: j.perfect });
     return j;
   }
@@ -341,21 +345,25 @@ export class DerbyScene extends Battle {
     {
       const seated = !['arrive', 'ask', 'sit'].includes(this.phase) && !(this.phase === 'done' && this.how === 'declined');
       const fy = Math.round(R.laneY(r, at));
-      const x = r.x - FRONT;
+      const x0 = r.x - FRONT;
       ents.push({ y: fy, z: 2, draw: () => {
-        if (!seated) { v.drawImage(chairCv(), scr(x), fy - RH); return; }
+        if (!seated) { v.drawImage(chairCv(), scr(x0), fy - RH); return; }
         const f = at - r.kickAt < KICK_SHOW ? 1 : 0;
         const cv = riderCv(this.leader, f);
+        const lk = this.lurch ? (at - this.lurch.at) / LURCH.time : 1;
+        const lx = lk >= 0 && lk < 1 && !reducedMotion() ? Math.round(this.lurch.px * Math.sin(lk * Math.PI)) : 0;
+        const by = this.racing() && this.beatHit(at) > 0 && !reducedMotion() ? 1 : 0;   // the chair bumps on every beat
+        const x = x0 + lx, fy2 = fy - by;
         if (r.spin > 0 && !reducedMotion()) {
           // one full turn: the chair shows its back, then faces the other way, then round again
           const k = Math.min(1, (at - r.spinAt) / D.crash.spin);
           const sx = Math.cos(k * Math.PI * 2);
           v.save(); v.translate(scr(x) + RW / 2, 0); v.scale(Math.abs(sx) < 0.15 ? 0.15 * Math.sign(sx || 1) : sx, 1);
-          v.drawImage(cv, -RW / 2, fy - RH); v.restore();
+          v.drawImage(cv, -RW / 2, fy2 - RH); v.restore();
           // dizzy stars over the head
           v.fillStyle = C.yellow;
-          for (let i = 0; i < 3; i++) { const a = at * 9 + i * 2.1; v.fillRect(scr(x) + 12 + Math.round(Math.cos(a) * 7), fy - RH - 3 + Math.round(Math.sin(a) * 2), 2, 2); }
-        } else v.drawImage(cv, scr(x), fy - RH);
+          for (let i = 0; i < 3; i++) { const a = at * 9 + i * 2.1; v.fillRect(scr(x) + 12 + Math.round(Math.cos(a) * 7), fy2 - RH - 3 + Math.round(Math.sin(a) * 2), 2, 2); }
+        } else v.drawImage(cv, scr(x), fy2 - RH);
       } });
     }
     ents.sort((a, b) => a.y - b.y || a.z - b.z);
@@ -401,6 +409,9 @@ export class DerbyScene extends Battle {
     };
     draw(C.ink, 1); draw(C.yellow, 0);
     this.chevron = { x: cx, y: mid, lane: free, up, obstacle: o.i, eta, w: widths[0], h: n + gap + 2 };
+    // for tests: when each obstacle's chevron first showed, and how far out it was
+    if (!this.chevrons) this.chevrons = {};
+    if (!this.chevrons[o.i]) this.chevrons[o.i] = { t: at, eta, ahead, v: r.v, up, lane: r.lane };
   }
 
   // ---- drawing: the panel ------------------------------------------------------------
@@ -411,15 +422,7 @@ export class DerbyScene extends Battle {
     const g = this.game, pad = 8, X = L.panelX + pad, W = L.panelW - pad * 2, P = L.panelY, H = L.panelH;
     const at = audio.now();
     const R0 = this.ringLayout();
-    this.panel = { ring: null, track: null, name: null, count: null, dialogue: null, footRing: null };
-    // The small ring at the chair's foot, while racing.
-    if (this.phase === 'race' || this.phase === 'count') {
-      const r = this.race;
-      const c = viewToCss(r.x - FRONT + 11 - this.cam, R.laneY(r, at) - 1);
-      const s = Math.min(L.S, 2);
-      this.drawFootRing(ctx, c.x, c.y, 6 * s, 15 * s, this.ready(at) ? 0.9 : 0.3);
-      this.panel.footRing = { x: c.x, y: c.y };
-    }
+    this.panel = { ring: null, track: null, name: null, count: null, dialogue: null };
     if (g.dialogue.active) {
       const topY = P + pad;
       const maxH = g.dialogue.choosing ? Math.min(176, Math.max(H - 110, 136)) : Math.min(190, H - 16);
@@ -431,10 +434,20 @@ export class DerbyScene extends Battle {
     if (['name', 'count', 'race', 'finish'].includes(this.phase)) this.drawTrack(ctx, X, P + 12, W, at);
     if (this.phase === 'name' || this.phase === 'count') this.drawName(ctx, X, R0.nameY, W, at);
     if (['count', 'race'].includes(this.phase) || (this.phase === 'name' && this.countAt !== undefined)) {
-      ctx.save(); ctx.globalAlpha = this.phase === 'race' && !this.ready(at) ? 0.35 : 1;
+      // The fights' timed-hit ring, unchanged: it closes onto the circle and meets it on every beat.
       this.drawRing(ctx, R0.cx, R0.cy, R0.r0, R0.r1);
-      ctx.restore();
-      this.panel.ring = { x: R0.cx, y: R0.cy, r: R0.r0 };
+      // On the beat itself, the circle flashes, so the beat shows with the sound off.
+      const hit = this.beatHit(at);
+      if (hit > 0) {
+        ctx.save();
+        ctx.globalAlpha = 0.85 * hit; ctx.fillStyle = C.white;
+        ctx.beginPath(); ctx.arc(R0.cx, R0.cy, R0.r0 - 2, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = hit; ctx.strokeStyle = C.white; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(R0.cx, R0.cy, R0.r0 + 3 + Math.round((1 - hit) * 6), 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+      const b = audio.beats(at);
+      this.panel.ring = { x: R0.cx, y: R0.cy, r: R0.r0, r1: R0.r1, phase: audio.phase(at), hit, beat: b.prev.i, closing: R0.r0 + (R0.r1 - R0.r0) * (1 - audio.phase(at)) };
     }
     if (this.phase === 'count' || (this.phase === 'race' && at < this.goAt + audio.beatDur())) {
       const i = this.countIndex(at);
@@ -448,18 +461,21 @@ export class DerbyScene extends Battle {
     }
     this.drawPopups(ctx, R0.cx, R0.cy - R0.r1 - 16);
   }
-  // The small ring at the chair's foot: the fights' ring, outlines only, so the wheels stay visible.
-  drawFootRing(ctx, cx, cy, r0, r1, alpha) {
-    const now = audio.now(), ph = audio.phase(now);
-    const near = Math.abs(audio.offsetFromBeat(now)) < 0.09;
-    ctx.save(); ctx.globalAlpha = alpha;
-    ctx.lineWidth = 3; ctx.strokeStyle = C.ink;
-    ctx.beginPath(); ctx.arc(cx, cy, r0, 0, Math.PI * 2); ctx.stroke();
-    ctx.lineWidth = 2; ctx.strokeStyle = near ? C.yellow : C.white;
-    ctx.beginPath(); ctx.arc(cx, cy, r0, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = C.yellow; ctx.globalAlpha = alpha * (0.35 + 0.65 * ph);
-    ctx.beginPath(); ctx.arc(cx, cy, r0 + (r1 - r0) * (1 - ph), 0, Math.PI * 2); ctx.stroke();
-    ctx.restore();
+  // 1 on the beat, falling to 0 over BEAT_HIT seconds.
+  beatHit(at) {
+    const since = at - audio.beats(at).prev.t;
+    return since >= 0 && since < BEAT_HIT ? 1 - since / BEAT_HIT : 0;
+  }
+  // The fights' popups; a GOOD is drawn dimmer than a PERFECT.
+  drawPopups(ctx, cx, cy) {
+    for (const p of this.popups) {
+      const a = Math.min(1, p.life / p.max * 2) * (p.dim ? 0.6 : 1);
+      const rise = (1 - p.life / p.max) * 18;
+      ctx.globalAlpha = a;
+      text(ctx, p.text, cx, cy - rise, { px: p.big ? 24 : 16, color: p.big ? C.yellow : C.light, align: 'center', base: 'middle' });
+      ctx.globalAlpha = 1;
+    }
+    this.popupShown = this.popups.map((p) => ({ text: p.text, big: !!p.big, dim: !!p.dim }));
   }
   // Can a kick count right now (not too soon after the last one, not spinning)?
   ready(t) {
@@ -469,8 +485,8 @@ export class DerbyScene extends Battle {
   ringLayout() {
     const L = screen.L, P = L.panelY, H = L.panelH;
     const cy = Math.round(P + H * 0.64);
-    const r1 = Math.max(36, Math.min(64, Math.round(H * 0.15)));
-    return { cx: Math.round(L.panelX + L.panelW / 2), cy, r0: Math.round(r1 * 0.55), r1, nameY: Math.round(P + 12 + 64 + Math.max(10, (cy - r1 - (P + 76)) / 2 - 28)) };
+    const r1 = Math.max(44, Math.min(80, Math.round(H * 0.18)));
+    return { cx: Math.round(L.panelX + L.panelW / 2), cy, r0: Math.round(r1 * 0.45), r1, nameY: Math.round(P + 12 + 64 + Math.max(10, (cy - r1 - (P + 76)) / 2 - 28)) };
   }
   // The name card, the way a fight's name comes up: in a window, sliding in.
   drawName(ctx, X, y, W, at) {
@@ -528,7 +544,7 @@ export class DerbyScene extends Battle {
       crashes: r.crashes.map((c) => ({ ...c })),
       obstacles: r.obstacles.map((o) => ({ i: o.i, x: o.x, w: o.w, lane: o.lane, prop: o.prop, hit: o.hit })),
       cam: this.cam, chevron: this.chevron ? { ...this.chevron } : null, panel: this.panel ? JSON.parse(JSON.stringify(this.panel)) : null,
-      ready: this.ready(audio.now()), log: this.log.slice(),
+      ready: this.ready(audio.now()), log: this.log.slice(), chevrons: { ...(this.chevrons || {}) }, popups: (this.popupShown || []).slice(),
     };
   }
   // Put the race a moment from the line, so the given side wins.

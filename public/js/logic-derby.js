@@ -30,7 +30,9 @@ export function createRace(D, sizes = {}, t0 = 0, front = 0) {
 }
 
 export const finishX = (D) => D.length;
-export const started = (r, t = r.t) => t >= r.t0 - PERFECT_WINDOW;
+// The race's own PERFECT window (DERBY.perfectWindow), wider than a fight's.
+export const windowOf = (D) => (typeof D.perfectWindow === 'number' ? D.perfectWindow : PERFECT_WINDOW);
+export const started = (r, t = r.t) => t >= r.t0 - windowOf(r.D);
 
 // A kick at game time t. beats: { prev: { i, t }, next: { i, t } } around t (audio.beats(t));
 // beatDur: seconds per beat. Judged like a fight's timed hit: against the nearest beat, one kick
@@ -42,7 +44,7 @@ export function kick(r, t, beats, beatDur) {
   if (r.winner) return { ok: false, reason: 'over' };
   if (r.spin > 0) return { ok: false, reason: 'spin' };
   if (t - r.lastKick < r.D.minGap * beatDur - 1e-9) return { ok: false, reason: 'soon' };
-  const j = judgeTap(t, beats.prev.t, beats.next.t);
+  const j = judgeTap(t, beats.prev.t, beats.next.t, windowOf(r.D));
   const beat = j.useNext ? beats.next.i : beats.prev.i;
   if (beat === r.lastBeat) return { ok: false, reason: 'beat' };
   const add = j.perfect ? r.D.kick.perfect : r.D.kick.good;
@@ -77,6 +79,8 @@ export const touches = (x, lane, o) => o.lane === lane && x > o.x + HIT_IN && x 
 // than that he looks back and eases off: by two bands ahead he goes no faster than you do (your
 // speed averaged over about a second), so he never vanishes off the screen for long.
 export const LEASH = 2;
+// However long you take, he is over the line by this many seconds after GO (the race never drags).
+export const FINISH_BY = 40;
 export function internPace(D, gap, yours = Infinity) {
   const I = D.intern, k = Math.max(-1, Math.min(1, gap / I.band));
   const base = k >= 0 ? I.speed + (I.behind - I.speed) * k : I.speed + (I.speed - I.ahead) * k;
@@ -105,7 +109,9 @@ function step1(r, t) {
   const D = r.D, fin = finishX(D);
   r.spin = Math.max(0, r.spin - h);
   const drag = r.winner ? STOP_DRAG : D.drag;
-  const x0 = r.x, decay = Math.exp(-drag * h);
+  // Where you were at the end of the last step: a kick's late push (see kick()) can carry you over the
+  // line between steps, and that still counts as crossing it now.
+  const x0 = r.lastX ?? r.x, decay = Math.exp(-drag * h);
   r.x += r.v * (1 - decay) / drag;   // exactly how far a chair slowing like this rolls
   r.v *= decay;
   if (r.v < 0.5 && r.winner) r.v = 0;
@@ -121,7 +127,12 @@ function step1(r, t) {
   }
   // The Intern.
   r.vAvg += (r.v - r.vAvg) * Math.min(1, h);   // your speed, averaged over about a second
-  const pace = r.winner ? 0 : internPace(D, r.x - r.ix, r.vAvg);
+  let pace = r.winner ? 0 : internPace(D, r.x - r.ix, r.vAvg);
+  if (!r.winner) {
+    // never slower than it takes to be over the line by FINISH_BY (he stops waiting for you)
+    const left = Math.max(0.5, FINISH_BY - 1 - (from - r.t0));
+    pace = Math.max(pace, (finishX(D) - r.ix) / left);
+  }
   r.iv += (pace - r.iv) * Math.min(1, h * (r.winner ? STOP_DRAG : INTERN_EASE));
   if (r.iv < 0.5 && r.winner) r.iv = 0;
   const i0 = r.ix;
@@ -139,6 +150,7 @@ function step1(r, t) {
     r.margin = you ? fin - (i0 + (r.ix - i0) * f) : fin - (x0 + (r.x - x0) * f);
     ev.push({ kind: 'finish', who: r.winner });
   }
+  r.lastX = r.x;
   return ev;
 }
 
@@ -163,7 +175,7 @@ export function nextObstacle(r) {
 // ---- simulation (tests and tuning) ----------------------------------------------
 // bot: { taps(k, bd) -> tap times (s from GO) wanted in beat k, steer(r) -> -1 | 0 | +1 }
 // Beats are every bd seconds from GO (t = 0). Runs until both have crossed or `limit` seconds.
-export function simulate(D, sizes, bot, { bd = 60 / 148, dt = 1 / 60, limit = 80, front = 23 } = {}) {
+export function simulate(D, sizes, bot, { bd = 60 / 112, dt = 1 / 60, limit = 80, front = 23 } = {}) {
   const r = createRace(D, sizes, 0, front);
   const taps = [];
   let k = 0, t = 0;

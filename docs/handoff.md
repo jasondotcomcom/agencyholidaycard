@@ -54,6 +54,10 @@ The studio elevator now opens onto a dark hallway (`to: 'derby'`). The Intern as
 - He saw the card's words stepping down a word at a time and read it as broken. The line and sign-off are now always drawn straight. Off the beat still says A LITTLE CROOKED and still records it; only the picture, border and tape look crooked.
 - `tools/e2e-derby.py` is flaky on its timing checks (the chevron lead time, the steady-play win) and was before these changes. Make those checks tolerant before trusting a red run.
 
+### 3c. Derby timing round (late 30 Nov)
+Jason played the Derby on his iPhone and couldn't get the timing right. Now: the race runs to the walking tune (a beat every 0.54 s), PERFECT is 0.13 s either side of the beat in the race only (`DERBY.perfectWindow`), the cue is the fights' own closing ring with a flash on every beat, every kick says PERFECT or GOOD, and the Intern is over the line by 40 s whatever happens. A real bug was fixed: a kick that carried you over the line between frames could go unseen and hand the Intern the win. `tools/e2e-derby.py` is no longer flaky (5 clean runs).
+- OPEN, affects fights too: nothing corrects for the phone's audio output delay. Notes are scheduled on the game clock and taps are judged against it with a fixed 0.03 s allowance, so over Bluetooth the beat is heard later than it is judged. Ask Jason whether he plays with Bluetooth headphones. Candidate fix: add the audio context's reported output latency to the tap allowance and delay the rings by the same amount; needs a real phone to confirm.
+
 ### 4. After that
 - Link previews in Slack, iMessage and email reading "Happy holidays from Acme". Needs the card's code moved out of the `#` part of the link and a small Vercel function. About half a day.
 - The counter, worded "N cards sent". Needs a server.
