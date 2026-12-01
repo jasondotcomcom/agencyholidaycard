@@ -5,7 +5,7 @@
 
 export const COPY = {
   title: 'HAPPY HOLIDAYS FROM',   // approved. Drawn with a blinking blank after it; at the end the signature is typed into the blank.
-  start: 'tap to start',
+  start: 'Choose your team',   // Jason's line, 1 Dec: the blinking line that starts the game; same words as team.title
   sound: 'Turn your sound on for full holiday experience', // approved by Jason
   namePrompt: 'Name your agency',
   nameDefault: 'THE AGENCY',
