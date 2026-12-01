@@ -88,5 +88,5 @@ Jason approves every word a player sees. Everything in `public/data/copy.js`, `i
 - **A fresh agent** that hasn't seen the build plays it at phone size before Jason does.
 
 ## Open, for Jason
-- Every draft word: move names for the Art Director, Suit and Strategist, the enemy moves, the card lines, the ending.
+- The remaining draft words: move names for the Art Director, Suit and Strategist, the first Got-a-sec's and the Committee's lines, the names of the card pieces.
 - Buying happyholidaysfrom.com, once he has tested the game.
