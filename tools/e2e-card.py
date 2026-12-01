@@ -1,8 +1,9 @@
 # The card: a gallery of cards for many states, then the card scene at phone size
 # (name -> reveal -> share -> play again) and the received flow (envelope -> open -> make your own).
-# Run from the repo root:   python3 tools/e2e-card.py           (serves public/ on :8767 if nothing is there)
+# Then link previews: what a preview bot is given for a signed card, a skipped signature and an old #c= link.
+# Run from the repo root:   python3 tools/e2e-card.py           (starts tools/dev-server.mjs on :8767 if nothing is there)
 #                           python3 tools/e2e-card.py gallery   (gallery only)
-import http.server, json, os, re, socket, socketserver, sys, threading, time
+import json, os, re, socket, struct, subprocess, sys, time, urllib.request, zlib
 from playwright.sync_api import sync_playwright
 
 PORT = 8767
@@ -24,29 +25,19 @@ def serving():
         s.settimeout(0.3)
         return s.connect_ex(('127.0.0.1', PORT)) == 0
 
-# A tiny static server for public/ that does what the host's rewrites do: /test, /test/<slug> and
-# /<slug> (one path segment, no dot) are the game page. Plain http.server can't, so links that say
-# who they're from would 404 locally.
-PUBLIC = os.path.join(ROOT, 'public')
-class Handler(http.server.SimpleHTTPRequestHandler):
-    def __init__(self, *a, **k): super().__init__(*a, directory=PUBLIC, **k)
-    def log_message(self, *a): pass
-    def translate_path(self, path):
-        clean = path.split('?', 1)[0].split('#', 1)[0]
-        if clean == '/test' or clean.startswith('/test/') or re.fullmatch(r'/[A-Za-z0-9-]+/?', clean):
-            if clean.startswith('/test') or not os.path.exists(os.path.join(PUBLIC, clean.lstrip('/'))):
-                return os.path.join(PUBLIC, 'index.html')
-        return super().translate_path(path)
+# The site as the host serves it: tools/dev-server.mjs does the rewrites (/test, /test/<slug> and
+# /<slug> are the game page) and runs the two functions in api/, so a link carrying ?c= gets its
+# own preview tags and picture, as it does on the host.
+class DevServer:
+    def __init__(self):
+        self.proc = subprocess.Popen(['node', os.path.join(ROOT, 'tools', 'dev-server.mjs'), str(PORT)], stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+    def shutdown(self):
+        self.proc.terminate()
 
 server = None
 if not serving():
-    class Server(socketserver.ThreadingTCPServer):
-        allow_reuse_address = True
-        daemon_threads = True
-    server = Server(('127.0.0.1', PORT), Handler)
-    server.daemon_threads = True
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    for _ in range(50):
+    server = DevServer()
+    for _ in range(80):
         if serving(): break
         time.sleep(0.1)
 
@@ -402,7 +393,7 @@ with sync_playwright() as p:
         check(all(v['h'] >= 48 for v in btns.values()) and btns['share']['h'] >= 56, f'{tag}: buttons big enough ({[v["h"] for v in btns.values()]})')
         link_el = ev("(() => { const e = document.querySelector('.ahc-card-link'); if (!e) return null; const r = e.getBoundingClientRect(); return { v: e.value, vis: getComputedStyle(e).visibility, h: r.height, ro: e.readOnly }; })()")
         check(link_el and link_el['vis'] == 'visible' and link_el['ro'] and link_el['h'] >= 40, f'{tag}: link shown in a read-only field')
-        check(link_el['v'].startswith(home + 'acme-sons#c='), f"{tag}: the link says who it's from: {link_el['v'][:60]}...")
+        check(link_el['v'].startswith(home + 'acme-sons?c=') and '#' not in link_el['v'], f"{tag}: the link says who it's from: {link_el['v'][:60]}...")
         rt = ev("(l) => JSON.stringify(__game.fromLink(l)) === JSON.stringify(__game.state)", link_el['v'])
         check(rt, f'{tag}: link decodes to the same state')
         foot = ev("""() => [...document.querySelectorAll('.ahc-foot')].map((d) => ({ text: d.textContent, vis: getComputedStyle(d).visibility, fs: parseFloat(getComputedStyle(d).fontSize),
@@ -461,7 +452,7 @@ with sync_playwright() as p:
         lay = ev('__game.sceneObj.shownLayout()')
         check(lay['run'] and lay['run'].get('score') == len(lay['run']['lines']) == 1 and lay['run']['lines'][0].startswith('Survived the Committee: '), f"{tag}: nothing recorded: only the score ({lay['run'] and lay['run']['lines']})")
         k = ev("__game.sceneObj.link")
-        check(k.startswith(home + 'jasondotcom#c='), f'{tag}: skipped: link goes to /jasondotcom')
+        check(k.startswith(home + 'jasondotcom?c='), f'{tag}: skipped: link goes to /jasondotcom')
         sig = ev("""(() => { const a = document.querySelector('.ahc-sig'); if (!a) return null; const r = a.getBoundingClientRect();
             return { href: a.href, target: a.target, rel: a.rel, label: a.getAttribute('aria-label'), x: r.x, y: r.y, w: r.width, h: r.height }; })()""")
         box = ev("(async () => { const V = await import('/js/cardview.js'); return V.signoffBox(__game.state); })()")
@@ -485,7 +476,7 @@ with sync_playwright() as p:
         # ---- B2. an old link with no name: unsigned card, envelope falls back to the default ----
         st_old = json.loads(json.dumps(STATE)); st_old['agency'] = None
         old_link = ev(LC, ['shareUrl', URL.rstrip('/'), '/', st_old])
-        check(old_link.startswith(home + 'jasondotcom#c='), f'{tag}: no name: link goes to /jasondotcom')
+        check(old_link.startswith(home + 'jasondotcom?c='), f'{tag}: no name: link goes to /jasondotcom')
         page.goto('about:blank'); page.goto(old_link); page.wait_for_timeout(600)
         check(ev('__game.state.agency') is None and ev("__game.sceneObj.phase") == 'envelope', f'{tag}: old link opens on the envelope, unsigned')
         check(ev(LC, ['envelopeText', None]) == 'Happy holidays from ' + copy['fromDefault'].upper(), f'{tag}: old link: the envelope names the default, never ends on "from"')
@@ -498,7 +489,7 @@ with sync_playwright() as p:
         # ---- C. received, on the test address, with a 28-character name ----
         st = json.loads(json.dumps(STATE)); st['agency'] = 'A Rather Long Agency Name Co'
         link = ev(LC, ['shareUrl', URL.rstrip('/'), '/test', st])
-        check(link.startswith(URL.rstrip('/') + '/test/a-rather-long-agency-name-co#c='), f'{tag}: test-address link: {link[:70]}...')
+        check(link.startswith(URL.rstrip('/') + '/test/a-rather-long-agency-name-co?c='), f'{tag}: test-address link: {link[:70]}...')
         page.goto('about:blank')
         page.goto(link)
         page.wait_for_timeout(700)
@@ -594,6 +585,101 @@ with sync_playwright() as p:
     rp.evaluate('__game.sceneObj.open()'); rp.wait_for_timeout(100)
     check(rp.evaluate("__game.sceneObj.phase") == 'shown', 'reduced motion: the card is simply there')
     rctx.close()
+
+    # ------------------------------------------------------------------ link previews
+    # What Slack, iMessage and email are given. A preview bot fetches the link (never the part
+    # after a #), reads the tags, then fetches the picture. So: fetch as a bot, and compare the
+    # picture with the card the same link draws in the browser.
+    BOT = 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)'
+    DESC = 'The holiday card RPG nobody asked for'
+    def fetch(url):
+        req = urllib.request.Request(url.split('#', 1)[0], headers={'User-Agent': BOT})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.status, r.headers.get('Content-Type', ''), r.read()
+    def tag_of(html, attr, name):
+        m = re.search(r'<meta\s+%s="%s"\s+content="([^"]*)"' % (attr, re.escape(name)), html)
+        return m.group(1).replace('&quot;', '"').replace('&lt;', '<').replace('&gt;', '>').replace('&amp;', '&') if m else None
+    def read_png(buf):
+        assert buf[:8] == b'\x89PNG\r\n\x1a\n'
+        at, w, h, ch, idat = 8, 0, 0, 3, b''
+        while at < len(buf):
+            n, kind = struct.unpack('>I4s', buf[at:at + 8]); body = buf[at + 8:at + 8 + n]
+            if kind == b'IHDR': w, h = struct.unpack('>II', body[:8]); ch = 4 if body[9] == 6 else 3
+            if kind == b'IDAT': idat += body
+            at += 12 + n
+        raw, row = zlib.decompress(idat), w * ch
+        return w, h, ch, [raw[y * (row + 1) + 1:(y + 1) * (row + 1)] for y in range(h)]
+    CARD_PX = """async () => {
+      const V = await import('/js/cardview.js');
+      const cv = V.cardCanvas(__game.state);
+      return { w: cv.width, h: cv.height, d: Array.from(cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data) };
+    }"""
+    pctx = b.new_context(viewport={'width': 390, 'height': 740}, has_touch=True, is_mobile=True, device_scale_factor=2)
+    pp = pctx.new_page()
+    pp.on('pageerror', lambda e: errors.append('preview pageerror: ' + str(e)))
+    pp.on('console', lambda m: errors.append('preview console: ' + m.text) if m.type == 'error' else None)
+    pp.goto(URL); pp.wait_for_timeout(400)
+    base = URL.rstrip('/')
+    general_title = tag_of(fetch(base + '/test')[2].decode(), 'property', 'og:title')
+
+    def preview(tag, st, want_title, slug):
+        link = pp.evaluate(LC, ['shareUrl', base, '/test', st])
+        check(link.startswith(f'{base}/test/{slug}?c=') and '#' not in link, f'preview {tag}: the link is /test/{slug}?c=CODE')
+        status, ctype, body = fetch(link)
+        html = body.decode()
+        check(status == 200 and 'text/html' in ctype, f'preview {tag}: the link answers a bot with the page ({status})')
+        check(tag_of(html, 'property', 'og:title') == want_title and tag_of(html, 'name', 'twitter:title') == want_title, f"preview {tag}: title is \"{want_title}\" ({tag_of(html, 'property', 'og:title')})")
+        check(tag_of(html, 'property', 'og:description') == DESC and tag_of(html, 'name', 'twitter:card') == 'summary_large_image', f'preview {tag}: description and large-image card as approved')
+        img = tag_of(html, 'property', 'og:image')
+        check(img and img.startswith(base + '/api/card-image?c=') and img == tag_of(html, 'name', 'twitter:image'), f'preview {tag}: the picture address is absolute and is this card')
+        istatus, itype, ibody = fetch(img)
+        w, h, ch, rows = read_png(ibody)
+        check(istatus == 200 and itype == 'image/png' and (w, h) == (1200, 630), f'preview {tag}: the picture is a 1200x630 PNG ({istatus} {itype} {w}x{h})')
+        # the same link in a browser: the card it shows is the card in the picture, pixel for pixel
+        pp.goto('about:blank'); pp.goto(link); pp.wait_for_timeout(700)
+        check(pp.evaluate('__game.scene') == 'card' and pp.evaluate('__game.sceneObj.received') and pp.evaluate('__game.sceneObj.phase') == 'envelope', f'preview {tag}: the link opens on the envelope')
+        check(pp.evaluate('__game.state.agency') == st.get('agency') and pp.evaluate('JSON.stringify(__game.state.card)') == json.dumps(st['card'], separators=(',', ':')), f'preview {tag}: the link opens this card')
+        check(pp.evaluate(LC, ['envelopeText', st.get('agency')]) == want_title, f'preview {tag}: the title is the line on the envelope')
+        cpx = pp.evaluate(CARD_PX)
+        ox, oy, off, worst = (1200 - cpx['w'] * 5) // 2, (630 - cpx['h'] * 5) // 2, 0, 0
+        for y in range(cpx['h']):
+            for x in range(cpx['w']):
+                i = (y * cpx['w'] + x) * 4
+                for (dx, dy) in ((0, 0), (4, 4)):
+                    o = (ox + x * 5 + dx) * ch
+                    d = max(abs(rows[oy + y * 5 + dy][o + k] - cpx['d'][i + k]) for k in range(3))
+                    worst = max(worst, d)
+                    if d > 2: off += 1
+        check(cpx['w'] == 160 and cpx['h'] == 112 and off == 0, f'preview {tag}: the picture is the card the link shows, at 5x ({off} pixels off, worst difference {worst}/255)')
+        with open(os.path.join(SHOTS, f'c-preview-{tag}.png'), 'wb') as f: f.write(ibody)
+        return link
+
+    st_signed = dict(json.loads(json.dumps(STATE)), agency='Acme & Sons')
+    signed_link = preview('signed', st_signed, 'Happy holidays from ACME & SONS', 'acme-sons')
+    copy_card = pp.evaluate(COPYJS)
+    st_skip = dict(json.loads(json.dumps(STATE)), agency=copy_card['fromDefault'])
+    st_skip['card'] = dict(st_skip['card'], bg='city', pic='ginger', finish='gold')
+    preview('skipped', st_skip, 'Happy holidays from JASONDOTCOM.COM', 'jasondotcom')
+
+    # an old link: the code after a #. It still opens the card; a bot never sees the code, so it gets the general preview.
+    old = signed_link.replace('?c=', '#c=')
+    check(old != signed_link and '#c=' in old and '?' not in old, f'preview old: an old link looks like {old[:48]}...')
+    status, ctype, body = fetch(old)
+    html = body.decode()
+    check(status == 200 and tag_of(html, 'property', 'og:title') == general_title == 'Happy Holidays From', f"preview old: a bot is given the general title ({tag_of(html, 'property', 'og:title')})")
+    gimg = tag_of(html, 'property', 'og:image')
+    check(gimg and gimg.endswith('/preview.png') and tag_of(html, 'property', 'og:description') == DESC, f'preview old: the general picture and description ({gimg})')
+    gs, gt, gb = fetch(base + '/preview.png')
+    check(gs == 200 and gt == 'image/png' and read_png(gb)[:2] == (1200, 630), f'preview old: the general picture is there, 1200x630 ({gs} {gt})')
+    pp.goto('about:blank'); pp.goto(old); pp.wait_for_timeout(700)
+    check(pp.evaluate('__game.scene') == 'card' and pp.evaluate('__game.sceneObj.received') and pp.evaluate('__game.sceneObj.phase') == 'envelope', 'preview old: the old link still opens on the envelope')
+    check(pp.evaluate('__game.state.agency') == 'Acme & Sons' and pp.evaluate('JSON.stringify(__game.state.card)') == json.dumps(st_signed['card'], separators=(',', ':')), 'preview old: the old link still opens the same card')
+    # anything that isn't a card never breaks the page or the picture
+    status, ctype, body = fetch(base + '/test/acme?c=not-a-card')
+    check(status == 200 and tag_of(body.decode(), 'property', 'og:title') == 'Happy Holidays From', 'preview: a link with a bad code is still the game page, general preview')
+    bs, bt, bb = fetch(base + '/api/card-image?c=not-a-card')
+    check(bs == 200 and bt == 'image/png' and bb == gb, 'preview: a bad code gets the general picture')
+    pctx.close()
     b.close()
 
 if server: server.shutdown()

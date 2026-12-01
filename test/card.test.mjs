@@ -6,7 +6,7 @@ import {
   riseY, CARD_W, CARD_H,
 } from '../public/js/logic-card.js';
 import { FONTS, measure, covers, cardLayout, popSpot } from '../public/js/cardview.js';
-import { createState, toLink, fromLink } from '../public/js/state.js';
+import { createState, toLink, toQuery, fromLink } from '../public/js/state.js';
 import { CARD } from '../public/data/card.js';
 import { COPY } from '../public/data/copy.js';
 import { SONG } from '../public/data/song.js';
@@ -77,11 +77,11 @@ ok(homeUrl('https://x.com', '/test') === 'https://x.com/test', 'home: origin + /
 ok(homeUrl('https://x.com/', '/') === 'https://x.com/' && homeUrl('https://x.com', undefined) === 'https://x.com/', 'home: no double slash, missing base is /');
 {
   const s = fullState({ agency: 'Acme & Sons' });
-  ok(shareUrl('https://x.com', '/test', s) === 'https://x.com/test/acme-sons' + toLink(s), 'share: /test/acme-sons#c=...');
-  ok(shareUrl('https://x.com', '/', s) === 'https://x.com/acme-sons' + toLink(s), 'share: base / gives one slash');
-  ok(shareUrl('https://x.com/', '/test/', s) === 'https://x.com/test/acme-sons' + toLink(s), 'share: trailing slashes never doubled');
+  ok(shareUrl('https://x.com', '/test', s) === 'https://x.com/test/acme-sons' + toQuery(s), 'share: /test/acme-sons?c=...');
+  ok(shareUrl('https://x.com', '/', s) === 'https://x.com/acme-sons' + toQuery(s), 'share: base / gives one slash');
+  ok(shareUrl('https://x.com/', '/test/', s) === 'https://x.com/test/acme-sons' + toQuery(s), 'share: trailing slashes never doubled');
   const n = fullState({ agency: DEF });
-  ok(shareUrl('https://x.com', '/', n) === 'https://x.com/jasondotcom' + toLink(n), 'share: signed with the default -> /jasondotcom');
+  ok(shareUrl('https://x.com', '/', n) === 'https://x.com/jasondotcom' + toQuery(n), 'share: signed with the default -> /jasondotcom');
   ok(fromLink(shareUrl('https://x.com', '/', n)).agency === DEF, 'share: the default name travels in the link');
 }
 for (const name of ['Acme', 'The Very Long Name Agcy', "O'Brien & Sons", 'Café Müller & Co.', '東京デザイン', 'Ağ & Ως', '😀 Emoji Co', 'a/b?c#d=e%f+g']) {
@@ -89,9 +89,11 @@ for (const name of ['Acme', 'The Very Long Name Agcy', "O'Brien & Sons", 'Café 
   const link = toLink(s);
   ok(/^#c=[A-Za-z0-9_-]+$/.test(link), `link is url-safe for ${name}`);
   ok(eq(fromLink(link), s), `state round-trips through the link: ${name}`);
+  ok(/^\?c=[A-Za-z0-9_-]+$/.test(toQuery(s)) && eq(fromLink(toQuery(s)), s) && toQuery(s).slice(3) === link.slice(3), `the ?c= form carries the same code: ${name}`);
+  ok(eq(fromLink('https://happyholidaysfrom.com/test/' + slugFor(name) + link), s), `an old #c= link still opens: ${name}`);
   for (const base of ['/', '/test']) {
     const url = shareUrl('https://happyholidaysfrom.com', base, s);
-    const prefix = 'https://happyholidaysfrom.com' + (base === '/' ? '' : base) + '/' + slugFor(name) + '#c=';
+    const prefix = 'https://happyholidaysfrom.com' + (base === '/' ? '' : base) + '/' + slugFor(name) + '?c=';
     ok(url.startsWith(prefix) && eq(fromLink(url), s), `share URL round-trips (${base}): ${name}`);
   }
 }

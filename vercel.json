@@ -1,8 +1,35 @@
 {
   "outputDirectory": "public",
-  "redirects": [{ "source": "/", "destination": "/soon.html", "permanent": false }],
+  "redirects": [
+    {
+      "source": "/",
+      "destination": "/soon.html",
+      "permanent": false
+    }
+  ],
   "rewrites": [
-    { "source": "/test", "destination": "/index.html" },
-    { "source": "/test/:from", "destination": "/index.html" }
-  ]
+    {
+      "source": "/test/:from",
+      "has": [
+        {
+          "type": "query",
+          "key": "c"
+        }
+      ],
+      "destination": "/api/card-page"
+    },
+    {
+      "source": "/test",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/test/:from",
+      "destination": "/index.html"
+    }
+  ],
+  "functions": {
+    "api/card-page.js": {
+      "includeFiles": "public/index.html"
+    }
+  }
 }

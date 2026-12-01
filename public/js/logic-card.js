@@ -3,7 +3,7 @@
 // No DOM, no canvas: node can import this (test/card.test.mjs).
 import { CARD, CARD_W, CARD_H, lineKey } from '../data/card.js';
 import { COPY } from '../data/copy.js';
-import { toLink } from './state.js';
+import { toQuery } from './state.js';
 
 export const MAX_AGENCY = 28;
 export { CARD_W, CARD_H };
@@ -152,10 +152,11 @@ export function homeUrl(origin, basePath = '/') {
   const base = String(basePath || '/');
   return String(origin || '').replace(/\/+$/, '') + (base.startsWith('/') ? base : '/' + base);
 }
-// The link someone is sent: origin + basePath + '/' + slug + '#c=...'.
+// The link someone is sent: origin + basePath + '/' + slug + '?c=...'. The code is in the query
+// (not after a #) so the server sees it and the link previews as this card. See api/card-page.js.
 export function shareUrl(origin, basePath, state) {
   const root = homeUrl(origin, basePath).replace(/\/+$/, '');
-  return root + '/' + slugFor(state && state.agency) + toLink(state);
+  return root + '/' + slugFor(state && state.agency) + toQuery(state);
 }
 
 // ---- how you played ----------------------------------------------------------------

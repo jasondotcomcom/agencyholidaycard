@@ -229,7 +229,8 @@ function preset(level) {
 
 const params = new URLSearchParams(location.search);
 const skip = params.get('skip');
-const linked = fromLink(location.hash);
+// A card link: the code is in the query (?c=) since 1 Dec; older links carry it after the # and still open.
+const linked = fromLink(location.search) || fromLink(location.hash);
 if (linked) {
   // Opened from a card link: show that card. The card scene handles its own tap to open.
   game.state = Object.assign(createState({ axes: AXES }), linked);

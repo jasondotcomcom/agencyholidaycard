@@ -23,7 +23,13 @@ A scene is an object with `name`, and any of: `enter()`, `exit()`, `update(dt, n
 { agency, party[4], bench[2], taste{tone,era,volume,about}, loot[], cons{concept,construction,consensus},
   card{ bg, pic, line, finish, crooked[], tweaks[] } }
 ```
-`toLink(state)` / `fromLink(link)` turn it into `#c=...` and back.
+`linkCode(state)` is the card's code (base64url JSON). `toQuery(state)` is `?c=CODE`, the shape every new link has; `toLink(state)` is the old `#c=CODE`. `fromLink(link)` reads either, `fromCode(code)` reads a bare code.
+
+## Link previews (1 Dec)
+- `server/preview.js`: a code -> the state, the preview title (`envelopeText`), and the 1200x630 PNG. It runs `public/js/cardview.js` unchanged on `server/softcanvas.js` (a tiny canvas: fillRect, drawImage, pixel reads), so the picture is the card. `server/png.js` writes the PNG.
+- `api/card-page.js`: the game page with that card's `og:title` / `og:image`. `vercel.json` sends `/test/:from` here only when the link carries `?c=`; everything else is a plain file. `api/card-image.js`: `/api/card-image?c=CODE` -> the PNG (a bad code redirects to `/preview.png`).
+- `public/preview.png` is the general preview, drawn by `node tools/preview-image.mjs`. The `og:image` address in `index.html` is absolute and names the test domain: change it with the domain.
+- `tools/dev-server.mjs [port]` serves the site as the host does (rewrites and both functions). `tools/e2e-card.py` starts it. `node test/preview.test.mjs` checks titles, tags and pixels.
 
 ## Room and enemy data the engine reads (30 Nov)
 - `people: [{ id, x, y, dir }]` in a room: someone standing on that tile, drawn with `ART.sprite(id, dir)`, solid. Tap (or use from next to them) to talk: `ART.portrait(id)`, `COPY.people[id].name`, `COPY.people[id].line` (a list). They turn to you while talking, then back.
@@ -39,7 +45,7 @@ A scene is an object with `name`, and any of: `enter()`, `exit()`, `update(dt, n
   Besides dragging (and the arrow keys), a tap on the shredder or the pinboard (down and up on the target, `D.tapSend` / `D.tapTarget`, margin `TAP_MARGIN`) sends the ready note there: it flies `TOSS_TIME` (0.2 s) on an arc, then lands exactly like a drop, judged at the tap's time (touch-down for a quick tap, lift for a long press). With no note ready a tap on a target does nothing. The first-note hint (`D.hintDue`) plays unless that note was moved or sent; none with reduced motion.
 - **Construction** (`construct.js`, B): `new ConstructScene(game, after)`, static `won(state)`. On finish: fill `state.card` (`bg`, `pic`, `line` index, `finish`, `crooked`), set `state.cons.construction = true`, `audio.unlockLayer('construction')`, show `COPY.construction.win`, then `after()`. A's room code starts it when a boss thing has `scene: 'construct'`.
 - **Card drawing** (`cardview.js`, C): `drawCardArt(ctx, state, x, y, scale, now)` draws the 160x112 card at CSS x,y at a whole-number scale. B uses it for the live card during Construction. A uses it on the boardroom screen and in the panel. It must draw sensibly when parts of `state.card` are still null (blank card, then whatever is chosen so far).
-- **Card scene** (`cardscene.js`, C): `new CardScene(game, { received })`. A's ending calls `game.startCard()`; A's boot calls `game.startCard({ received: true })` when the page opens with a `#c=` link (after putting the decoded state in `game.state`).
+- **Card scene** (`cardscene.js`, C): `new CardScene(game, { received })`. A's ending calls `game.startCard()`; A's boot calls `game.startCard({ received: true })` when the page opens with a card link (`?c=`, or an old `#c=`) (after putting the decoded state in `game.state`).
 - **Layers**: `audio.unlockLayer(name)`; names are in `SONG.layerOrder`. The `card` layer is unlocked by the card scene.
 
 ## Checks everyone runs

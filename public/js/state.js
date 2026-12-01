@@ -31,19 +31,35 @@ const b64urlDecode = (s) => {
   return new TextDecoder().decode(bytes);
 };
 
-// State -> "#c=<base64url JSON>"
-export function toLink(state) {
-  return '#c=' + b64urlEncode(JSON.stringify(state));
+// The card's code: the whole state as base64url JSON. Everything a card is travels in it.
+export function linkCode(state) {
+  return b64urlEncode(JSON.stringify(state));
 }
-
-// "#c=..." (or a full URL containing it) -> state, or null if it isn't one.
-export function fromLink(link) {
-  const m = /[#&]c=([A-Za-z0-9_-]+)/.exec(String(link || ''));
-  if (!m) return null;
+// A code -> state, or null if it isn't one.
+export function fromCode(code) {
+  if (typeof code !== 'string' || !/^[A-Za-z0-9_-]+$/.test(code)) return null;
   try {
-    const s = JSON.parse(b64urlDecode(m[1]));
-    return s && typeof s === 'object' ? s : null;
+    const s = JSON.parse(b64urlDecode(code));
+    return s && typeof s === 'object' && !Array.isArray(s) ? s : null;
   } catch {
     return null;
   }
+}
+
+// State -> "?c=<code>": how a card is shared since 1 Dec. It sits in the query so the server can
+// read it and give the link its own preview (title and picture) in Slack, iMessage and email.
+export function toQuery(state) {
+  return '?c=' + linkCode(state);
+}
+
+// State -> "#c=<code>": the first link shape. Nothing makes these any more, but every one already
+// sent still opens (fromLink reads both).
+export function toLink(state) {
+  return '#c=' + linkCode(state);
+}
+
+// "?c=...", "#c=..." (or a full URL containing either) -> state, or null if it isn't one.
+export function fromLink(link) {
+  const m = /[#&?]c=([A-Za-z0-9_-]+)/.exec(String(link || ''));
+  return m ? fromCode(m[1]) : null;
 }

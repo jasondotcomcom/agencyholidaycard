@@ -6,7 +6,7 @@ For a fresh Claude session picking this up. Read `docs/rulebook.md` first, then 
 - Code: GitHub `jasondotcomcom/agencyholidaycard`, branch `main`. Static site in `public/`, no build step.
 - Live test: `https://agencyholidaycard.vercel.app/test` (Vercel project `agencyholidaycard`, team `jason-pickars-projects`). Pushing `main` deploys it. The front page `/` redirects to a holding page, `public/soon.html`, until Jason says "push it".
 - The game is "Happy Holidays From". Planned domain `happyholidaysfrom.com`: available, NOT bought. Do not buy it without asking him.
-- `docs/interfaces.md`: which engine file does what. Checks: `node tools/check-data.mjs`, `node test/{logic,battle,drag,card}.test.mjs`, and the Playwright playthroughs `tools/e2e.py`, `e2e-drag.py`, `e2e-card.py`, `e2e-room.py` (phone sizes). `e2e.py` and `e2e-drag.py` need a server that sends `/test` and `/test/*` to `index.html`; `e2e-card.py` and `e2e-room.py` start their own.
+- `docs/interfaces.md`: which engine file does what. Checks: `node tools/check-data.mjs`, `node test/{logic,battle,drag,card,preview}.test.mjs`, and the Playwright playthroughs `tools/e2e.py`, `e2e-drag.py`, `e2e-card.py`, `e2e-room.py` (phone sizes). `e2e.py` and `e2e-drag.py` need a server that sends `/test` and `/test/*` to `index.html` (`node tools/dev-server.mjs 8765` / `8766` does); `e2e-card.py` and `e2e-room.py` start their own.
 
 ## What's built and live
 The whole game, first tap to finished card, plus everything from 30 Nov:
@@ -87,8 +87,15 @@ Jason loved everything, then killed everything, and got the same three card line
 - **Drawing a background: what the layout needs.** `safeBox` reads the art. Keep the top decoration above row 12, give the bottom a clear edge around rows 100 to 104, keep the bottom corners close in colour to the middle, and keep any pattern faint and scattered, or `test/card.test.mjs` fails. That test now takes about three minutes (nine times the combinations).
 - Not yet seen by Jason on his phone. The 32-pixel pictures draw at 1x on most cards, so they sit smaller than the team does.
 
+### 3f. Link previews (1 Dec, live on the test address)
+- **Every link** has a designed preview: `public/preview.png` (title, blank, the six), title "Happy Holidays From", description "The holiday card RPG nobody asked for" (Jason's line, approved exactly, no full stop). Redraw the picture with `node tools/preview-image.mjs`.
+- **A card link previews as itself**: title "Happy holidays from ACME" (the envelope line; a skipped signature reads JASONDOTCOM.COM), picture the sender's card at 5x on the dark background. The description stays the same.
+- **The link changed shape**: `/test/acme-sons?c=CODE` (was `#c=CODE`). Jason agreed first. Old `#c=` links still open the same card; a bot never sees what follows a `#`, so they get the general preview.
+- How it's built and checked: `docs/interfaces.md`, "Link previews". New checks: `node test/preview.test.mjs`, and the preview section at the end of `tools/e2e-card.py`.
+- Names in other scripts (e.g. 東京デザイン) draw as hollow boxes in the preview picture only: the server has no system font. The card on the page is unaffected.
+- When the game moves to its real domain: change the absolute `og:image` address in `public/index.html`, and add the same `?c=` rewrite for `/:from` beside the one for `/test/:from` in `vercel.json`.
+
 ### 4. After that
-- Link previews in Slack, iMessage and email reading "Happy holidays from Acme". Needs the card's code moved out of the `#` part of the link and a small Vercel function. About half a day.
 - **The counter (BUILT 1 Dec, waiting on a store).** Jason's words: "N holiday cards made" (written "1,204 holiday cards made"; `COPY.card.made`). It sits in gold above the made-by line under every card. Finishing and signing your own card adds one (`POST /api/count`, once per card, one per address every 20 seconds); opening a card someone sent only reads it. `api/count.js` keeps one number in Redis over REST and reads `KV_REST_API_URL` / `KV_REST_API_TOKEN` (or the `UPSTASH_REDIS_REST_*` pair). Until those exist it answers 503 and the game shows no count. No request is made on a local address unless a test sets `window.__countUrl`. Checks: `node test/count.test.mjs`. STILL NEEDED: a Redis store connected to the Vercel project (Jason has to add it), and resetting the number to zero before launch since test plays count.
 - `public/soon.html` still says Agency Holiday Card. Jason asked for test address only so far.
 - Open the real domain: buy it (ask first), add a `/:from` rewrite, take down the holding page when he says "push it".
