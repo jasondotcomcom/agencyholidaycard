@@ -84,6 +84,40 @@ export const ENEMIES = {
     timeout: ['gotasec.timeout'],
   },
 
+  // Got-a-sec again, in the studio. Same sprite, new fight. Names and lines approved 30 Nov. No loot.
+  followup: {
+    sprite: 'gotasec',
+    name: 'FOLLOWING UP',
+    hp: 10,
+    clock: 60,
+    open: 'followup.open',
+    moves: [
+      { id: 'bump', name: 'Bumps The Thread', drain: 10, say: 'Bumping this.' },
+      { id: 'lastemail', name: 'Per My Last Email', drain: 15, say: 'Per my last email.' },
+      { id: 'call', name: 'Hops On A Call', drain: 20, say: 'Easier if we just hop on a call.' },
+    ],
+    win: ['followup.win'],
+    timeout: ['followup.timeout'],
+  },
+
+  // The Calendar Hold, in the boardroom. Short and sharp: thirty minutes on its clock, and its moves eat it fast.
+  // Names and lines approved 30 Nov. No loot. `penalty`: if its clock runs out, that fight starts with that many minutes less.
+  hold: {
+    sprite: 'hold',
+    name: 'CALENDAR HOLD',
+    hp: 8,
+    clock: 30,
+    open: 'hold.open',
+    moves: [
+      { id: 'recurring', name: 'Recurring', drain: 10, say: 'This repeats weekly.' },
+      { id: 'optional', name: 'Optional Attendee', drain: 5, say: 'You\'re optional. Come anyway.' },
+      { id: 'over', name: 'Runs Over', drain: 15, say: 'We\'re at time. Two more things.' },
+    ],
+    win: ['hold.win'],
+    timeout: ['hold.timeout'],
+    penalty: { fight: 'committee', minutes: 15 },
+  },
+
   // The final boss, in three forms. Each form is fought in turn; the clock carries over.
   // A move with `tweak` changes the card if it isn't blocked (each tweak can only happen once;
   // if it already happened, the move just drains). Tweaks are recorded in state.card.tweaks.

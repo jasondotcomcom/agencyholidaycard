@@ -8,20 +8,23 @@ import { ROOM as BOARDROOM } from '../data/rooms/boardroom.js';
 import { audio } from './audio.js';
 import { input } from './input.js';
 import { createState, toLink, fromLink } from './state.js';
-import { newRun, basePathOf } from './logic.js';
+import { newRun, basePathOf, penaltyFor } from './logic.js';
 import { initScreen, resize, screen, beginFrame, resetButtons, hotspot, C, reducedMotion, windowBox, ui } from './render.js';
 import { Dialogue } from './dialogue.js';
 import { RoomScene } from './room.js';
 import { TitleScene } from './menus.js';
 import { ConceptFight } from './fight-concept.js';
-import { GotasecFight } from './fight-gotasec.js';
+import { SideFight } from './fight-gotasec.js';
+import { ENEMIES } from '../data/battles.js';
 import { CommitteeFight } from './fight-committee.js';
 import { EndingScene } from './ending.js';
 import { consShown } from './card.js';
 import { ConstructScene } from './construct.js';
 import { CardScene } from './cardscene.js';
 
-const FIGHTS = { concept: ConceptFight, gotasec: GotasecFight, committee: CommitteeFight };
+const FIGHTS = { concept: ConceptFight, committee: CommitteeFight };
+// Any other ENEMIES id is a side fight (gotasec, followup, hold...).
+const isSide = (id) => !FIGHTS[id] && !!ENEMIES[id] && !ENEMIES[id].forms;
 const ROOMS = { bullpen: BULLPEN, studio: STUDIO, boardroom: BOARDROOM };
 const TRANS = 0.5; // seconds for a full screen transition
 
@@ -33,6 +36,8 @@ const game = {
   state: createState({ axes: AXES }),
   // How you played (perfects, ideas kept/killed, tweaks blocked). Not state: never in the link.
   run: newRun(),
+  // Side fights that are over: { enemyId: 'win' | 'timeout' }. Not state: never in the link.
+  sides: {},
   // Where the game is served: '/test' under /test and /test/<from>, otherwise '/'. No trailing slash.
   basePath: basePathOf(location.pathname),
   dialogue: null,
@@ -78,12 +83,12 @@ const game = {
   startEnding() { this.transition(() => this.setScene(new EndingScene(this))); },
   returnToRoom() { this.transition(() => this.setScene(this.room)); },
 
-  fightWon(id) { return FIGHTS[id] ? FIGHTS[id].won(this.state) : false; },
+  fightWon(id) { return FIGHTS[id] ? FIGHTS[id].won(this.state) : isSide(id) ? SideFight.won(this.state, this.sides, id) : false; },
   fightIntro(id) { return FIGHTS[id] && FIGHTS[id].intro ? FIGHTS[id].intro() : []; },
   startFight(id, after) {
     const F = FIGHTS[id];
-    if (!F) return;
-    this.transition(() => this.setScene(new F(this, after)));
+    if (F) this.transition(() => this.setScene(new F(this, after)));
+    else if (isSide(id)) this.transition(() => this.setScene(new SideFight(this, id, after)));
   },
   startEncounter(id, after) {
     audio.stinger('encounter');
@@ -211,6 +216,7 @@ if (linked) {
   // Opened from a card link: show that card. The card scene handles its own tap to open.
   game.state = Object.assign(createState({ axes: AXES }), linked);
   game.run = newRun();
+  game.sides = {};
   game.startCard({ received: true });
 } else if (skip === 'room') {
   preset(0);
@@ -234,6 +240,8 @@ requestAnimationFrame(frame);
 window.__game = {
   get state() { return game.state; },
   get run() { return game.run; },
+  // Side fights that are over: { enemyId: 'win' | 'timeout' }.
+  get sides() { return game.sides; },
   get basePath() { return game.basePath; },
   get scene() { return game.scene ? game.scene.name : null; },
   get sceneObj() { return game.scene; },
@@ -273,11 +281,17 @@ window.__game = {
     pick(job) { const r = game.room && game.room.recruits.find((q) => q.job === job); return r ? game.room.pick(r) : false; },
     recruit(job) { const r = game.room && game.room.recruits.find((q) => q.job === job); return r ? game.room.join(r) : false; },
     tapTile(x, y) { return game.room ? game.room.tapTile(x, y) : false; },
+    // The tiles a tap on x,y would walk, without walking them.
+    plan(x, y) { return game.room ? game.room.tapTile(x, y, true) : null; },
     // Answer/tap instantly in the current fight (not judged on the beat).
     winFight() {
       const s = game.scene;
       if (s && s.hp !== undefined) { s.hp = 1; if (s.answer) s.answer(true, audio.nearestBeat().t); else s.hit(audio.nearestBeat().t); }
     },
+    // Mark a side fight over without playing it ('win' or 'timeout'); null clears it.
+    setSide(id, result) { if (result) game.sides[id] = result; else delete game.sides[id]; },
+    // The minutes the Committee (or any fight) would start down, and its opening clock.
+    penalty(id = 'committee') { return penaltyFor(game.sides, ENEMIES, id); },
     finishDialogue() { let n = 0; while (game.dialogue.active && n++ < 100) { game.dialogue.advance(); } },
     unlockAudio,
   },

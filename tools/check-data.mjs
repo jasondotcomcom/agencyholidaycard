@@ -6,6 +6,8 @@ import { ROOM as BOARD } from '../public/data/rooms/boardroom.js';
 import * as ART from '../public/data/art.js';
 import { COPY } from '../public/data/copy.js';
 import { IDEAS, AXES } from '../public/data/ideas.js';
+import { ENEMIES } from '../public/data/battles.js';
+const at = (path) => path.split('.').reduce((o, k) => (o == null ? o : o[k]), COPY);
 let bad = 0; const fail = (m) => { bad++; console.log('FAIL', m); };
 const sum = (n) => n.reduce((a, [, l]) => a + l, 0);
 const chk = (t, where) => { if (t.kind === 'drums') return; const sets = Array.isArray(t.notes) ? { all: t.notes } : t.notes;
@@ -23,6 +25,14 @@ for (const r of ROOM.recruits || []) if (solid(r.x, r.y)) fail('recruit on solid
 if (ROOM.start && solid(ROOM.start.x, ROOM.start.y)) fail(ROOM.id + ' start is solid');
 for (const t of ROOM.things) { if (t.copy && !COPY[t.copy]) fail(`no copy ${t.copy}`); if (t.loot && !ART.ICONS[t.loot]) fail('no loot icon ' + t.loot); if (t.loot && !COPY.loot[t.loot]) fail('no loot name ' + t.loot); if (t.openTile && !ART.TILES[t.openTile]) fail('no openTile');
   if (!t.tiles.some(([x, y]) => [[1,0],[-1,0],[0,1],[0,-1]].some(([a, b]) => !solid(x + a, y + b)))) fail(`${t.id} can't be reached`); }
+const stand = new Set((ROOM.people || []).map((q) => q.x + ',' + q.y));
+for (const q of ROOM.people || []) { if (solid(q.x, q.y)) fail(`${q.id} stands on solid`); if (!ART.PEOPLE.includes(q.id)) fail('no art for ' + q.id); const c = COPY.people && COPY.people[q.id]; if (!c || !c.name || !Array.isArray(c.line)) fail('no words for ' + q.id);
+  if (!ROOM.recruits && q.x === ROOM.start.x && q.y === ROOM.start.y) fail(q.id + ' stands on the start'); }
+for (const t of ROOM.things) if (t.marker && !ART.ICONS[t.marker]) fail('no marker icon ' + t.marker);
+// every wanderer: its fight exists, and its whole loop is open floor that no standing person is on
+for (const n of ROOM.npcs) if (n.kind === 'wander') { const E = ENEMIES[n.encounter]; if (!E) fail('no enemy ' + n.encounter); else { for (const pth of [E.open, ...(E.win || []), ...(E.timeout || [])]) if (!at(pth)) fail(`no copy ${pth}`); }
+  for (let i = 0; i < n.loop.length; i++) { let [x, y] = n.loop[i]; const [tx, ty] = n.loop[(i + 1) % n.loop.length]; if (x !== tx && y !== ty) fail(`${n.id} loop has a diagonal`);
+    do { if (solid(x, y)) fail(`${n.id} loop blocked at ${x},${y}`); if (stand.has(x + ',' + y)) fail(`${n.id} loop walks through someone at ${x},${y}`); if (x === tx && y === ty) break; x += Math.sign(tx - x); y += Math.sign(ty - y); } while (true); } }
 for (const n of ROOM.npcs) { if (n.loop) for (const [x, y] of n.loop) if (solid(x, y)) fail(`npc loop corner ${x},${y} solid`); if (n.x !== undefined && solid(n.x, n.y)) fail(`${n.id} stands on solid`); }
 // loop edges walkable
 const g = ROOM.npcs.find((n) => n.loop); if (g) for (let i = 0; i < g.loop.length; i++) { let [x, y] = g.loop[i]; const [tx, ty] = g.loop[(i + 1) % g.loop.length];
@@ -34,7 +44,8 @@ open = 0; for (let y = 0; y < ROOM.h; y++) for (let x = 0; x < ROOM.w; x++) if (
 const pal = ART.PALETTE; const rowsOk = (rows, w, h, name) => { if (rows.length !== h) fail(`${name} has ${rows.length} rows`); rows.forEach((r, i) => { if (r.length !== w) fail(`${name} row ${i} is ${r.length} wide`); for (const ch of r) if (!(ch in pal)) fail(`${name} uses unknown colour ${ch}`); }); };
 for (const [id, rows] of Object.entries(ART.TILES)) rowsOk(rows, 16, 16, 'tile ' + id);
 for (const [id, rows] of Object.entries(ART.ICONS)) rowsOk(rows, 16, 16, 'icon ' + id);
-for (const id of [...ART.JOBS, 'gotasec']) for (const d of ['down', 'up', 'left', 'right']) for (const f of [0, 1]) rowsOk(ART.sprite(id, d, f), 16, 24, `sprite ${id} ${d} ${f}`);
+for (const id of [...ART.JOBS, 'gotasec', ...ART.PEOPLE, 'hold']) for (const d of ['down', 'up', 'left', 'right']) for (const f of [0, 1]) rowsOk(ART.sprite(id, d, f), 16, 24, `sprite ${id} ${d} ${f}`);
+for (const id of [...ART.JOBS, 'gotasec', ...ART.PEOPLE, 'hold']) rowsOk(ART.portrait(id), 32, 32, 'portrait ' + id);
 for (const [id, b] of Object.entries(ART.BIG)) b.frames.forEach((f, i) => rowsOk(f, b.w, b.h, `big ${id} ${i}`));
 for (const j of ART.JOBS) { if (!COPY.jobs[j]) fail('no job copy ' + j); if (!COPY.bench[j]) fail('no bench copy ' + j); }
 for (const i of IDEAS) for (const [a, v] of Object.entries(i.tags)) if (!AXES[a] || !AXES[a].includes(v)) fail('bad tag ' + i.text);
@@ -43,7 +54,7 @@ for (const i of IDEAS) for (const [a, v] of Object.entries(i.tags)) if (!AXES[a]
 {
   const rooms = [BULLPEN, STUDIO, BOARD];
   for (const R of rooms) {
-    const people = new Set((R.recruits || []).map((r) => r.x + ',' + r.y));
+    const people = new Set([...(R.recruits || []), ...(R.people || [])].map((r) => r.x + ',' + r.y));
     const sol = (x, y) => x < 0 || y < 0 || x >= R.w || y >= R.h || !!(R.legend[R.map[y][x]] || {}).solid || people.has(x + ',' + y);
     const comps = new Map(); let id = 0;
     for (let y = 0; y < R.h; y++) for (let x = 0; x < R.w; x++) {
@@ -59,5 +70,7 @@ for (const i of IDEAS) for (const [a, v] of Object.entries(i.tags)) if (!AXES[a]
     }
   }
 }
+{ const hold = BOARD.npcs.find((n) => n.id === 'hold'); const on = new Set(); if (hold) for (let i = 0; i < hold.loop.length; i++) { let [x, y] = hold.loop[i]; const [tx, ty] = hold.loop[(i + 1) % hold.loop.length]; while (x !== tx || y !== ty) { on.add(x + ',' + y); x += Math.sign(tx - x); y += Math.sign(ty - y); } }
+  for (const k of ['2,5', '8,5']) if (!on.has(k)) fail('the Hold does not pass the way in at ' + k); }
 console.log(bad ? `${bad} problems` : `data ok: ${open} walkable tiles, ${IDEAS.length} ideas, ${TOTAL_STEPS} steps`);
 process.exit(bad ? 1 : 0);

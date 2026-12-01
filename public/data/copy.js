@@ -73,6 +73,27 @@ export const COPY = {
     after: 'Great sync.',   // what he says if you talk to him once it's over
   },
 
+  // ---- the people who stand in the studio and the boardroom. All approved 30 Nov. ----
+  people: {
+    producer: { name: 'Producer', line: ['We\'re fine on time. Don\'t look at the clock.'] },
+    intern:   { name: 'Intern',   line: ['I was told to watch the printer. Nobody said for how long.'] },
+    it:       { name: 'IT',       line: ['Try HDMI 2. No, the other HDMI 2.'] },
+    catering: { name: 'Catering', line: ['These are for the two o\'clock.'] },
+  },
+
+  // Got-a-sec's second go, in the studio. Approved 30 Nov. No `after` line: when it's over he leaves.
+  followup: {
+    open: 'Just following up.',
+    win: 'Good catch-up. Same time tomorrow?',
+    timeout: 'That\'s time. He\'s put a hold on your calendar.',
+  },
+  // The Calendar Hold, in the boardroom. Approved 30 Nov.
+  hold: {
+    open: 'HOLD: 30 MIN.',
+    win: 'Declined.',
+    timeout: 'It ran over. Of course it did.',
+  },
+
   boss: {
     name: 'THE BRAINSTORM',
     intro: [
@@ -101,6 +122,8 @@ export const COPY = {
   studioShelves: ['Paper in every weight. Somebody labelled them all "nice".'],
   studioBackdrop: ['The photo backdrop. Last used for the 2019 card.'],
   studioLightbox: ['The lightbox is still warm.'],
+  studioPaper: ['Seamless paper. There\'s a seam.'],   // approved 30 Nov
+  studioStools: ['The stool is adjustable. It has chosen a height.'],   // approved 30 Nov
   studioPrinter: ['The printer. PC LOAD LETTER.', 'Nobody knows what that means.'],
   construction: {
     name: 'THE DEADLINE',
@@ -112,6 +135,7 @@ export const COPY = {
   },
 
   // ---- the boardroom: Consensus ----
+  boardCart: ['One sandwich left. Egg salad.'],   // approved 30 Nov
   boardScreen: ['The card, forty feet wide.', 'Everyone has thoughts.'],
   consensus: {
     intro: ['Everyone is in the room.', 'Everyone has to agree.'],

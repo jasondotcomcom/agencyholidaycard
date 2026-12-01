@@ -2,6 +2,8 @@
 #   python3 tools/e2e.py            (expects public/ served on :8765)
 import json, os, sys, time
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from e2e_dodge import wait_safe
 
 URL = os.environ.get('AHC_URL', 'http://localhost:8765/')
 SHOTS = os.path.join(os.path.dirname(__file__), '..', 'shots')
@@ -327,9 +329,14 @@ with sync_playwright() as p:
     x, y = tile_css(10, 1); tap(x, y)
     check(wait('__game.dialogue.active', 8) and ev('__game.dialogue.current.text').startswith("The elevator. It won't"), 'studio elevator refuses before Construction')
     clear_dialogue()
-    # The Deadline: the clock on the wall starts Construction (stub until Agent B's lands).
-    x, y = tile_css(4, 1); tap(x, y)
-    check(wait('__game.dialogue.active', 8) and ev('__game.dialogue.current.text') == 'The clock on the wall is very loud.', 'deadline intro from construction.intro')
+    # The wall clock is only decoration now: tapping it does nothing.
+    x, y = tile_css(4, 1); tap(x, y); page.wait_for_timeout(700)
+    check(not ev('__game.dialogue.active') and ev('__game.scene') == 'room', 'the wall clock does nothing')
+    # The Deadline is the work table: dodge the follow-up guy and use it.
+    check(wait_safe(ev, 5, 7), 'a clear moment to cross the studio')
+    x, y = tile_css(5, 7); tap(x, y)
+    check(wait('__game.dialogue.active', 8) and ev('__game.dialogue.current.text') == 'The clock on the wall is very loud.', 'deadline intro from construction.intro, from the table')
+    check(ev('__game.scene') == 'room' and not ev("__game.sides.followup"), 'dodged the follow-up on the way')
     clear_dialogue()
     check(wait("__game.scene === 'construct' && !__game.transitioning", 6), 'construction starts')
     page.wait_for_timeout(600)
@@ -350,7 +357,8 @@ with sync_playwright() as p:
     page.wait_for_timeout(500)
     shot('12-studio-lights-out')
 
-    # Elevator to the boardroom.
+    # Elevator to the boardroom (dodging him again).
+    check(wait_safe(ev, 10, 1), 'a clear moment to reach the elevator')
     x, y = tile_css(10, 1); tap(x, y)
     check(wait("__game.roomId === 'boardroom' && __game.scene === 'room' && !__game.transitioning", 10), 'elevator rides to the boardroom')
     page.wait_for_timeout(400)
@@ -358,12 +366,25 @@ with sync_playwright() as p:
     x, y = tile_css(10, 1); tap(x, y)
     check(wait('__game.dialogue.active', 8) and 'Nobody leaves' in ev('__game.dialogue.current.text'), 'boardroom elevator refuses before Consensus')
     clear_dialogue()
-    # The Committee.
-    x, y = tile_css(5, 4); tap(x, y)
+    # The Calendar Hold: stand in its way and fight it (on the beat, as above). Then it is gone.
+    ev('__game.debug.warp(5,3,"left")')
+    check(wait("__game.scene === 'battle:hold'", 20), 'the Hold catches you')
+    wait('!__game.transitioning', 3)
+    check(wait("__game.sceneObj.phase === 'choose'", 8), 'hold: opening line, then choose')
+    fight(lambda k: True)
+    hl = log()
+    check(hl[-1]['result'] == 'win' and ev('__game.sides.hold') == 'win', 'the Hold is beaten')
+    p_before_committee += sum(1 for e in hl if e['kind'] == 'party' and e['perfect']) + sum(1 for e in hl if e['kind'] == 'enemy' and e['blocked'] and not e['auto'])
+    clear_dialogue()
+    check(wait("__game.scene === 'room' && !__game.transitioning", 5), 'back in the boardroom after the Hold')
+    check(not [n for n in ev('__game.room.debugInfo().npcs') if n['id'] == 'hold'], 'the Hold is gone')
+    # The Committee: in from the end of its table.
+    x, y = tile_css(5, 5); tap(x, y)
     check(wait('__game.dialogue.active', 8) and ev('__game.dialogue.current.text') == 'Everyone is in the room.', 'committee intro')
     clear_dialogue()
     check(wait("__game.scene === 'battle:committee' && !__game.transitioning", 5), 'committee fight starts')
     check(ev('__game.sceneObj.opts.shipsAt') == 300, 'committee clock counts up to 5:00')
+    check(ev('__game.sceneObj.startClock') == 120 and ev('__game.sceneObj.clockShown') == '3:00', 'Hold beaten: the Committee opens at 3:00 (%s)' % ev('__game.sceneObj.clockShown'))
     # Don't defend the first move (the dog lands), defend the second (legal is saved), then defend everything.
     saw = {'saved': False}
     def cm_defend(k):
@@ -395,7 +416,7 @@ with sync_playwright() as p:
     check(wait('__game.exitAnnounced()', 4) and ev('__game.exitOpen()'), 'boardroom elevator opens after Consensus')
     check(wait("__game.consShown().includes('consensus')", 3), 'CONSENSUS arrives in the panel')
     page.wait_for_timeout(1600)
-    x, y = tile_css(5, 4); tap(x, y); page.wait_for_timeout(1500)
+    x, y = tile_css(5, 5); tap(x, y); page.wait_for_timeout(1500)
     check(not ev('__game.dialogue.active') and ev('__game.scene') == 'room', 'the beaten committee does nothing')
     shot('16-boardroom-after')
 

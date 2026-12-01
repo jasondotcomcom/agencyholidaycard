@@ -527,3 +527,27 @@ export function basePathOf(pathname) {
   const p = String(pathname || '/');
   return p === '/test' || p.startsWith('/test/') ? '/test' : '/';
 }
+
+// ---- side fights ------------------------------------------------------------------
+// game.sides: { [enemyId]: 'win' | 'timeout' } for every side fight that is over. Like the run,
+// never part of the card state or the link.
+export function recordSide(sides, id, result) {
+  if (sides && id && (result === 'win' || result === 'timeout')) sides[id] = result;
+  return sides;
+}
+export const sideOver = (sides, id) => !!(sides && id && sides[id]);
+// A wanderer with `after: 'leave'` is gone for good once its fight is over (win or timeout).
+export const wandererGone = (npc, sides) => !!(npc && npc.after === 'leave' && sideOver(sides, npc.encounter));
+// Minutes a fight starts down: the sum of every `penalty` aimed at it from a side fight that timed out.
+export function penaltyFor(sides, enemies, fight) {
+  let m = 0;
+  for (const [id, result] of Object.entries(sides || {})) {
+    const p = enemies && enemies[id] && enemies[id].penalty;
+    if (result === 'timeout' && p && p.fight === fight) m += Number(p.minutes) || 0;
+  }
+  return m;
+}
+// The clock a fight opens with after its penalty (never below one minute).
+export const clockAfterPenalty = (clock, minutes) => Math.max(1, clock - Math.max(0, minutes || 0));
+// A wanderer with `until: <con>` leaves the room once that Con is won, fought or not (no side-fight result).
+export const wandererDone = (npc, cons) => !!(npc && npc.until && cons && cons[npc.until]);

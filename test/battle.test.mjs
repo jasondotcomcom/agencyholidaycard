@@ -2,7 +2,11 @@
 import {
   createBattle, currentActor, enemyDue, partyMove, enemyTurn, enemyLands, activeMembers, formOf,
   fill, clockText, copyAt, copyLines, battleNumbers, perfectCounted,
+  recordSide, sideOver, wandererGone, wandererDone, penaltyFor, clockAfterPenalty,
 } from '../public/js/logic.js';
+import { ROOM as STUDIO } from '../public/data/rooms/studio.js';
+import { ROOM as BOARD } from '../public/data/rooms/boardroom.js';
+import { ROOM as BULLPEN } from '../public/data/rooms/bullpen.js';
 import { MOVES, ENEMIES, BATTLE_COPY } from '../public/data/battles.js';
 import { COPY } from '../public/data/copy.js';
 import { CARD } from '../public/data/card.js';
@@ -232,6 +236,72 @@ const PARTY = ['copywriter', 'artdirector', 'suit', 'ceo'];
   ok(battleNumbers(null).length === 0, 'nothing in, nothing out');
   // every move has a desc (the button line)
   for (const job of Object.keys(MOVES)) for (const m of MOVES[job]) ok(typeof m.desc === 'string' && m.desc.length > 0, 'desc for ' + m.id);
+}
+
+// ---- side fights, general: any single-form enemy with a sprite plays the same way ----
+{
+  for (const id of ['gotasec', 'followup', 'hold']) {
+    const E = ENEMIES[id];
+    ok(E && E.sprite && !E.forms, id + ': a single-form sprite enemy');
+    const b = createBattle(E, PARTY);
+    ok(b.hp === E.hp && b.clock === E.clock && b.maxClock === E.clock, id + ': starts with its data hp and clock');
+    ok(copyLines(COPY, [E.open]).length === 1 && copyLines(COPY, E.win).length >= 1 && copyLines(COPY, E.timeout).length >= 1, id + ': open, win and timeout lines exist');
+    // Play it out undefended: it always ends, one way or the other.
+    let n = 0;
+    while (!b.done && n++ < 200) {
+      if (enemyDue(b)) { const e = enemyTurn(b); if (e.move) enemyLands(b, e.move, false); }
+      else partyMove(b, MOVES[currentActor(b).id][0], false, () => 0.9);
+    }
+    ok(b.done === 'win' || b.done === 'timeout', id + ': the fight ends (' + b.done + ')');
+    // Clock only: let every move land, and it times out.
+    const t = createBattle(E, PARTY); let k = 0;
+    while (!t.done && k++ < 50) { const e = enemyTurn(t); enemyLands(t, e.move, false); }
+    ok(t.done === 'timeout' && t.clock === 0, id + ': the clock runs out');
+  }
+  ok(ENEMIES.gotasec.loot === 'invite' && !ENEMIES.followup.loot && !ENEMIES.hold.loot, 'only the bullpen Got-a-sec has loot');
+  // Which side fights are over: kept apart from the card state.
+  const sides = {};
+  ok(!sideOver(sides, 'followup'), 'nothing over yet');
+  recordSide(sides, 'followup', 'win'); recordSide(sides, 'hold', 'timeout'); recordSide(sides, 'gotasec', 'nonsense');
+  ok(sides.followup === 'win' && sides.hold === 'timeout' && !('gotasec' in sides), 'win and timeout recorded, anything else ignored');
+  ok(sideOver(sides, 'hold') && !sideOver(sides, 'gotasec'), 'sideOver');
+}
+
+// ---- "leave": a wanderer is gone for good once its fight is over ----
+{
+  const fu = STUDIO.npcs.find((n) => n.id === 'followup'), hold = BOARD.npcs.find((n) => n.id === 'hold'), gs = BULLPEN.npcs.find((n) => n.id === 'gotasec');
+  ok(fu && fu.after === 'leave' && fu.encounter === 'followup', 'studio: the follow-up leaves after his fight');
+  ok(hold && hold.after === 'leave' && hold.sprite === 'hold' && hold.encounter === 'hold', 'boardroom: the Hold leaves after its fight');
+  ok(!wandererGone(fu, {}) && wandererGone(fu, { followup: 'win' }) && wandererGone(fu, { followup: 'timeout' }), 'gone after a win or a timeout, not before');
+  ok(!wandererGone(hold, { followup: 'win' }) && wandererGone(hold, { hold: 'timeout' }), 'each by its own fight');
+  ok(!wandererGone(gs, { gotasec: 'win' }), 'the bullpen Got-a-sec (no after) stays and parks');
+}
+
+// ---- the Hold's penalty on the Committee clock ----
+{
+  const P = ENEMIES.hold.penalty;
+  ok(P && P.fight === 'committee' && P.minutes === 15, 'hold.penalty: 15 minutes off the committee');
+  ok(penaltyFor({}, ENEMIES, 'committee') === 0, 'never met: no penalty');
+  ok(penaltyFor({ hold: 'win' }, ENEMIES, 'committee') === 0, 'won: no penalty');
+  ok(penaltyFor({ hold: 'timeout' }, ENEMIES, 'committee') === 15, 'timed out: 15 minutes');
+  ok(penaltyFor({ hold: 'timeout' }, ENEMIES, 'gotasec') === 0, 'only the fight it names');
+  ok(penaltyFor({ followup: 'timeout', gotasec: 'timeout' }, ENEMIES, 'committee') === 0, 'fights without a penalty cost nothing');
+  ok(penaltyFor({ hold: 'timeout' }, { hold: { penalty: { fight: 'x', minutes: 5 } }, other: { penalty: { fight: 'x', minutes: 7 } } }, 'x') === 5, 'only timed-out fights count');
+  const c = createBattle(ENEMIES.committee, PARTY);
+  const start = clockAfterPenalty(c.clock, penaltyFor({ hold: 'timeout' }, ENEMIES, 'committee'));
+  ok(c.clock === 120 && start === 105, 'committee: 120 minutes, 105 after a Hold timeout');
+  ok(clockText(ENEMIES.committee.shipsAt - 120) === '3:00' && clockText(ENEMIES.committee.shipsAt - start) === '3:15', 'the committee opens at 3:00, or 3:15 after a Hold timeout');
+  ok(clockAfterPenalty(10, 15) === 1 && clockAfterPenalty(60, 0) === 60, 'a penalty never empties the clock');
+}
+
+// ---- `until`: the Hold leaves once Consensus is won, fought or not ----
+{
+  const hold = BOARD.npcs.find((n) => n.id === 'hold');
+  ok(hold.until === 'consensus', 'the Hold has until: consensus');
+  ok(!wandererDone(hold, { consensus: false }) && wandererDone(hold, { consensus: true }), 'gone once Consensus is won, not before');
+  ok(!wandererDone(STUDIO.npcs.find((n) => n.id === 'followup'), { consensus: true, construction: true }), 'no until: stays');
+  const sides = {};
+  ok(wandererDone(hold, { consensus: true }) && penaltyFor(sides, ENEMIES, 'committee') === 0 && !sideOver(sides, 'hold'), 'leaving by until records nothing and costs nothing');
 }
 
 console.log(`${pass} passed, ${fail} failed`);

@@ -4,7 +4,7 @@
 import { COPY } from '../data/copy.js';
 import * as ART from '../data/art.js';
 import { input } from './input.js';
-import { DIRS, approach, bfs, moveStep, tileOf, Trail, seedPath, partyStatus, cycle, copyAt, facingCandidates } from './logic.js';
+import { DIRS, approach, bfs, moveStep, tileOf, Trail, seedPath, partyStatus, cycle, copyAt, facingCandidates, wandererGone, wandererDone, sideOver } from './logic.js';
 import { screen, VIEW_W, C, tileCv, spriteCv, iconCv, cssToView, inView, presentView, text, reducedMotion, fitText, font, face } from './render.js';
 import { drawCard, consBlockHeight } from './card.js';
 import { drawCardArt } from './cardview.js';
@@ -94,11 +94,16 @@ export class RoomScene {
     this.flourish = null;
     this.staticKey = null;
     this.staticCv = null;
-    this.npcs = room.npcs.map((n) => {
+    // People who stand in one place and talk (ROOM.people). Solid; they never move.
+    this.people = (room.people || []).map((q) => ({ ...q, dir: q.dir || 'down', home: q.dir || 'down' }));
+    const sides = game.sides || {};
+    // A wanderer whose fight is over: `after: 'leave'` means it is gone for good; otherwise it stays parked.
+    this.npcs = (room.npcs || []).filter((n) => !(n.kind === 'wander' && (wandererGone(n, sides) || wandererDone(n, game.state.cons)))).map((n) => {
       const o = { ...n, done: false };
       if (n.kind === 'wander') {
         o.x = n.loop[0][0] * T; o.y = n.loop[0][1] * T; o.seg = 1; o.dir = 'down'; o.dist = 0;
         o.sprite = n.sprite || n.id;
+        if (n.encounter && sideOver(sides, n.encounter)) o.done = true;
       } else {
         o.sprite = n.sprite || n.id; o.x = n.x * T; o.y = n.y * T; o.dir = n.dir || 'down';
       }
@@ -134,7 +139,8 @@ export class RoomScene {
   npcAt(x, y) {
     return this.npcs.find((n) => (n.kind !== 'wander' || n.done || !this.leader) && n.sprite && tileOf(n.x) === x && tileOf(n.y) === y);
   }
-  blocked = (x, y) => this.solidTile(x, y) || !!this.recruitAt(x, y) || !!this.npcAt(x, y);
+  personAt(x, y) { return this.people.find((q) => q.x === x && q.y === y); }
+  blocked = (x, y) => this.solidTile(x, y) || !!this.recruitAt(x, y) || !!this.personAt(x, y) || !!this.npcAt(x, y);
   // An exit is open once the Con it needs is won.
   isOpen(t) { return t.kind === 'exit' && (!t.needs || !!this.game.state.cons[t.needs]); }
   thingAt(x, y) { return this.room.things.find((t) => t.tiles.some(([a, b]) => a === x && b === y)); }
@@ -244,10 +250,13 @@ export class RoomScene {
   update(dt) {
     const g = this.game;
     g.dialogue.update(dt);
+    // `until: <con>`: the moment that Con is won, the wanderer is gone (nothing recorded for its fight).
+    if (this.npcs.some((n) => wandererDone(n, g.state.cons))) this.npcs = this.npcs.filter((n) => !wandererDone(n, g.state.cons));
     this.announceExits(dt);
     if (this.flourish) { this.flourish.t += dt; if (this.flourish.t > 0.6) this.flourish = null; }
     if (!this.leader) return;
-    if (this.busy) { this.grace = GRACE; this.leader.moving = false; this.updateFollowers(dt); return; }
+    // Talking, or the screen still opening: nobody moves, and the grace period starts again after.
+    if (this.busy || g.trans || g.scene !== this) { this.grace = GRACE; this.leader.moving = false; this.updateFollowers(dt); return; }
     this.grace = Math.max(0, this.grace - dt);
     this.updateLeader(dt);
     this.updateFollowers(dt);
@@ -331,8 +340,10 @@ export class RoomScene {
     n.done = true;
     this.auto = null;
     input.release();
-    this.game.startEncounter(n.encounter, () => this.parkWanderer(n));
+    this.game.startEncounter(n.encounter, () => (n.after === 'leave' ? this.removeWanderer(n) : this.parkWanderer(n)));
   }
+  // `after: 'leave'`: once its fight is over, win or timeout, it walks off for good.
+  removeWanderer(n) { this.npcs = this.npcs.filter((q) => q !== n); }
   parkWanderer(n) {
     const [lx, ly] = this.leaderTile();
     const corner = n.loop.find(([x, y]) => !(x === lx && y === ly)) || n.loop[0];
@@ -351,6 +362,8 @@ export class RoomScene {
     for (const [x, y] of facingCandidates(L.x, L.y, L.dir, T)) {
       const r = this.recruitAt(x, y);
       if (r) return this.useRecruit(r);
+      const q = this.personAt(x, y);
+      if (q) return this.talkTo(q);
       const n = this.npcAt(x, y);
       if (n) return this.useNpc(n);
       const thing = this.thingAt(x, y);
@@ -364,6 +377,14 @@ export class RoomScene {
     const line = n.encounter && COPY[n.encounter] && COPY[n.encounter].after;
     if (n.done && line) { this.say([{ who: n.sprite, text: line }]); return true; }
     return false;
+  }
+  // Someone standing in the room: their face, name and line(s). They turn to you while they talk.
+  talkTo(q) {
+    const words = (COPY.people && COPY.people[q.id]) || {};
+    const lines = Array.isArray(words.line) ? words.line : [words.line || ''];
+    this.faceLeader(q, q.x, q.y);
+    this.say(lines.map((text) => ({ who: q.id, text })), () => { q.dir = q.home; });
+    return true;
   }
   faceLeader(o, ox, oy) {
     const [lx, ly] = this.leaderTile();
@@ -431,25 +452,30 @@ export class RoomScene {
     const v = cssToView(p.x, p.y);
     this.tapTile(Math.floor(v.x / T), Math.floor(v.y / T));
   }
-  tapTile(tx, ty) {
+  // dry: only return the path a tap would walk (for tests), don't walk it.
+  tapTile(tx, ty, dry = false) {
     if (this.picking) {
+      if (dry) return null;
       const r = this.recruitAt(tx, ty);
       return r ? this.askPick(r) : false;
     }
     if (!this.leader) return false;
     const start = this.leaderTile();
     const r = this.recruitAt(tx, ty);
-    const n = !r && this.npcAt(tx, ty);
-    const thing = !r && !n && this.thingAt(tx, ty);
-    if (r || n || thing) {
-      const targets = r || n ? [[tx, ty]] : thing.tiles;
+    const q = !r && this.personAt(tx, ty);
+    const n = !r && !q && this.npcAt(tx, ty);
+    const thing = !r && !q && !n && this.thingAt(tx, ty);
+    if (r || q || n || thing) {
+      const targets = r || q || n ? [[tx, ty]] : thing.tiles;
       const plan = approach(this.room.w, this.room.h, this.blocked, start, targets);
+      if (dry) return plan ? plan.path : null;
       if (!plan) return false;
-      this.auto = { path: plan.path, face: plan.face, then: () => (r ? this.useRecruit(r) : n ? this.useNpc(n) : this.useThing(thing)) };
+      this.auto = { path: plan.path, face: plan.face, then: () => (r ? this.useRecruit(r) : q ? this.talkTo(q) : n ? this.useNpc(n) : this.useThing(thing)) };
       return true;
     }
-    if (this.blocked(tx, ty)) return false;
+    if (this.blocked(tx, ty)) return dry ? null : false;
     const path = bfs(this.room.w, this.room.h, this.blocked, start, [[tx, ty]]);
+    if (dry) return path;
     if (path) this.auto = { path, face: null, then: null };
     return !!path;
   }
@@ -537,17 +563,9 @@ export class RoomScene {
     if (isLightsOut(this.room, this.game.state)) drawLightsOut(v, this.room, now);
     this.drawScreens(v, now);
     this.drawExitLight(v, now);
-    for (const t of this.room.things) {
-      if (!t.marker) continue;
-      if (t.kind === 'exit' ? !this.isOpen(t) : this.beaten(t)) continue;
-      const xs = t.tiles.map(([x]) => x), ys = t.tiles.map(([, y]) => y);
-      const cx = ((Math.min(...xs) + Math.max(...xs) + 1) / 2) * T - 8;
-      const cy = Math.min(...ys) * T - 10 + Math.round(Math.sin(now * 3) * 2);
-      const ic = iconCv(t.marker);
-      if (ic) v.drawImage(ic, Math.round(cx), cy);
-    }
     const ents = [];
     for (const n of this.npcs) if (n.sprite) ents.push({ id: n.sprite, x: n.x, y: n.y, dir: n.dir, frame: n.kind === 'wander' && !n.done && this.leader ? Math.floor(n.dist / 8) % 2 : 0, z: 0 });
+    for (const q of this.people) ents.push({ id: q.id, x: q.x * T, y: q.y * T, dir: q.dir, frame: 0, z: 0 });
     // Recruits not in the party idle in place, out of phase, so they read as tappable.
     for (const r of this.recruits) {
       if (r.status === 'party') continue;
@@ -559,6 +577,17 @@ export class RoomScene {
     if (L) ents.push({ id: L.id, x: L.x, y: L.y, dir: L.dir, frame: L.moving ? Math.floor(L.dist / 8) % 2 : 0, z: 2 });
     ents.sort((a, b) => a.y - b.y || a.z - b.z);
     for (const e of ents) { const cv = spriteCv(e.id, e.dir, e.frame); v.drawImage(cv, Math.round(e.x), Math.round(e.y) - (cv.height - T)); } // anchored by the feet
+    // A boss or an open exit: its marker bobs over it, above whoever walks past.
+    this.markerAt = {};
+    for (const t of this.room.things) {
+      if (!t.marker) continue;
+      if (t.kind === 'exit' ? !this.isOpen(t) : this.beaten(t)) continue;
+      const xs = t.tiles.map(([x]) => x), ys = t.tiles.map(([, y]) => y);
+      const cx = ((Math.min(...xs) + Math.max(...xs) + 1) / 2) * T - 8;
+      const cy = Math.min(...ys) * T - 10 + Math.round(Math.sin(now * 3) * 2);
+      const ic = iconCv(t.marker);
+      if (ic) { v.drawImage(ic, Math.round(cx), cy); this.markerAt[t.id] = { icon: t.marker, x: Math.round(cx), y: cy }; }
+    }
 
     // Who can still be picked: a small chevron bobbing on the beat over each head. The one in focus
     // (keyboard pick, or whoever is being asked) gets the bigger chevron instead, never both.
@@ -728,7 +757,11 @@ export class RoomScene {
       leader: this.leader ? { ...this.leader, tile: this.leaderTile() } : null,
       followers: this.followers.map((f) => ({ id: f.id, x: f.x, y: f.y, dir: f.dir, attached: f.attached })),
       recruits: this.recruits.map((r) => ({ job: r.job, x: r.x, y: r.y, status: r.status })),
-      npcs: this.npcs.map((n) => ({ id: n.id, x: n.x, y: n.y, dir: n.dir, done: n.done })),
+      npcs: this.npcs.map((n) => ({ id: n.id, kind: n.kind, sprite: n.sprite, encounter: n.encounter || null, after: n.after || null, until: n.until || null, x: n.x, y: n.y, dir: n.dir, done: n.done, seg: n.seg, loop: n.loop || null, tile: [Math.round(n.x / T), Math.round(n.y / T)] })),
+      people: this.people.map((q) => ({ id: q.id, x: q.x, y: q.y, dir: q.dir })),
+      sides: { ...(this.game.sides || {}) },
+      markerAt: { ...(this.markerAt || {}) },
+      grace: this.grace,
       opened: [...this.opened],
       auto: !!this.auto,
       picking: this.picking, gathering: this.gathering,

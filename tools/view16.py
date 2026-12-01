@@ -24,8 +24,12 @@ for name, R in d['rooms'].items():
             L = R['legend'][ch]
             for k in ('floor', 'tile'):
                 if L.get(k): put(im, d['tiles'][L[k]], x * 16, y * 16)
-    ppl = [('copywriter', 5, 5, 'down'), ('artdirector', 6, 5, 'down'), ('suit', 7, 5, 'left'), ('ceo', 5, 6, 'up')]
-    if R.get('recruits'): ppl = [(r['job'], r['x'], r['y'], r['dir'] if r['dir'] != 'right' else 'left') for r in R['recruits']] + [('gotasec', 1, 5, 'down')]
+    # The party at the start, the people who stand there, and each wanderer at its first corner.
+    st = R.get('start') or {'x': 5, 'y': 5, 'dir': 'down'}
+    ppl = [('copywriter', st['x'], st['y'], st.get('dir', 'down'))]
+    if R.get('recruits'): ppl = [(r['job'], r['x'], r['y'], r['dir'] if r['dir'] != 'right' else 'left') for r in R['recruits']]
+    ppl += [(q['id'], q['x'], q['y'], q['dir'] if q['dir'] != 'right' else 'left') for q in R.get('people', [])]
+    ppl += [(n.get('sprite', n['id']), n['loop'][0][0], n['loop'][0][1], 'down') for n in R.get('npcs', []) if n.get('loop')]
     for i, x, y, dn in sorted(ppl, key=lambda p: p[2]): put(im, d['sprites'][i][dn], x * 16, y * 16 - 8)
     im.resize((im.width * S, im.height * S), Image.NEAREST).save(f'{out}-room-{name}.png')
 # bosses + icons

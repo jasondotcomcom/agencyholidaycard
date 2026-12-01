@@ -22,29 +22,13 @@ The whole game, first tap to finished card, plus everything from 30 Nov:
 ## THE PLAN: what Jason asked for next
 He played all three rooms on his phone on 30 Nov. In his words: the second and third levels "felt empty but otherwise mostly worked", and he wants "one truly fun mini game, like chocobo racing". He said go on all of it. Order of work:
 
-### 1. Fuller studio and boardroom (lines approved)
-The bullpen has six people, a guy chasing you and a running gag. The other two rooms have furniture and a boss. Each gets two people to talk to, one thing that comes after you, and one or two more things to poke at. All of it skippable, so the game stays inside seven minutes.
-
-**Studio.** Also move the Deadline: Jason doesn't like that the level-two action sits on the back wall exactly where the Three Cons whiteboard was on level one. Put the Deadline at a big work table near the bottom of the room so you cross the whole floor to reach it, with a clock icon bobbing over it. The wall clock stays as decoration.
-- Producer, standing under the wall clock: "We're fine on time. Don't look at the clock."
-- Intern, beside the printer: "I was told to watch the printer. Nobody said for how long."
-- Paper roll: "Seamless paper. There's a seam."
-- Stools: "The stool is adjustable. It has chosen a height."
-- Got-a-sec comes back as a second wandering encounter. Same sprite, new fight. Opens: "Just following up." Moves: Bumps The Thread ("Bumping this."), Per My Last Email ("Per my last email."), Hops On A Call ("Easier if we just hop on a call."). Win: "Good catch-up. Same time tomorrow?" Time runs out: "That's time. He's put a hold on your calendar."
-
-**Boardroom.**
-- IT guy by the big screen: "Try HDMI 2. No, the other HDMI 2."
-- Catering guard: "These are for the two o'clock."
-- Catering cart: "One sandwich left. Egg salad."
-- The Calendar Hold, a floating calendar page that circles the table past both ways in to the Committee. Opens: "HOLD: 30 MIN." Moves: Recurring ("This repeats weekly."), Optional Attendee ("You're optional. Come anyway."), Runs Over ("We're at time. Two more things."). Win: "Declined." Time runs out: "It ran over. Of course it did." If it beats you, the Committee fight starts with 15 minutes less. Dodge it or win and you keep the full two hours.
-
-Words still to settle with Jason for this: the name labels shown when the four new people talk (draft: Producer, Intern, IT, Catering) and the two fight names (draft: FOLLOWING UP, CALENDAR HOLD).
-
-Design notes so you don't start cold:
-- Art lives in `public/data/art.js`. People are a `CAST` entry: fifteen head rows for each of down, left and up, a palette, a body type, and a `face` spec that the portrait painter turns into a 32x32 portrait. Four new people can reuse existing head shapes with new colours: Producer on the Suit's side part (swap the grin rows for a plain mouth), Intern on the Strategist's flat top (swap the glasses rows for the plain `FACE` rows), IT guy on the Art Director's bob in dark colours, Catering on the CEO's bun (take the earring pixels out). Each needs a `HAIRS` entry. The Calendar Hold needs `sprite()` to accept a custom-drawn entry: a white page with a red header, two rings, grid dots, one purple blocked-out square with angry eyes, hovering with a floor shadow and bobbing a pixel on frame 1.
-- New tiles: a catering cart. New icon: a clock for over the work table. Work table reuses `tableL` / `tableR`.
-- Engine needs (Opus): room characters you can talk to (`kind: 'talk'` with a `copy` key and a portrait for any person, not only the six jobs: `dialogue.js` currently only shows faces for `ART.JOBS` and gotasec); more than one side fight (`fight-gotasec.js` is hard-wired to one enemy and tracks "won" by loot; make it a general side fight keyed by enemy id); a wanderer per room; the clock penalty carried from the Hold into the Committee; the studio boss started from table tiles.
-- Wanderers ignore solid tiles, so their loops must be drawn on open floor and must not pass through a standing person. In the boardroom the only ways in to the Committee's table are the tiles at its two ends, so the Hold's loop should pass both.
+### 1. Fuller studio and boardroom (BUILT 30 Nov, on the test address)
+Jason said yes to the name labels (Producer, Intern, IT, Catering) and the fight names (FOLLOWING UP, CALENDAR HOLD). All of it is in and skippable.
+- **Studio.** The Deadline is the big work table at the bottom (tiles 4-6,7) with a red alarm clock bobbing over it; the wall clock is decoration. Producer under the wall clock, Intern watching the printer, new lines on the paper roll and stools. Got-a-sec circles the work table; his second fight is `ENEMIES.followup`.
+- **Boardroom.** The table moved down a row. IT beside the screen, Catering guarding the new cart. The Calendar Hold circles the table past both ways in (`ENEMIES.hold`, 30 minutes on its clock). If its clock runs out the Committee opens at 3:15 instead of 3:00.
+- **Designer's calls Jason can overrule:** both wanderers leave the room once fought (there is no approved line for them to say afterwards); the Hold also vanishes once Consensus is won, so it can't jump you on the way out; people turn to face you when you talk to them.
+- **How it's built:** rooms take `people: [{ id, x, y, dir }]` (art in `ART.PEOPLE`, words in `COPY.people`); wanderers take `after: 'leave'` and `until: <con>`; an enemy can carry `penalty: { fight, minutes }`. Side-fight results live in `game.sides`, not in the card link. `tools/check-data.mjs` fails if a wanderer's loop crosses a standing person or the Hold misses a way in. `tools/e2e_dodge.py` times taps around wanderers for the playthroughs.
+- Not yet seen by Jason on his phone.
 
 ### 2. One Small Tweak should change the card (PROPOSED, not approved)
 Jason noticed that not blocking "Just one thing" changes nothing. Today only the Committee's first form can change the card (dog, legal line, bigger logo, make it pop). Proposal sent to him, no answer yet: each unblocked "Just one thing" makes one petty visible change that stays on the card: the line gets an exclamation mark, the picture moves two pixels left, the border turns brand blue. Notes when they land: "Now it has an exclamation mark." / "It moved two pixels left." / "The border is brand blue now." Each also needs a short name for the "Blocked:" strip. Get his yes before building.
@@ -72,7 +56,7 @@ Our chocobo race. In the hallway between the studio and the boardroom, the Inter
 ## Words
 Jason approves every word a player sees, and wants copy settled in chat before it's built. Never swap in a word he didn't approve.
 
-Approved on 30 Nov: the title; both ending lines; the signature hint; the envelope line; both lines under the card ("another toy by jasondotcom.com", with another linked to agencyrpg.com, toy to adlib.live, jasondotcom.com to itself); the run strip wording; all twelve card lines; all twelve lines under the move buttons; the battle result lines; the opening ("It's December." / "You still owe everyone a card."); "about you" / "about whoever opens it"; "Which one's you?"; "It'll take four of you to rein in this brainstorm."; every line listed under the fuller rooms above.
+Approved on 30 Nov: the title; both ending lines; the signature hint; the envelope line; both lines under the card ("another toy by jasondotcom.com", with another linked to agencyrpg.com, toy to adlib.live, jasondotcom.com to itself); the run strip wording; all twelve card lines; all twelve lines under the move buttons; the battle result lines; the opening ("It's December." / "You still owe everyone a card."); "about you" / "about whoever opens it"; "Which one's you?"; "It'll take four of you to rein in this brainstorm."; every line in the fuller rooms (people, objects, both new fights, the four name labels and two fight names).
 
 His own lines, in as written: the Suit's bench line "This client is mysterious, even I don't know their name."; the Copywriter's bench line "Hey, you should check out my freestyle rap improv show."; "They can't attack if you can't hear them."; "Sorry bro, gotta focus."
 

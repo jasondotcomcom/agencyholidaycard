@@ -33,7 +33,8 @@ Copywriter (drawn as Jason), Art Director, Suit, Strategist, Technologist, CEO.
 - **Turn-based, like a proper RPG.** Each party member has two moves of their own (`public/data/battles.js`). Pick a move, then land it on the beat for extra.
 - **Nobody can lose.** Enemy moves drain a clock, never the party. When the clock runs out the fight just ends, with less to show for it.
 - **Timed defence.** When an enemy move lands, a tap on the beat blocks it.
-- The Got-a-sec guy is the short side fight. The Committee is the long one.
+- The Got-a-sec guy is the short side fight, twice: "Got a sec?" in the bullpen and "Following up" in the studio. The Calendar Hold is the boardroom's: lose to it and the Committee starts fifteen minutes down. The Committee is the long one.
+- Every room has people to talk to, things to poke and one thing that comes after you. All of it can be skipped.
 - Around that traditional base, the rooms' main events are more modern and hands-on: dragging, dropping, placing.
 
 ## Rules of feel

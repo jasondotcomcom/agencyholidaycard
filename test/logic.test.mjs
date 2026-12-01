@@ -11,6 +11,8 @@ import { SONG, TOTAL_STEPS } from '../public/data/song.js';
 import { IDEAS, AXES } from '../public/data/ideas.js';
 import { COPY } from '../public/data/copy.js';
 import { ROOM } from '../public/data/rooms/bullpen.js';
+import { ROOM as STUDIO } from '../public/data/rooms/studio.js';
+import { ROOM as BOARD } from '../public/data/rooms/boardroom.js';
 
 let pass = 0, fail = 0;
 const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL', msg); } };
@@ -288,6 +290,25 @@ const near = (a, b, e = 1e-9) => Math.abs(a - b) <= e;
   ok(basePathOf('/') === '/' && basePathOf('/index.html') === '/' && basePathOf('') === '/', 'base path: root');
   ok(basePathOf('/test') === '/test' && basePathOf('/test/') === '/test' && basePathOf('/test/acme-co') === '/test', 'base path: /test and /test/<from>');
   ok(basePathOf('/testing') === '/' && basePathOf('/x/test') === '/', 'base path: only /test itself');
+}
+
+// ---- the new layouts: people are solid, the Deadline is the table, the Committee moved down a row ----
+{
+  const solidIn = (R) => (x, y) => x < 0 || y < 0 || x >= R.w || y >= R.h || !!(R.legend[R.map[y][x]] || {}).solid || (R.people || []).some((q) => q.x === x && q.y === y);
+  const dl = STUDIO.things.find((t) => t.id === 'deadline');
+  ok(dl.kind === 'boss' && dl.scene === 'construct' && dl.marker === 'clock' && JSON.stringify(dl.tiles) === '[[4,7],[5,7],[6,7]]', 'studio: the Deadline is the work table');
+  ok(!STUDIO.things.some((t) => t.tiles.some(([x, y]) => x === 4 && y === 1)), 'studio: the wall clock is not a thing');
+  const p1 = approach(STUDIO.w, STUDIO.h, solidIn(STUDIO), [STUDIO.start.x, STUDIO.start.y], dl.tiles);
+  ok(p1 && dl.tiles.some(([x, y]) => Math.abs(x - p1.goal[0]) + Math.abs(y - p1.goal[1]) === 1), 'studio: the table can be reached from the start');
+  const cm = BOARD.things.find((t) => t.id === 'committee');
+  ok(cm.tiles.every(([, y]) => y === 5), 'boardroom: the Committee is on row 5');
+  const p2 = approach(BOARD.w, BOARD.h, solidIn(BOARD), [BOARD.start.x, BOARD.start.y], cm.tiles);
+  ok(p2 && ['2,5', '8,5'].includes(p2.goal.join(',')), 'boardroom: the Committee is reached from an end of its table (' + (p2 && p2.goal) + ')');
+  for (const R of [STUDIO, BOARD]) for (const q of R.people) {
+    const pq = approach(R.w, R.h, solidIn(R), [R.start.x, R.start.y], [[q.x, q.y]]);
+    ok(pq && solidIn(R)(q.x, q.y), `${R.id}: ${q.id} is solid and can be walked up to`);
+    ok(COPY.people[q.id] && COPY.people[q.id].name && COPY.people[q.id].line.length, `${R.id}: ${q.id} has a name and a line`);
+  }
 }
 
 console.log(`${pass} passed, ${fail} failed`);

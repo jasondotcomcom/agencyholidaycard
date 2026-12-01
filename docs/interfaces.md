@@ -16,7 +16,7 @@ Nobody but the designer edits `public/data/` or `docs/rulebook.md`.
 A scene is an object with `name`, and any of: `enter()`, `exit()`, `update(dt, now)`, `draw(now)`, `place()` (on resize), `onButton(id, t, p)`, `onDown(p, t)`, `onMove(p, t, start)`, `onUp(p, t, start)`, `onTap(p, t)`, `onSwipe(dir, t, start)`, `onKey(k, t)`.
 `p` is in CSS pixels on the canvas. `t` is the game clock at the moment of the event, already latency-adjusted (`audio.tapTime()`); judge it with the helpers in `logic.js` / `battle.js`. `onMove` and `onUp` are new: they fire for any pointer drag that didn't start on a button.
 
-`game` gives scenes: `state`, `dialogue`, `audio`, `transition(fn)`, `setScene(s)`, `returnToRoom()`, `startFight(id, after)`, `startConstruct(after)`, `startCard({ received })`.
+`game` gives scenes: `state`, `run`, `sides`, `dialogue`, `audio`, `transition(fn)`, `setScene(s)`, `returnToRoom()`, `startFight(id, after)`, `startConstruct(after)`, `startCard({ received })`.
 
 ## State (state.js)
 ```
@@ -24,6 +24,14 @@ A scene is an object with `name`, and any of: `enter()`, `exit()`, `update(dt, n
   card{ bg, pic, line, finish, crooked[], tweaks[] } }
 ```
 `toLink(state)` / `fromLink(link)` turn it into `#c=...` and back.
+
+## Room and enemy data the engine reads (30 Nov)
+- `people: [{ id, x, y, dir }]` in a room: someone standing on that tile, drawn with `ART.sprite(id, dir)`, solid. Tap (or use from next to them) to talk: `ART.portrait(id)`, `COPY.people[id].name`, `COPY.people[id].line` (a list). They turn to you while talking, then back.
+- A `kind: 'wander'` npc walks its `loop` (open floor, clear of people) and starts a side fight `ENEMIES[encounter]` when it catches you. `sprite` may be any sprite id, including `'hold'`. Without `after` it parks when its fight is over and says `COPY[encounter].after`; with `after: 'leave'` it is gone for good, win or timeout, even if the room is built again.
+- `until: <con>` on a wanderer: it is removed the moment `state.cons[con]` is true (and absent if the room is built after), fought or not. Nothing is recorded in `game.sides` for that, so no penalty.
+- Side fights (`fight-gotasec.js`, `SideFight`) work for any single-form ENEMIES entry with a `sprite`; `loot` is given on a win. Which are over lives in `game.sides` (`{ id: 'win' | 'timeout' }`), never in the card state or link.
+- `penalty: { fight, minutes }` on an enemy: if its side fight times out, the named fight starts with that many minutes less (a fight with `shipsAt` then opens later in the day).
+- A thing's `marker` is an `ART.ICONS` id that bobs over the middle of its tiles until it is beaten (or, for an exit, once it opens).
 
 ## Hand-offs
 - **Concept fight** (`fight-concept.js`, B): same class name and static methods as today (`ConceptFight`, `won(state)`, `intro()`), same constructor `(game, after)`. A's code starts it with `game.startFight('concept', after)`.

@@ -1,7 +1,7 @@
 // The art. Owned by the designer. The engine reads, never edits.
 // 16-bit set: everything is rows of palette characters. Tiles and icons are 16x16; people are
 // SPRITE_W x SPRITE_H. '.' is transparent. A palette value may be any CSS colour.
-// The engine must only use these exports: TILE, SPRITE_W, SPRITE_H, PORTRAIT, PALETTE, TILES, JOBS, sprite(), portrait(), BIG, ICONS.
+// The engine must only use these exports: TILE, SPRITE_W, SPRITE_H, PORTRAIT, PALETTE, TILES, JOBS, PEOPLE, sprite(), portrait(), BIG, ICONS.
 
 export const TILE = 16;
 
@@ -393,6 +393,80 @@ const CAST = {
   },
 };
 
+// ---- the people who fill the studio and the boardroom (30 Nov) ----
+// They stand in one place and talk. Each borrows a head shape from above, redrawn where noted, in their own colours.
+const swap = (rows, changes) => rows.map((r, i) => (i in changes ? changes[i] : r));
+Object.assign(CAST, {
+  // Producer: the Suit's side part without the grin. Auburn hair, mustard cardigan, a gold watch she keeps not looking at.
+  producer: {
+    skin: 'tan', body: 'long',
+    pal: { I: '#e58a5a', H: '#b3502e', h: '#742c18', y: '#ffe58a', T: '#ffd76a', t: '#e0a82e', u: '#a87718', J: '#6b7088', j: '#474b61', q: '#2c2f42', W: '#ffffff', s: '#cfd3de' },
+    down: swap(CAST.suit.down, { 12: '.kbbbbbRRbbbbck.', 13: '..kbbbbbbbbbck..' }),
+    left: swap(CAST.suit.left, { 12: '.kbRbbbbbbbck...', 13: '..kbbbbbbbck....' }),
+    up: CAST.suit.up,
+    over: { down: { 17: '.............yy.' } },
+    face: { hair: 'sidepart', mouth: 'flat', top: 'cardigan' },
+  },
+  // Intern: the Strategist's flat top, no glasses. Sandy hair, a blue shirt a size too big, a red lanyard.
+  intern: {
+    skin: 'light', body: 'long',
+    pal: { I: '#f6dc8a', H: '#d9ac4a', h: '#a37a2a', r: '#e04848', T: '#cfe0ff', t: '#8fb2ee', u: '#5f84c9', J: '#d9b888', j: '#b08a5a', q: '#7d5f3a', W: '#ffffff', s: '#cfd3de' },
+    down: swap(CAST.strategist.down, { 8: 'kabbbbbbbbbbbbak', 9: FACE[0], 10: FACE[1], 11: FACE[2] }),
+    left: swap(CAST.strategist.left, { 8: '.kbhhbbbbhHHHhk.', 9: 'kabwebbbbahHHhk.', 10: 'kaawebbbbachHhk.', 11: '.kbbpbbbbbbchhk.' }),
+    up: CAST.strategist.up,
+    over: { down: { 15: '.....r....r.....', 16: '......r..r......', 17: '.......ww.......', 18: '.......ww.......' } },
+    face: { hair: 'flat', mouth: 'smile', top: 'lanyard' },
+  },
+  // IT: the Art Director's bob worn long and dark, white glasses (they read in a dark room), green polo, black jeans.
+  it: {
+    skin: 'deep', body: 'tee',
+    pal: { I: '#5a5470', H: '#322e44', h: '#1c1a2a', F: '#f2f4fa', T: '#7fd69a', t: '#3fa66a', u: '#23704a', J: '#3a3d52', j: '#23253a', q: '#15161f', W: '#cfd3de', s: '#7d8196' },
+    down: CAST.artdirector.down, left: CAST.artdirector.left, up: CAST.artdirector.up,
+    face: { hair: 'bob', glasses: ['#f2f4fa', '#b9bccb'], mouth: 'flat', top: 'polo' },
+  },
+  // Catering: the CEO's bun, no earrings. Plum hair, white jacket, black bow tie, not smiling.
+  catering: {
+    skin: 'light', body: 'long',
+    pal: { I: '#c46a8a', H: '#8f3558', h: '#5a1c36', r: '#7a2f2a', T: '#ffffff', t: '#e6e8f0', u: '#aab0c4', J: '#3a3d52', j: '#23253a', q: '#15161f', W: '#3a3355', s: '#171228' },
+    down: swap(CAST.ceo.down, { 11: '.kbpbbbbcbbbpbk.' }),
+    left: swap(CAST.ceo.left, { 11: '.kbbpbbbbbbchhk.' }),
+    up: CAST.ceo.up,
+    over: { down: { 15: '.....kk..kk.....', 16: '......kkkk......', 17: '.......u........', 18: '.......u........' } },
+    face: { hair: 'bun', mouth: 'flat', top: 'bowtie' },
+  },
+});
+export const PEOPLE = ['producer', 'intern', 'it', 'catering'];
+
+// The Calendar Hold: not a person. A calendar page that hovers, with one blocked-out square that is angry about it.
+// Drawn by hand at both sizes. `s` is 1 for the walking sprite (16x24) and 2 for the portrait (32x32).
+const HOLD_PURPLE = ['#c4a5f0', '#8d5bd1', '#5e3a99'];
+function holdPage(t, ox, oy, s) {
+  const R = (x0, y0, x1, y1, c) => t.r(ox + x0 * s, oy + y0 * s, ox + (x1 + 1) * s - 1, oy + (y1 + 1) * s - 1, c);
+  R(0, 2, 11, 15, '#ffffff'); R(11, 2, 11, 15, '#dfe3ee'); R(0, 15, 11, 15, '#cfd3de');
+  R(0, 2, 11, 5, '#d8383a'); R(0, 2, 11, 2, '#ff7a7a'); R(11, 3, 11, 5, '#9c1f2b');
+  for (const x of [2, 8]) { R(x, 0, x + 1, 3, '#e6e8f0'); R(x + 1, 0, x + 1, 3, '#7d8196'); }
+  for (let y = 7; y <= 13; y += 2) for (let x = 1; x <= 10; x += 2) R(x, y, x, y, '#b9bccb');
+  // the hold itself
+  R(3, 7, 9, 13, HOLD_PURPLE[1]); R(3, 7, 9, 7, HOLD_PURPLE[0]); R(3, 7, 3, 13, HOLD_PURPLE[0]); R(9, 8, 9, 13, HOLD_PURPLE[2]); R(3, 13, 9, 13, HOLD_PURPLE[2]);
+  // angry eyes: brows slope in toward the middle
+  R(4, 8, 4, 8, INK); R(5, 9, 5, 9, INK); R(8, 8, 8, 8, INK); R(7, 9, 7, 9, INK);
+  R(4, 10, 5, 10, '#ffffff'); R(7, 10, 8, 10, '#ffffff'); R(5, 10, 5, 10, INK); R(7, 10, 7, 10, INK);
+  R(5, 12, 7, 12, INK);
+}
+function holdSprite(frame) {
+  const t = paint(16, 24);
+  holdPage(t, 2, frame ? 4 : 3, 1);
+  t.ink();
+  t.r(4, 22, 11, 22, SHADOW.hex); t.r(5, 23, 10, 23, SHADOW.hex);
+  return t.rows();
+}
+function holdPortrait() {
+  const t = paint(32, 32);
+  holdPage(t, 4, 0, 2);
+  return t.ink().rows();
+}
+CAST.hold = { custom: holdSprite, portrait: holdPortrait };
+
 export const JOBS = ['copywriter', 'artdirector', 'suit', 'strategist', 'technologist', 'ceo'];
 
 const palOf = (C) => ({ ...BASE, ...SKINS[C.skin], ...C.pal });
@@ -403,6 +477,7 @@ export function sprite(id, dir = 'down', frame = 0) {
   const k = `${id}/${dir}/${frame ? 1 : 0}`;
   if (cache.has(k)) return cache.get(k);
   const C = CAST[id] || CAST.gotasec;
+  if (C.custom) { const drawn = C.custom(frame ? 1 : 0); cache.set(k, drawn); return drawn; }   // hand-drawn, the same from every side
   const view = dir === 'right' ? 'left' : dir;
   const body = BODY[C.body];
   let legs = view === 'left' ? (frame ? SIDE_STEP : SIDE) : (frame ? LEGS_STEP : LEGS);
@@ -418,10 +493,12 @@ export function sprite(id, dir = 'down', frame = 0) {
 }
 
 // Portraits: 32x32, shown when someone speaks. Returns PORTRAIT rows of PORTRAIT characters.
-const HAIRS = { artdirector: ['#d6f4fa', '#8fd6e6', '#56a5c0'], suit: ['#b9814f', '#7a4e2d', '#4f3019'], strategist: ['#55506a', '#2d2a3c', '#1a1826'], technologist: ['#c4a5f0', '#8d5bd1', '#5e3a99'], ceo: ['#5a4f80', '#2b2440', '#171228'], gotasec: ['#b9814f', '#7a4e2d', '#4f3019'], copywriter: ['#6b4a36', '#4a3426', '#2e1f16'] };
+const HAIRS = { artdirector: ['#d6f4fa', '#8fd6e6', '#56a5c0'], suit: ['#b9814f', '#7a4e2d', '#4f3019'], strategist: ['#55506a', '#2d2a3c', '#1a1826'], technologist: ['#c4a5f0', '#8d5bd1', '#5e3a99'], ceo: ['#5a4f80', '#2b2440', '#171228'], gotasec: ['#b9814f', '#7a4e2d', '#4f3019'], copywriter: ['#6b4a36', '#4a3426', '#2e1f16'],
+  producer: ['#e58a5a', '#b3502e', '#742c18'], intern: ['#f6dc8a', '#d9ac4a', '#a37a2a'], it: ['#5a5470', '#322e44', '#1c1a2a'], catering: ['#c46a8a', '#8f3558', '#5a1c36'] };
 const pcache = new Map();
 export function portrait(id) {
   if (pcache.has(id)) return pcache.get(id);
+  if (CAST[id] && CAST[id].portrait) { const drawn = CAST[id].portrait(); pcache.set(id, drawn); return drawn; }
   const C = CAST[id] || CAST.gotasec, F = C.face, S = SKINS[C.skin];
   const [HI, HM, HD] = HAIRS[id] || HAIRS.gotasec;
   const top = { T: C.pal.T, t: C.pal.t, u: C.pal.u };
@@ -441,6 +518,9 @@ export function portrait(id) {
   if (F.top === 'vest') { rect(11, 26, 21, 27, WHITE); for (let y = 28; y < N; y++) rect(16 - Math.max(0, 31 - y), y, 16 + Math.max(0, 31 - y), y, WHITE); }
   if (F.top === 'turtleneck') { rect(12, 24, 20, 27, top.t); rect(12, 24, 20, 24, top.T); px([[20, 25], [20, 26], [20, 27]], top.u); }
   if (F.top === 'hoodie') { px([[13, 28], [13, 29], [13, 30], [13, 31], [19, 28], [19, 29], [19, 30], [19, 31]], WHITE); }
+  if (F.top === 'cardigan') { for (let y = 26; y < N; y++) rect(16 - (y - 25), y, 16 + (y - 25), y, '#fbf6ea'); px([[16, 29], [16, 31]], '#d9ccb2'); }
+  if (F.top === 'lanyard') { rect(11, 26, 14, 27, WHITE); rect(18, 26, 21, 27, '#cfd3de'); for (let i = 0; i < 4; i++) px([[12 + i, 28 + i], [20 - i, 28 + i]], '#e04848'); }
+  if (F.top === 'bowtie') { rect(13, 27, 19, 27, top.u); px([[13, 28], [14, 28], [13, 29], [14, 29], [18, 28], [19, 28], [18, 29], [19, 29], [14, 30], [18, 30]], INK); px([[15, 29], [16, 29], [17, 29]], INK); px([[16, 31]], top.u); }
   if (F.top === 'polo') { rect(11, 26, 14, 27, WHITE); rect(18, 26, 21, 27, '#cfd3de'); px([[16, 28], [16, 29], [16, 30], [16, 31]], WHITE); }
 
   // hair that sits behind the head
@@ -503,6 +583,7 @@ export function portrait(id) {
 
   // mouth
   const M = '#7a2f2a';
+  if (F.mouth === 'flat') { rect(13, 22, 19, 22, M); }
   if (F.mouth === 'smile') { rect(13, 22, 19, 22, M); px([[12, 21], [20, 21]], M); }
   if (F.mouth === 'lipstick') { rect(13, 22, 19, 22, '#d8383a'); px([[12, 21], [20, 21]], '#d8383a'); rect(14, 23, 18, 23, '#9c1f2b'); }
   if (F.mouth === 'grin') { rect(11, 21, 21, 23, WHITE); rect(11, 20, 21, 20, M); rect(12, 24, 20, 24, M); px([[10, 21], [22, 21], [11, 23], [21, 23]], M); px([[14, 22], [18, 22]], '#cfd3de'); }
@@ -971,6 +1052,28 @@ function printerTile(left) {
   return t.ink().shade();
 }
 
+// The catering cart: white cloth, a tray with one sandwich left on it, a coffee urn, two wheels.
+function cartTile() {
+  const t = paint();
+  t.r(1, 5, 14, 6, WHITE); t.r(1, 6, 14, 6, CREAM[1]); t.r(1, 7, 14, 8, CREAM[1]); t.r(1, 8, 14, 8, CREAM[2]); t.pts([[3, 9], [7, 9], [11, 9]], CREAM[1]);
+  t.r(2, 9, 2, 12, METAL[2]); t.r(13, 9, 13, 12, METAL[3]); t.r(2, 11, 13, 11, METAL[1]); t.r(2, 12, 13, 12, METAL[3]);
+  t.r(2, 3, 9, 4, METAL[0]); t.r(2, 4, 9, 4, METAL[2]);                                   // tray
+  t.pts([[4, 2], [5, 2], [6, 2], [5, 1]], CREAM[0]); t.pts([[4, 3], [5, 3], [6, 3]], GOLD[1]); t.p(6, 2, CREAM[2]);   // the egg salad
+  t.r(11, 1, 13, 4, METAL[1]); t.r(11, 1, 11, 4, METAL[0]); t.r(13, 1, 13, 4, METAL[3]); t.r(11, 0, 13, 0, INK); t.p(12, 3, RED[1]);   // urn
+  t.e(3.5, 13.5, 1.2, 1.2, INK); t.e(12.5, 13.5, 1.2, 1.2, INK); t.p(3, 13, METAL[1]).p(12, 13, METAL[1]);
+  return t.ink().shade();
+}
+// The clock that bobs over the work table: a red alarm clock with two bells, a few minutes to five.
+function clockIcon() {
+  const t = paint();
+  t.e(4, 3.2, 1.8, 1.6, GOLD[1]); t.e(11, 3.2, 1.8, 1.6, GOLD[1]); t.p(3, 2, GOLD[0]).p(10, 2, GOLD[0]);
+  t.e(7.5, 8, 5.4, 5.4, RED[1]); t.e(7.5, 8, 5.4, 5.4, RED[2], (x, y) => x + y > 19); t.e(6.5, 7, 5, 5, RED[0], (x, y) => x + y < 9);
+  t.e(7.5, 8, 3.9, 3.9, WHITE); t.e(7.5, 8, 3.9, 3.9, METAL[0], (x, y) => x + y > 18);
+  t.r(7, 5, 7, 8, INK); t.pts([[6, 7], [5, 6]], INK); t.p(8, 8, RED[1]);
+  t.pts([[3, 13], [4, 12], [11, 12], [12, 13]], METAL[2]);
+  return t.ink();
+}
+
 Object.assign(TILES, {
   floor: carpet(7).rows(), floor2: carpet(91).rows(), rug: rugTile().rows(), mat: matTile().rows(),
   wallTop: wallTopTile().rows(), wall: wallBase().rows(), window: windowTile().rows(),
@@ -984,6 +1087,7 @@ Object.assign(TILES, {
   chest: giftTile(false).rows(), chestOpen: giftTile(true).rows(),
   lightL: lightTile(true).rows(), lightR: lightTile(false).rows(), paperroll: paperTile().rows(),
   printerL: printerTile(true).rows(), printerR: printerTile(false).rows(),
+  cart: cartTile().rows(),
 });
 
 // ---- icons ----
@@ -1060,7 +1164,7 @@ function cutIcon() { const t = paint(); for (let i = 0; i < 13; i++) { t.p(14 - 
 Object.assign(ICONS, {
   star: starIcon().rows(), ribbon: ribbonIcon().rows(), dog: dogIcon().rows(), pop: popIcon().rows(), eyes: eyesIcon().rows(),
   crystal: crystalIcon().rows(), heart: heartIcon().rows(), note: noteIcon().rows(), snowflake: flakeIcon().rows(), invite: inviteIcon().rows(),
-  storm: stormIcon().rows(), cut: cutIcon().rows(), arrow: arrowIcon().rows(),
+  storm: stormIcon().rows(), cut: cutIcon().rows(), arrow: arrowIcon().rows(), clock: clockIcon().rows(),
 });
 
 // ---- bosses ----

@@ -1,6 +1,7 @@
 // Dialogue box: queued lines, typewriter, faces, tap to advance.
-// A line is a string or { who, text }. who: a job id or 'gotasec' shows that face;
-// a job id also shows the job's name from COPY.jobs. who: null is an unnamed voice.
+// A line is a string or { who, text }. who: anyone art.js draws a portrait for (a job, 'gotasec',
+// one of ART.PEOPLE, 'hold') shows that face; a job or a person also shows their name
+// (COPY.jobs / COPY.people). who: null is an unnamed voice.
 // A line may carry choices: [{ id, text }, { id, text }] (decline left, affirmative right).
 // It then waits for a pick; onDone is called with the picked id (or null if no choice was asked).
 // who: 'you' is said by the player's character (state.party[0]); if they already speak in the same
@@ -11,6 +12,10 @@ import * as ART from '../data/art.js';
 import { C, windowBox, text, wrap, font, face, iconCv, blit, fitText, button } from './render.js';
 
 const CPS = 70; // characters per second
+
+// Who has a face to show, and the name over their words (if they have one).
+export const hasFace = (who) => !!who && (ART.JOBS.includes(who) || who === 'gotasec' || who === 'hold' || (ART.PEOPLE || []).includes(who));
+export const nameOf = (who) => (COPY.jobs[who] && COPY.jobs[who].name) || (COPY.people && COPY.people[who] && COPY.people[who].name) || null;
 
 export class Dialogue {
   constructor(getAgency, getParty = () => []) {
@@ -96,8 +101,8 @@ export class Dialogue {
   layout(ctx, w, maxH) {
     const line = this.current;
     const pad = 16, who = line.who;
-    const isFace = !!(who && (ART.JOBS.includes(who) || who === 'gotasec'));
-    const name = isFace && COPY.jobs[who] ? COPY.jobs[who].name : null;
+    const isFace = hasFace(who);
+    const name = isFace ? nameOf(who) : null;
     const iconOnly = !isFace && !!this.icon;
     const tx = isFace ? pad + 112 : iconOnly ? pad + 80 : pad;
     const ty = pad + (name ? 28 : 0);
@@ -119,6 +124,8 @@ export class Dialogue {
     const line = this.current;
     const lay = this.layout(ctx, w, maxH);
     const { pad, h } = lay;
+    // What was drawn, for tests: whose face, and the name over the words.
+    this.drawnLine = { face: lay.isFace ? line.who : null, name: lay.name, box: { x, y, w, h } };
     windowBox(ctx, x, y, w, h);
     if (lay.isFace) {
       ctx.fillStyle = '#1f2754'; ctx.fillRect(x + pad - 2, y + pad - 2, 100, 100);

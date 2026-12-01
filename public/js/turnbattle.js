@@ -3,15 +3,16 @@
 //
 // Steps: intro -> [choose -> aim -> result] x2 -> enemySay -> defend -> enemyResult -> ... -> end
 import { COPY } from '../data/copy.js';
-import { MOVES, BATTLE_COPY } from '../data/battles.js';
+import { MOVES, BATTLE_COPY, ENEMIES } from '../data/battles.js';
 import * as ART from '../data/art.js';
 import { audio } from './audio.js';
 import { Battle } from './battle.js';
 import {
   judgeTap, createBattle, currentActor, enemyDue, partyMove, enemyTurn, enemyLands, activeMembers,
   formOf, fill, clockText, copyAt, copyLines, runAdd, runBlock, battleNumbers, perfectCounted,
+  penaltyFor, clockAfterPenalty,
 } from './logic.js';
-import { screen, VIEW_W, C, windowBox, text, fitText, button, buttonNeeds, fitDesc, BTN, spriteCv, bigCv, presentView, viewToCss, reducedMotion, font } from './render.js';
+import { screen, VIEW_W, C, windowBox, text, fitText, button, buttonNeeds, fitDesc, BTN, spriteCv, bigCv, presentView, viewToCss, reducedMotion, font, face } from './render.js';
 
 const BEATS = { intro: 2.5, result: 1.6, say: 1.6, defend: 3, enemyResult: 1.6, form: 2.5, aim: 4, skipped: 1.2 };
 const PX = 148;            // party column (view px)
@@ -33,6 +34,11 @@ export class TurnBattle extends Battle {
     this.enemy = enemy;
     this.opts = opts;
     this.b = createBattle(enemy, this.party);
+    // A side fight that timed out may have left this one short: its `penalty` comes off the clock
+    // (the clock shown still counts against the full day, so the Committee opens later in the afternoon).
+    this.penalty = penaltyFor(game.sides, ENEMIES, id);
+    if (this.penalty) this.b.clock = clockAfterPenalty(this.b.clock, this.penalty);
+    this.startClock = this.b.clock;
     this.rng = Math.random;
     this.phase = 'intro';
     this.phaseAt = 0;
@@ -59,6 +65,8 @@ export class TurnBattle extends Battle {
     const first = this.enemy.open ? copyAt(COPY, this.enemy.open) : (formOf(this.b).intro ? copyAt(COPY, formOf(this.b).intro) : '');
     this.go('intro');
     this.bubble = asLine(first);
+    // The open line is said by the enemy, with its face (a sprite enemy only).
+    this.bubbleWho = this.enemy.open && this.enemy.sprite ? this.enemy.sprite : null;
   }
 
   // ---- step machine ---------------------------------------------------------
@@ -68,6 +76,7 @@ export class TurnBattle extends Battle {
 
   next() {
     this.bubble = null;
+    this.bubbleWho = null;
     const b = this.b;
     if (b.done) return this.end(b.done);
     if (enemyDue(b)) return this.startEnemy();
@@ -466,7 +475,8 @@ export class TurnBattle extends Battle {
     // shipsAt: show the time of day counting up toward it; otherwise the minutes left.
     const ships = this.opts.shipsAt;
     const shown = ships ? ships - this.shownClock : this.shownClock;
-    text(ctx, clockText(shown), X + W - pad - 4, P + 6, { px: 18, color: C.yellow, align: 'right' });
+    this.clockShown = clockText(shown);   // for tests
+    text(ctx, this.clockShown, X + W - pad - 4, P + 6, { px: 18, color: C.yellow, align: 'right' });
     ctx.font = font(18);
     const clockW = ctx.measureText('0:00').width;
     for (const n of this.nums) if (n.at === 'clock') this.drawNum(ctx, n, X + W - pad - 4 - clockW - 40, P + 15, 22);
@@ -490,9 +500,19 @@ export class TurnBattle extends Battle {
       const tx = L.viewX + 48 * L.S;
       ctx.beginPath(); ctx.moveTo(tx - 10, boxY + 4); ctx.lineTo(tx, boxY - 12); ctx.lineTo(tx + 12, boxY + 4); ctx.fill();
       windowBox(ctx, X + pad, boxY, W - pad * 2, boxH);
-      const ft = fitText(ctx, this.bubble, W - pad * 2 - 36, boxH - 26, 20, 14, 1.25);
+      // With a face: the portrait on the left, the words centred in the space beside it.
+      let tx0 = X + pad + 18, tx1 = X + W - pad - 18;
+      this.bubbleFace = null;
+      if (this.bubbleWho) {
+        const fs = Math.max(32, Math.min(72, Math.floor((boxH - 20) / 8) * 8)), fx = X + pad + 12, fy = Math.round(boxY + (boxH - fs) / 2);
+        ctx.fillStyle = '#1f2754'; ctx.fillRect(fx - 2, fy - 2, fs + 4, fs + 4);
+        face(ctx, this.bubbleWho, fx, fy, fs);
+        this.bubbleFace = { who: this.bubbleWho, x: fx, y: fy, w: fs, h: fs };
+        tx0 = fx + fs + 12;
+      }
+      const ft = fitText(ctx, this.bubble, tx1 - tx0, boxH - 26, 20, 14, 1.25);
       const lh = ft.px * 1.25, top = boxY + boxH / 2 - (ft.lines.length * lh) / 2;
-      ft.lines.forEach((ln, i) => text(ctx, ln, X + W / 2, top + i * lh, { px: ft.px, align: 'center' }));
+      ft.lines.forEach((ln, i) => text(ctx, ln, (tx0 + tx1) / 2, top + i * lh, { px: ft.px, align: 'center' }));
     } else if (this.msg[0]) {
       windowBox(ctx, X + pad, boxY, W - pad * 2, boxH);
       const f1 = fitText(ctx, this.msg[0], W - pad * 2 - 32, 30, 19, 14, 1.2);
