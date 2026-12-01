@@ -219,6 +219,15 @@ export class TurnBattle extends Battle {
     this.landEnemy();
   }
 
+  // Names the move that did the blocking ("Technologist: Headphones On!"), in the same words as when it was used.
+  autoBlockLine() {
+    for (const [job, moves] of Object.entries(MOVES)) {
+      const m = moves.find((x) => x.effect === 'block');
+      if (m) return fill(BATTLE_COPY.uses, { who: (COPY.jobs[job] && COPY.jobs[job].name) || job, move: m.name });
+    }
+    return BATTLE_COPY.block;
+  }
+
   landEnemy() {
     const m = this.pending;
     const tweaks = this.opts.tweaks || [];
@@ -232,7 +241,7 @@ export class TurnBattle extends Battle {
       audio.stinger('perfect');
       this.popups.push({ text: BATTLE_COPY.blocked, life: 0.9, max: 0.9, big: true });
       // An automatic block (Headphones On) says why, so it doesn't read as a block the player never made.
-      this.msg = [BATTLE_COPY.blocked, r.auto && !this.defended ? BATTLE_COPY.block : (r.saved ? (this.opts.savedLine || '') : '')];
+      this.msg = [BATTLE_COPY.blocked, r.auto && !this.defended ? this.autoBlockLine() : (r.saved ? (this.opts.savedLine || '') : '')];
     } else {
       this.doFlash(0.25);
       const note = r.tweak && this.opts.tweakNote ? this.opts.tweakNote(r.tweak) : '';

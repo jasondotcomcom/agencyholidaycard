@@ -52,7 +52,7 @@ Jason noticed that not blocking "Just one thing" changes nothing. Today only the
 He loved that the first hits on One Small Tweak do nothing and it takes a while to land one. Do not change that.
 
 ### 2b. Automatic blocks need to read as automatic
-Jason let "Redline" and "One More Round" land without tapping and the game said BLOCKED. That was Headphones On doing its job (it blocks the enemy's next move by itself), but nothing told him so. A first patch is live: the line under BLOCKED now reads "Sorry bro, gotta focus." when the block was automatic. Still to do: don't show the DEFEND ring at all when the next move is already blocked, and show a small headphones mark on the Technologist while the block is waiting. Confirm with him that it now makes sense.
+Jason let "Redline" and "One More Round" land without tapping and the game said BLOCKED. That was Headphones On doing its job (it blocks the enemy's next move by itself), but nothing told him so. He asked for the move to be cited, so a first patch is live: the line under BLOCKED now reads "Technologist: Headphones On!" when the block was automatic. Still to do: don't show the DEFEND ring at all when the next move is already blocked, and show a small headphones mark on the Technologist while the block is waiting. Confirm with him that it now makes sense.
 
 ### 2c. Card lines: he asked "are there only three lines the card could be?"
 There are twelve; each run offers the three that match your brainstorm taste. If three feels thin to him, options are more lines per taste or letting him flip through more in Construction. Ask before building.
