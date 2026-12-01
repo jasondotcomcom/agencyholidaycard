@@ -12,6 +12,7 @@ class Player:
     def __init__(self, page, cdp):
         self.page, self.cdp, self.ev = page, cdp, page.evaluate
         self.busy_until = 0.0
+        self.chevrons = {}   # obstacle index -> how it looked when its chevron first showed
 
     def touch(self, kind, x, y):
         pts = [] if kind == 'touchEnd' else [{'x': x, 'y': y, 'id': 1}]
@@ -56,6 +57,8 @@ class Player:
             if not info or info['winner'] or info['phase'] not in ('count', 'race'):
                 if info and info['winner']: break
                 if info and info['phase'] not in ('name', 'count', 'race'): break
+            ch = info and info.get('chevron')
+            if ch and ch['obstacle'] not in self.chevrons: self.chevrons[ch['obstacle']] = {'eta': ch['eta'], 'w': ch['w'], 'up': ch['up'], 'lane': info['lane']}
             if shots:
                 for name, fn in list(shots.items()):
                     if fn(info):

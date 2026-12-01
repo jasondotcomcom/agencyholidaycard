@@ -25,7 +25,8 @@ const DEAD = 12;               // CSS px before a touch is a drag, not a tap (as
 const SWIPE = 26;              // CSS px of vertical travel that changes lane
 const SIT = 0.7;               // seconds for your leader to walk to the empty chair
 const STOP_WAIT = 2.2;         // after the line: at most this long before the Intern speaks
-const CHEVRON_SEE = 132;       // the first thing in your lane gets a chevron in the free lane from this far
+const CHEVRON_LEAD = 1.5;      // seconds before you'd hit something in your lane, a chevron shows the free lane
+const HOLD_READ = 0.8;         // after the finish, a line stays until a tap this long after it has fully typed out
 
 // Where the party stands when you arrive (sprite left x, feet y), under the elevator.
 const STAND = [[20, 110], [3, 100], [20, 80], [3, 70]];
@@ -75,7 +76,7 @@ export class DerbyScene extends Battle {
     this.press = null;
     this.result = null;
     this.log = [];      // for tests: what happened, in order
-    this.dodged = false;
+    this.readKey = null; this.readAt = null;
   }
 
   enter() {
@@ -177,9 +178,13 @@ export class DerbyScene extends Battle {
         break;
       default: break;
     }
-    // Did you get past the first thing in your lane without hitting it? Then the chevron is done.
-    const o = this.firstObstacle();
-    if (o && !o.hit && this.race.x - R.BODY > o.x + o.w) this.dodged = true;
+    // When the line on screen has fully typed out (the result and loot lines wait for a deliberate tap after it).
+    const dl = g.dialogue;
+    if (dl.active) {
+      const key = dl.i + '|' + dl.current.text;
+      if (this.readKey !== key) { this.readKey = key; this.readAt = null; }
+      if (this.readAt === null && dl.shown >= dl.current.text.length) this.readAt = now;
+    }
     this.updateCam();
   }
   pause(gap) {
@@ -249,7 +254,17 @@ export class DerbyScene extends Battle {
     this.press = null;
     if (q && !q.done && !q.moved && this.racing()) this.kick(q.t);
   }
-  onTap() { if (this.game.dialogue.active) this.game.dialogue.advance(); }
+  // The ask works like any dialogue; after the finish, taps are ignored until a line has fully typed
+  // out and been up HOLD_READ seconds, so a thumb still kicking can't skip the Intern's line.
+  advance() {
+    const dl = this.game.dialogue;
+    if (!dl.active) return false;
+    if (this.phase === 'result') {
+      if (this.readAt === null || audio.now() - this.readAt < HOLD_READ) { this.log.push({ held: dl.current.text, t: audio.now() }); return false; }
+    }
+    return dl.advance();
+  }
+  onTap() { this.advance(); }
   onKey(k, t) {
     if (this.racing()) {
       if (k === 'use') this.kick(t);
@@ -257,7 +272,7 @@ export class DerbyScene extends Battle {
       else if (k === 'down') this.lane(1);
       return;
     }
-    if (k === 'use' && this.game.dialogue.active) this.game.dialogue.advance();
+    if (k === 'use') this.advance();
   }
 
   // ---- drawing: the hallway ------------------------------------------------------------
@@ -349,29 +364,43 @@ export class DerbyScene extends Battle {
     this.drawFlash(v);
   }
 
-  // Before the first thing reaches you: a chevron bobbing in the free lane, pointing the way.
+  // The next thing in your lane, about to be hit: a big double chevron in the free lane, just
+  // ahead of you, pointing the way to go. Every time, from about CHEVRON_LEAD seconds out.
+  nextInLane() {
+    const r = this.race;
+    let best = null;
+    for (const o of r.obstacles) if (!o.hit && o.lane === r.lane && o.x + o.w > r.x - R.BODY && (!best || o.x < best.x)) best = o;
+    return best;
+  }
   drawChevron(v, now) {
     this.chevron = null;
     if (this.phase !== 'race' && this.phase !== 'count') return;
-    const r = this.race, o = this.firstObstacle();
-    if (!o || o.hit || this.dodged || r.lane !== o.lane) return;
+    const r = this.race, o = this.nextInLane();
+    if (!o) return;
     const ahead = o.x - r.x;
-    if (ahead > CHEVRON_SEE || ahead < -R.BODY) return;
+    const eta = ahead / Math.max(r.v, 24);
+    if (ahead > 0 && eta > CHEVRON_LEAD) return;
     const free = o.lane === 0 ? 1 : 0;
     const up = free < o.lane;
-    const bob = reducedMotion() ? 0 : (audio.phase(audio.now()) < 0.45 ? (up ? -2 : 2) : 0);
-    const cx = Math.round(r.x - this.cam - 10);
+    const at = audio.now();
+    const bob = reducedMotion() ? 0 : (audio.phase(at) < 0.45 ? (up ? -2 : 2) : 0);
+    // grows in over a moment, so it reads as arriving, not blinking on
+    const grow = Math.max(0.4, Math.min(1, (CHEVRON_LEAD - Math.max(0, eta)) / 0.25));
+    const cx = Math.round(Math.min(r.x + 10, o.x - 4) - this.cam);
     const fy = this.D.laneFeetY[free];
-    const tip = up ? fy - 12 + bob : fy - 10 + bob;   // in the free lane, around where the seat would be
-    const rows = [9, 7, 5, 3, 1];
+    const mid = fy - 14;                               // halfway up a chair in the free lane
+    const widths = [17, 15, 13, 11, 9, 7, 5, 3, 1].map((w) => Math.max(1, Math.round(w * grow) | 1));
+    const n = widths.length, gap = 6;
     const draw = (col, off) => {
       v.fillStyle = col;
-      rows.forEach((w, k) => { const y = up ? tip + (rows.length - 1 - k) : tip - (rows.length - 1 - k); v.fillRect(cx - (w >> 1), y + off, w, 1); });
-      // and a second one behind it: a double chevron reads as "go this way"
-      rows.forEach((w, k) => { const y = up ? tip + 4 + (rows.length - 1 - k) : tip - 4 - (rows.length - 1 - k); v.fillRect(cx - (w >> 1), y + off, w, 1); });
+      for (const shift of [0, gap]) widths.forEach((w, k) => {
+        // k = 0 is the wide base; the tip points the way to go
+        const y = up ? mid + 4 - shift - k + bob : mid - 4 + shift + k + bob;
+        v.fillRect(cx - (w >> 1), y + off, w, 2);
+      });
     };
     draw(C.ink, 1); draw(C.yellow, 0);
-    this.chevron = { x: cx, y: tip, lane: free, up };
+    this.chevron = { x: cx, y: mid, lane: free, up, obstacle: o.i, eta, w: widths[0], h: n + gap + 2 };
   }
 
   // ---- drawing: the panel ------------------------------------------------------------
@@ -407,7 +436,7 @@ export class DerbyScene extends Battle {
       ctx.restore();
       this.panel.ring = { x: R0.cx, y: R0.cy, r: R0.r0 };
     }
-    if (this.phase === 'count') {
+    if (this.phase === 'count' || (this.phase === 'race' && at < this.goAt + audio.beatDur())) {
       const i = this.countIndex(at);
       if (i >= 0) {
         const word = COPY.derby.count[i];
@@ -476,7 +505,12 @@ export class DerbyScene extends Battle {
     const frame = (fxp, fyp, gold) => { ctx.fillStyle = C.ink; ctx.fillRect(fxp - 3, fyp - 3, fs + 6, fs + 6); ctx.fillStyle = gold ? C.yellow : C.white; ctx.fillRect(fxp - 2, fyp - 2, fs + 4, fs + 4); ctx.fillStyle = '#1f2754'; ctx.fillRect(fxp, fyp, fs, fs); };
     const iy = ly - 6 - fs, yy = ly + 6;
     frame(fx(r.ix), iy, false); face(ctx, 'intern', fx(r.ix), iy, fs);
-    frame(fx(r.x), yy, true); face(ctx, this.leader, fx(r.x), yy, fs);
+    // A crash: your face shakes and flashes red while the chair spins (he pulls away on the track).
+    const hurt = r.spin > 0 && Number.isFinite(r.spinAt) ? Math.max(0, 1 - (at - r.spinAt) / Math.max(0.3, this.D.crash.spin)) : 0;
+    const sh = hurt > 0 && !reducedMotion() ? Math.round(Math.sin(at * 70) * 4 * hurt) : 0;
+    frame(fx(r.x) + sh, yy, true); face(ctx, this.leader, fx(r.x) + sh, yy, fs);
+    if (hurt > 0) { ctx.globalAlpha = 0.55 * hurt * (Math.floor(at * 12) % 2 ? 1 : 0.5); ctx.fillStyle = C.red; ctx.fillRect(fx(r.x) + sh - 3, yy - 3, fs + 6, fs + 6); ctx.globalAlpha = 1; }
+    this.panel.hurt = hurt;
     this.panel.track = { x0, x1, y: ly, you: pos(r.x), intern: pos(r.ix), cupX };
   }
 

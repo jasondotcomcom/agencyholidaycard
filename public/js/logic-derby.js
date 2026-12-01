@@ -18,7 +18,7 @@ const INTERN_EASE = 2.5;       // how quickly the Intern's speed follows his pac
 export function createRace(D, sizes = {}, t0 = 0, front = 0) {
   return {
     D, t0, t: t0, front,
-    x: D.startX + front, v: 0, lane: D.startLane, laneFrom: D.startLane, laneAt: -1,
+    x: D.startX + front, v: 0, vAvg: 0, lane: D.startLane, laneFrom: D.startLane, laneAt: -1,
     spin: 0, spinAt: -1, lastKick: -Infinity, kickAt: -1, lastBeat: null,
     ix: D.startX + front, iv: 0,
     obstacles: D.obstacles.map((o, i) => ({ i, x: o.x, lane: o.lane, prop: o.prop, w: (sizes[o.prop] && sizes[o.prop].w) || 16, hit: false, hitAt: -1 })),
@@ -73,10 +73,16 @@ export function changeLane(r, dir, t = r.t) {
 export const touches = (x, lane, o) => o.lane === lane && x > o.x + HIT_IN && x - BODY < o.x + o.w;
 
 // The Intern's pace: his base speed when level with you, `behind` once he is `band` px or more
-// behind you, `ahead` once he is that far in front, and in between in proportion.
-export function internPace(D, gap) {
+// behind you, `ahead` once he is that far in front, and in between in proportion. Further ahead
+// than that he looks back and eases off: by two bands ahead he goes no faster than you do (your
+// speed averaged over about a second), so he never vanishes off the screen for long.
+export const LEASH = 2;
+export function internPace(D, gap, yours = Infinity) {
   const I = D.intern, k = Math.max(-1, Math.min(1, gap / I.band));
-  return k >= 0 ? I.speed + (I.behind - I.speed) * k : I.speed + (I.speed - I.ahead) * k;
+  const base = k >= 0 ? I.speed + (I.behind - I.speed) * k : I.speed + (I.speed - I.ahead) * k;
+  if (gap >= -I.band) return base;
+  const f = Math.min(1, (-gap - I.band) / ((LEASH - 1) * I.band));
+  return base + (Math.min(base, Math.max(0, yours)) - base) * f;
 }
 
 // Advance the race to game time t (call every frame). Returns a list of events this step:
@@ -114,7 +120,8 @@ function step1(r, t) {
     }
   }
   // The Intern.
-  const pace = r.winner ? 0 : internPace(D, r.x - r.ix);
+  r.vAvg += (r.v - r.vAvg) * Math.min(1, h);   // your speed, averaged over about a second
+  const pace = r.winner ? 0 : internPace(D, r.x - r.ix, r.vAvg);
   r.iv += (pace - r.iv) * Math.min(1, h * (r.winner ? STOP_DRAG : INTERN_EASE));
   if (r.iv < 0.5 && r.winner) r.iv = 0;
   const i0 = r.ix;

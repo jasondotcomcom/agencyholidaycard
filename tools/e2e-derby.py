@@ -105,7 +105,18 @@ with sync_playwright() as p:
                 c = page.evaluate("__game.derby.panel && __game.derby.panel.count && __game.derby.panel.count.text")
                 if c: counts.add(c)
                 time.sleep(0.03)
+            go_t = None
+            until = time.time() + 3
+            while time.time() < until:
+                c = page.evaluate("[__game.derby.phase, __game.derby.panel && __game.derby.panel.count && __game.derby.panel.count.text, __game.audio.now(), __game.derby.goAt]")
+                if c[1]: counts.add(c[1])
+                if c[1] == D['count'][-1] and go_t is None: go_t = c[2] - c[3]; shot(page, '04b-go.png')
+                if c[1] is None and c[0] == 'race': break
+                time.sleep(0.02)
             check(counts == set(D['count']), f'{name}: every entry of the count shows ({sorted(counts)})')
+            bd = page.evaluate('__game.audio.beatDur()')
+            gone = page.evaluate('__game.audio.now() - __game.derby.goAt')
+            check(go_t is not None and gone >= bd * 0.9, f'{name}: GO stays up for a full beat ({gone:.2f}s, a beat is {bd:.2f}s)')
         check(page.evaluate("__game.audio.mode") == 'battle', f'{name}: the race has DERBY.song (battle)')
         shots = {}
         if first:
@@ -119,17 +130,30 @@ with sync_playwright() as p:
             }
         if force:
             page.evaluate("__game.debug.derbyForce('%s')" % force) if wait(page, "__game.derby.phase === 'race'", 5) and (time.sleep(3) or True) else None
-        taps = pl.race(style, seed=seed, miss=miss, shots=shots, max_s=45)
+        taps = pl.race(style, seed=seed, miss=miss, shots=shots, max_s=60)
         info = page.evaluate('__game.derby')
+        if first:
+            # a chevron ahead of every obstacle that came at you in your lane, about 1.5 s out
+            ch = pl.chevrons
+            check(len(ch) >= 4 and all(0.9 <= c['eta'] <= 1.6 for c in ch.values()), f"{name}: a chevron before every thing in your lane, about 1.5 s out ({ {k: round(c['eta'], 2) for k, c in ch.items()} })")
+            check(all(c['up'] == (c['lane'] == 1) for c in ch.values()), f'{name}: each chevron points the way to the free lane')
+        if first:
+            seen = page.evaluate("__game.derby.log.filter((l) => l.phase).map((l) => l.phase)")
+            check('race' in seen, f'{name}: phases {seen}')
         check(info['winner'] in ('you', 'intern'), f"{name}: the race finishes ({taps} touches, winner {info['winner']}, margin {info['margin'] and round(info['margin'])}px, {len(info['kicks'])} kicks, {sum(1 for k in info['kicks'] if k['perfect'])} perfect, {len(info['crashes'])} crashes, {info['crossed']})")
         if first:
             time.sleep(0.25); shot(page, '09-finish.png')
             for n in shots: print('     (no shot: %s)' % os.path.basename(n))
         win = info['winner'] == 'you'
         check(wait(page, "__game.derby.phase === 'result' && __game.dialogue.active", 6), f'{name}: both chairs roll to a stop, then he speaks')
-        time.sleep(0.8)
+        # a thumb still kicking at the finish can't skip his line
+        for _ in range(6):
+            pl.tap(195, 600, hold=0.03); time.sleep(0.08)
         d = drawn(page)
         line = (D['win'] if win else D['lose'])[0]['text']
+        check(d and d['text'] == line, f'{name}: fast taps at the finish do not skip the result line')
+        time.sleep(0.4)
+        d = drawn(page)
         check(d and d['face'] == 'intern' and d['name'] == COPY['people']['intern']['name'] and d['text'] == line, f"{name}: {'win' if win else 'lose'} line with his face and name ({d})")
         shot(page, '10-win-line.png' if win else '11-lose-line.png')
         loot = page.evaluate('__game.state.loot')
@@ -143,7 +167,7 @@ with sync_playwright() as p:
             d = drawn(page)
             if d and d['text'] == lootline and not saw_loot:
                 saw_loot = True; time.sleep(0.5); shot(page, '12-loot-line.png')
-            pl.tap(195, 400); time.sleep(0.45)
+            pl.tap(195, 400); time.sleep(0.6)
         check(saw_loot == win, f'{name}: the loot line ({lootline}) {"shows" if win else "does not show"}')
         check(wait(page, "__game.roomId === 'boardroom' && __game.scene === 'room' && !__game.transitioning", 6), f'{name}: on to the boardroom')
         check(page.evaluate('__game.audio.mode') == 'walk', f'{name}: back to the walking tune')

@@ -118,52 +118,50 @@ const fresh = () => createRace(D, SIZES, 0, FRONT);
 }
 
 // ---- whole races ----
+// Skill shows: careful play wins by 2 to 4 chair lengths, steady every-other-beat play with a crash
+// or two wins by about one, mashing without dodging loses by 2 to 4, steering into everything loses
+// by more but the Intern is never more than about 6 lengths off. GO to the line in 26 to 36 s.
+const miss = (d, set) => (r) => { const o = r.obstacles.find((q) => !q.hit && q.x + q.w > r.x - BODY); return o && set.includes(o.i) ? 0 : d(r); };
 const bots = {
-  // kicking on every other beat, on the beat (as a person does: a little early or late), dodging
-  steady: (s) => { const R = rng(s); return { taps: (k) => (k % 2 === 0 ? [k * BD + jitter(R, 0.03)] : []), steer: dodger(46) }; },
-  // the same, but one thing in the middle isn't dodged ("dodging most things")
-  steadyOneHit: (s) => { const R = rng(s); const d = dodger(46); return { taps: (k) => (k % 2 === 0 ? [k * BD + jitter(R, 0.03)] : []), steer: (r) => { const o = r.obstacles.find((q) => !q.hit && q.x + q.w > r.x - BODY); return o && o.i === 4 ? 0 : d(r); } }; },
-  // kicking on every beat, but always off it (late), dodging: mashing off the beat
+  // kicks near the beat on most beats (not all), dodges all but one thing
+  careful: (s) => { const R = rng(s); return { taps: (k) => (R() < 0.85 ? [k * BD + jitter(R, 0.04)] : []), steer: miss(dodger(46), [6]) }; },
+  // every other beat, on it, one crash
+  steady1: (s) => { const R = rng(s); return { taps: (k) => (k % 2 === 0 ? [k * BD + jitter(R, 0.04)] : []), steer: miss(dodger(46), [4]) }; },
+  // the same with two crashes
+  steady2: (s) => { const R = rng(s); return { taps: (k) => (k % 2 === 0 ? [k * BD + jitter(R, 0.04)] : []), steer: miss(dodger(46), [2, 6]) }; },
+  // tapping as fast as a thumb goes, any old time, never changing lane
+  masher: (s) => { const R = rng(s); let next = 0; return { taps: (k) => { const out = []; while (next < (k + 1) * BD) { out.push(next); next += 0.11 + R() * 0.07; } return out; } }; },
+  // on the beat every other beat, but steering into everything
+  chaser: (s) => { const R = rng(s); return { taps: (k) => (k % 2 === 0 ? [k * BD + jitter(R, 0.04)] : []), steer: chaser() }; },
+  // kicking on every beat, always late, dodging: off the beat
   offBeat: (s) => { const R = rng(s); return { taps: (k) => [(k + 0.38) * BD + jitter(R, 0.03)], steer: dodger(46) }; },
-  // on the beat, but never changing lane: hits everything in its way
-  hitsAll: (s) => { const R = rng(s); return { taps: (k) => (k % 2 === 0 ? [k * BD + jitter(R, 0.03)] : []) }; },
-  // kicking on every beat, on it: the best you can do
-  everyBeat: (s) => { const R = rng(s); return { taps: (k) => [k * BD + jitter(R, 0.03)], steer: dodger(46) }; },
-  // tapping as fast as possible, any old time
-  masher: (s) => { const R = rng(s); let next = 0; return { taps: (k) => { const out = []; while (next < (k + 1) * BD) { out.push(next); next += 0.11 + R() * 0.07; } return out; }, steer: dodger(46) }; },
-  // steering into everything
-  chaser: (s) => { const R = rng(s); return { taps: (k) => (k % 2 === 0 ? [k * BD + jitter(R, 0.03)] : []), steer: chaser() }; },
+  // every beat, on it, dodging everything: the best you can do
+  everyBeat: (s) => { const R = rng(s); return { taps: (k) => [k * BD + jitter(R, 0.02)], steer: dodger(46) }; },
 };
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
 const races = {};
 for (const [name, mk] of Object.entries(bots)) races[name] = SEEDS.map((s) => simulate(D, SIZES, mk(s), { bd: BD, front: FRONT }));
 const signed = (r) => (r.winner === 'you' ? 1 : -1) * r.margin;
 const show = (name) => races[name].map((r) => `${Math.round(signed(r))}px/${r.time.toFixed(1)}s`).join(' ');
+const avg = (name) => races[name].reduce((a, r) => a + signed(r), 0) / races[name].length;
 const CHAIR = ART.RIDER_W;
-const BLOWOUT = 3 * CHAIR;   // more than three chair lengths is a blowout
-for (const name of ['steady', 'steadyOneHit']) {
-  ok(races[name].every((r) => r.winner === 'you'), `${name}: wins every time (${show(name)})`);
-  ok(races[name].every((r) => r.margin >= 4 && r.margin <= BLOWOUT), `${name}: by a chair length or so, never a blowout (${show(name)})`);
-}
-ok(races.steady.some((r) => r.margin >= CHAIR * 0.6), `steady: wins by most of a chair length (${show('steady')})`);
-for (const name of ['offBeat', 'hitsAll']) {
-  ok(races[name].every((r) => r.winner === 'intern'), `${name}: loses every time (${show(name)})`);
-  ok(races[name].every((r) => r.margin >= 4 && r.margin <= BLOWOUT), `${name}: by about a chair length, never a blowout (${show(name)})`);
-}
-ok(races.hitsAll.every((r) => r.crashes >= 4), 'hitsAll really does hit (nearly) everything in its lane');
-ok(races.steady.every((r) => r.crashes === 0) && races.steadyOneHit.every((r) => r.crashes === 1), 'the dodgers dodge');
-for (const name of ['steady', 'steadyOneHit', 'offBeat', 'hitsAll']) {
+for (const n of Object.keys(bots)) console.log(`  ${n}: ${show(n)}  (mean ${Math.round(avg(n))})`);
+ok(races.careful.every((r) => r.winner === 'you' && r.margin >= 2 * CHAIR), `careful: wins by 2 chair lengths or more every time (${show('careful')})`);
+ok(avg('careful') >= 2 * CHAIR && avg('careful') <= 4.5 * CHAIR, `careful: by 2 to 4 lengths on average (${Math.round(avg('careful'))})`);
+ok(races.steady1.every((r) => r.winner === 'you' && r.margin >= CHAIR / 3 && r.margin <= 2.5 * CHAIR), `steady, one crash: wins by about a length (${show('steady1')})`);
+ok(races.steady2.filter((r) => r.winner === 'you').length >= 6 && Math.abs(avg('steady2')) <= 1.5 * CHAIR, `steady, two crashes: usually wins, by about a length at most (${show('steady2')})`);
+ok(races.masher.every((r) => r.winner === 'intern'), `mashing without dodging: loses every time (${show('masher')})`);
+ok(avg('masher') <= -2 * CHAIR && avg('masher') >= -4.5 * CHAIR, `mashing: by 2 to 4 lengths on average (${Math.round(avg('masher'))})`);
+ok(races.chaser.every((r) => r.winner === 'intern' && r.margin > avg('masher') * -1 - CHAIR && r.margin <= 6.5 * CHAIR), `steering into everything: loses by more, never more than about 6 lengths (${show('chaser')})`);
+ok(races.offBeat.every((r) => r.winner === 'intern' && r.margin <= 7 * CHAIR), `off the beat: loses, the Intern still in sight (${show('offBeat')})`);
+ok(races.everyBeat.every((r) => r.winner === 'you' && r.margin > avg('careful')), `kicking on every beat wins by the most (${show('everyBeat')})`);
+for (const name of ['careful', 'steady1', 'steady2', 'masher', 'chaser']) {
   ok(races[name].every((r) => r.time >= 26 && r.time <= 36), `${name}: GO to the line takes 26 to 36 seconds (${show(name)})`);
 }
-ok(races.everyBeat.every((r) => r.winner === 'you' && r.margin > races.steady[0].margin), `kicking on every beat wins by more (${show('everyBeat')})`);
-ok(races.everyBeat.every((r) => r.margin <= 4 * CHAIR), `even then, not by a mile (${show('everyBeat')})`);
-for (const n of ['steady', 'steadyOneHit', 'offBeat', 'hitsAll', 'everyBeat']) console.log(`  ${n}: ${show(n)}`);
-// Reported, not required: where mashing and steering into everything end up.
-console.log(`  masher: ${show('masher')}`);
-console.log(`  chaser: ${show('chaser')}`);
-ok(races.masher.every((r) => Math.abs(signed(r)) <= BLOWOUT), `mashing is never a blowout either way (${show('masher')})`);
-// After the line both chairs roll to a stop.
-ok(races.steady.every((r) => stopped(r.race)), 'after the line both chairs roll to a stop');
+ok(races.steady1.every((r) => r.crashes === 1) && races.masher.every((r) => r.crashes >= 4) && races.chaser.every((r) => r.crashes >= 8), 'the bots hit what they mean to');
+ok(races.careful.every((r) => stopped(r.race)), 'after the line both chairs roll to a stop');
+// The leash: far ahead, he goes no faster than you.
+ok(internPace(D, -2 * D.intern.band, 20) === 20 && internPace(D, -1.5 * D.intern.band, 20) < D.intern.ahead, 'two bands ahead, he waits for you');
 
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

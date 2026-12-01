@@ -24,10 +24,14 @@
 //    If you won: the victory sound, 'cup' is added to state.loot, and the usual loot line (COPY.chest with COPY.loot.cup).
 //    Then on to the boardroom. Nobody can lose anything. It runs once; it can't be replayed in a run.
 //
-// Feel: silly and physical. About thirty seconds from GO to the line. It should always be close:
-// someone kicking roughly on every other beat and dodging most things wins by a chair length;
-// someone mashing off the beat, or hitting everything, loses by about the same. Never a blowout either way.
-// The numbers below are a starting point for that feel: tune them by playing, and say what you changed.
+// Feel: silly and physical. About thirty seconds from GO to the line, and skill shows (changed after the first playtest,
+// where every race ended in a near tie and winning didn't feel earned):
+// - Careful play (kicks near the beat on most beats, dodging most things) wins by 2 to 4 chair lengths.
+// - Steady every-other-beat play with a crash or two wins by about one.
+// - Mashing without dodging loses by 2 to 4.
+// - Steering into everything loses by more, but the Intern eases off when he's far ahead, so he is never more than about six lengths away.
+// - A crash costs about a chair length.
+// Tune the numbers below by playing, and say what you changed.
 
 export const DERBY = {
   song: 'battle',            // which version of the tune plays during the race
@@ -37,12 +41,12 @@ export const DERBY = {
   laneFeetY: [116, 146],     // where your chair's wheels sit, in room pixels (the room is 192 x 160)
   internFeetY: 84,           // his lane, along the wall
   startLane: 1,
-  kick: { perfect: 46, good: 18 },   // speed added by a kick, pixels a second
+  kick: { perfect: 50, good: 10 },   // speed added by a kick, pixels a second
   minGap: 0.6,               // a kick sooner than this many beats after the last one does nothing (no mashing)
-  maxSpeed: 90,
-  drag: 0.9,                 // speed falls by e^(-drag) each second
-  crash: { keep: 0.35, spin: 0.6 },   // hit something: keep this share of your speed, spin for this many seconds
-  intern: { speed: 54, behind: 82, ahead: 43, band: 80 },   // his pace; faster when more than `band` px behind you, slower when that far ahead
+  maxSpeed: 77,
+  drag: 0.8,                 // speed falls by e^(-drag) each second
+  crash: { keep: 0.4, spin: 0.6 },   // hit something: keep this share of your speed, spin for this many seconds
+  intern: { speed: 51, behind: 58, ahead: 50, band: 76 },   // his pace; faster when you're ahead (up to `behind` at `band` px), slower when he's ahead (`ahead` at `band` px); past two bands ahead he goes no faster than you
   // Things in the way: hallway x of the thing's left edge, which of your lanes, and what it is.
   // Always at least 150 px between one and the next, never both lanes at once, and none in the first 200 or last 120.
   obstacles: [

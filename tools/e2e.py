@@ -713,8 +713,8 @@ with sync_playwright() as p:
     check(len(pg.evaluate('__game.derby.kicks')) == 1, 'keyboard: space kicks')
     pg.evaluate("__game.debug.derbyForce('lose')")
     check(pwait(pg, "__game.derby && __game.derby.phase === 'result'", 8), 'keyboard: forced lose, he speaks')
-    for _ in range(6):
-        pg.keyboard.press('Enter'); pg.wait_for_timeout(200)
+    for _ in range(16):
+        pg.keyboard.press('Enter'); pg.wait_for_timeout(300)
     check(pwait(pg, "__game.roomId === 'boardroom' && __game.scene === 'room'", 6) and 'cup' not in pg.evaluate('__game.state.loot'), 'keyboard: on to the boardroom, no cup')
     pg.close()
     b.close()
