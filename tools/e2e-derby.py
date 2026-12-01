@@ -69,6 +69,13 @@ with sync_playwright() as p:
     check(wait(page, "__game.scene === 'derby' && __game.dialogue.choosing", 6), 'arrive in the hallway: the Intern asks, with two choices')
     time.sleep(0.9)
     shot(page, '01-arrival-ask.png')
+    # DERBY.skin: every hallway tile is drawn as '<tile>@<skin>' (the wall, floor, top band, plants, elevator, doors, line).
+    sk = page.evaluate('''(async () => { const D = (await import('/data/derby.js')).DERBY; const A = await import('/data/art.js');
+      const ids = __game.sceneObj.hall.ids;
+      const want = [...new Set([...D.wall, ...D.floor, ...D.finishWall, D.finishTile, D.startWall.tile, 'wallTop', 'plant'])];
+      return { skin: D.skin, ids, want, missing: want.filter((t) => !ids.includes(t + '@' + D.skin)), plain: ids.filter((t) => !t.includes('@')),
+        fallback: (await import('/js/derby.js')).skinned('nosuchtile', D.skin) }; })()''')
+    check(sk['skin'] and not sk['missing'] and not sk['plain'] and sk['fallback'] == 'nosuchtile', f"the hallway wears DERBY.skin ({sk['skin']}): every tile skinned, missing {sk['missing']}, plain {sk['plain']}; a missing skinned tile falls back to the plain one")
     d = drawn(page)
     check(d and d['face'] == 'intern' and d['name'] == COPY['people']['intern']['name'] and d['text'] == D['ask'][-1]['text'], f'the ask: his face, his name, his line ({d})')
     no, yes = button(page, 'choice:no'), button(page, 'choice:yes')

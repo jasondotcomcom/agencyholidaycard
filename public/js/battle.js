@@ -94,18 +94,19 @@ export class Battle {
   }
 
   // The beat ring, drawn from the audio clock. Closes onto the target on every beat.
-  drawRing(ctx, cx, cy, r0 = 22, r1 = 48) {
+  // gold: always drawn in its PERFECT colours (the target lit and filled), e.g. while a hit can't miss.
+  drawRing(ctx, cx, cy, r0 = 22, r1 = 48, { gold = false } = {}) {
     const now = audio.now();
     const ph = audio.phase(now);
     const r = r0 + (r1 - r0) * (1 - ph);
-    const near = Math.abs(audio.offsetFromBeat(now)) < 0.09;
+    const near = gold || Math.abs(audio.offsetFromBeat(now)) < 0.09;
     ctx.lineWidth = 4;
     ctx.strokeStyle = C.ink;
     ctx.beginPath(); ctx.arc(cx, cy, r0, 0, Math.PI * 2); ctx.stroke();
     ctx.lineWidth = 3;
     ctx.strokeStyle = near ? C.yellow : C.white;
     ctx.beginPath(); ctx.arc(cx, cy, r0, 0, Math.PI * 2); ctx.stroke();
-    if (near) { ctx.fillStyle = 'rgba(242,193,78,0.35)'; ctx.beginPath(); ctx.arc(cx, cy, r0 - 2, 0, Math.PI * 2); ctx.fill(); }
+    if (near) { ctx.fillStyle = gold ? 'rgba(242,193,78,0.85)' : 'rgba(242,193,78,0.35)'; ctx.beginPath(); ctx.arc(cx, cy, r0 - 2, 0, Math.PI * 2); ctx.fill(); }
     ctx.strokeStyle = C.yellow; ctx.lineWidth = 3;
     ctx.globalAlpha = 0.35 + 0.65 * ph;
     ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();

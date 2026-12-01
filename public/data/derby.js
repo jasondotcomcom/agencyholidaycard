@@ -65,6 +65,9 @@ export const DERBY = {
     { x: 1380, lane: 1, prop: 'wetfloor' },
     { x: 1540, lane: 0, prop: 'wetfloor' },
   ],
+  // The hallway is on the studio's floor, so it wears the studio's colours: every tile the hallway draws
+  // (the ones named below, and the wall top and plants) is drawn as '<tile>@<skin>' (ART.ROOM_SKINS).
+  skin: 'studio',
   // The hallway, as columns of 16 px. The wall is two tiles tall like a room's (TILES.wallTop over one of these),
   // then floor to the bottom. `wall` repeats along the hallway. Plants (TILES.plant) stand against the wall at the
   // columns in `plants`, behind every lane.

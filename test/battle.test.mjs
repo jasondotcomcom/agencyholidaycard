@@ -85,12 +85,92 @@ const PARTY = ['copywriter', 'artdirector', 'suit', 'ceo'];
   ok(enemyTurn(b).move, 'skip is used up');
 }
 {
-  // block: next enemy move blocked automatically
+  // block: next enemy move blocked automatically (no move uses it now; the rule still works)
   const b = createBattle(ENEMIES.gotasec, ['technologist']);
-  partyMove(b, mv('technologist', 'headphones'), false);
+  partyMove(b, { power: 1, effect: 'block' }, false);
   const l = enemyLands(b, ENEMIES.gotasec.moves[0], false);
   ok(l.blocked && l.auto && b.clock === 60, 'block: next move is blocked');
   ok(!enemyLands(b, ENEMIES.gotasec.moves[0], false).blocked, 'block is used up');
+}
+// ---- focus (Headphones On) ----
+{
+  const hp = mv('technologist', 'headphones');
+  ok(hp.effect === 'focus' && !Object.values(MOVES).flat().some((m) => m.effect === 'block'), 'Headphones On is focus; no move blocks now');
+  ok(typeof BATTLE_COPY.focus === 'string' && BATTLE_COPY.focus.length > 0, 'BATTLE_COPY.focus exists');
+  const b = createBattle(ENEMIES.gotasec, ['technologist', 'suit']);
+  ok(b.mods.focus === 0, 'a fight starts with no focus');
+  const r0 = partyMove(b, hp, false);
+  ok(!r0.perfect && !r0.focused && r0.damage === 1, 'Headphones On itself is judged normally (off-beat: GOOD)');
+  ok(b.mods.focus === 2 && b.mods.focusBy === 'technologist' && r0.focus === 2, 'focus: two charges after it lands');
+  const r1 = partyMove(b, mv('suit', 'hardstop'), false);
+  ok(r1.perfect && r1.focused && r1.damage === 4 && b.mods.focus === 1, 'focus 1: off-beat hit counts PERFECT (+1), one charge used');
+  ok(perfectCounted(r1) && battleNumbers(r1)[0].tone === 'perfect', 'focus 1: shows as a counted PERFECT');
+  enemyTurn(b); enemyLands(b, ENEMIES.gotasec.moves[0], false);
+  ok(b.mods.focus === 1, 'the enemy turn and an undefended move do not use a charge');
+  const r2 = partyMove(b, mv('technologist', 'mute'), false);
+  ok(r2.perfect && r2.focused && r2.damage === 2 && b.mods.focus === 0, 'focus 2: second off-beat hit PERFECT, charges gone');
+  const r3 = partyMove(b, mv('suit', 'hardstop'), false);
+  ok(!r3.perfect && !r3.focused && r3.damage === 3, 'third hit judged normally again');
+  ok(b.mods.skip === true, "You're On Mute still sets skip while focused");
+}
+{
+  // An on-beat hit while focused: still PERFECT, still uses a charge (no double bonus).
+  const b = createBattle(ENEMIES.gotasec, ['technologist']);
+  partyMove(b, mv('technologist', 'headphones'), true);
+  ok(b.mods.focus === 2, 'an on-beat Headphones On also gives two');
+  const r = partyMove(b, mv('technologist', 'mute'), true);
+  ok(r.perfect && r.damage === 2 && b.mods.focus === 1, 'on-beat focused hit: PERFECT once, a charge used');
+}
+{
+  // Reset, not stack: Headphones On again while charges remain uses one, then sets back to 2.
+  const b = createBattle(ENEMIES.gotasec, ['technologist']);
+  partyMove(b, mv('technologist', 'headphones'), false);
+  const r = partyMove(b, mv('technologist', 'headphones'), false);
+  ok(r.focused && r.perfect && b.mods.focus === 2, 'focus again: the move itself is focused, then reset to 2 (not 3)');
+  partyMove(b, mv('technologist', 'headphones'), false);
+  ok(b.mods.focus === 2, 'never more than 2');
+}
+{
+  // No tap (the ring ran out): judged as before, keeps the charges.
+  const b = createBattle(ENEMIES.gotasec, ['technologist']);
+  partyMove(b, mv('technologist', 'headphones'), false);
+  const r = partyMove(b, mv('technologist', 'mute'), false, Math.random, { tapped: false });
+  ok(!r.perfect && !r.focused && r.damage === 1 && b.mods.focus === 2, 'no tap: not PERFECT, charges kept');
+  // A tapped gamble that backfires still spends its charge.
+  const bc = createBattle(ENEMIES.gotasec, ['technologist', 'ceo']);
+  partyMove(bc, mv('technologist', 'headphones'), false);
+  const g = partyMove(bc, mv('ceo', 'thought'), false, () => 0.9);
+  ok(g.focused && g.perfect && g.gamble === 'lose' && bc.mods.focus === 1, 'a backfiring gamble uses the charge');
+}
+{
+  // perfectOnly: a focused off-beat hit lands; charges carry over a form change.
+  const pf = { forms: [{ id: 'a', hp: 1, moves: [{ id: 'x', drain: 1 }] }, { id: 'b', hp: 20, perfectOnly: true, mercyAfter: 99, moves: [{ id: 'y', drain: 1 }] }], clock: 60 };
+  const b = createBattle(pf, ['technologist', 'suit']);
+  const r0 = partyMove(b, mv('technologist', 'headphones'), false);
+  ok(r0.formDown && b.form === 1 && b.mods.focus === 2, 'form change keeps the charges');
+  const r1 = partyMove(b, mv('suit', 'hardstop'), false);
+  ok(!r1.missed && r1.damage === 4 && b.hp === 16, 'focused off-beat hit lands on a perfectOnly form');
+  const r2 = partyMove(b, mv('technologist', 'mute'), false);
+  ok(!r2.missed && r2.damage === 2 && b.mods.focus === 0, 'second focused hit lands too');
+  const r3 = partyMove(b, mv('suit', 'hardstop'), false);
+  ok(r3.missed && r3.damage === 0, 'third off-beat hit misses the perfectOnly form again');
+  // The real last form of the Committee.
+  const cm = ENEMIES.committee;
+  const last = cm.forms && cm.forms[cm.forms.length - 1];
+  ok(last && last.perfectOnly, 'the Committee ends on a perfectOnly form');
+  const bb = createBattle(cm, ['technologist', 'suit']);
+  bb.form = cm.forms.length - 1; bb.hp = bb.maxHp = last.hp;
+  partyMove(bb, mv('technologist', 'headphones'), false);
+  const rr = partyMove(bb, mv('suit', 'hardstop'), false);
+  ok(!rr.missed && rr.damage > 0 && rr.perfect, "focus works against the Committee's last form");
+}
+{
+  // Not carried between fights.
+  const b = createBattle(ENEMIES.gotasec, ['technologist']);
+  partyMove(b, mv('technologist', 'headphones'), false);
+  const b2 = createBattle(ENEMIES.gotasec, ['technologist']);
+  ok(b.mods.focus === 2 && b2.mods.focus === 0 && b2.mods.focusBy === null, 'a new fight starts with no charges');
+  ok(!partyMove(b2, mv('technologist', 'mute'), false).perfect, 'so its first off-beat hit is not PERFECT');
 }
 {
   // gamble

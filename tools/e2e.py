@@ -794,6 +794,75 @@ with sync_playwright() as p:
         sp = spage('?skip=ending'); sp.wait_for_timeout(400); sshot(sp, '9-ending'); fits(sp, 'ending'); sp.close()
         sctx.close()
 
+    # Headphones On (effect 'focus'): the party's next two hits are PERFECT however they are timed, the third is not.
+    # At phone size, by touch: Technologist -> Headphones On, then two taps half a beat off, then a third.
+    FOCUS_SHOTS = '/home/claude/shots/focus'; os.makedirs(FOCUS_SHOTS, exist_ok=True)
+    BC = None
+    for (vw, vh) in [(390, 740), (360, 640)]:
+        fctx = b.new_context(viewport={'width': vw, 'height': vh}, has_touch=True, is_mobile=True, device_scale_factor=2)
+        fp = fctx.new_page(); fc = fctx.new_cdp_session(fp); ftag = 'focus %dx%d' % (vw, vh)
+        fp.on('pageerror', lambda e: errors.append('pageerror(%s): %s' % (ftag, e)))
+        fp.on('console', lambda m: errors.append('console(%s): %s' % (ftag, m.text)) if m.type == 'error' else None)
+        fp.goto(URL + '?skip=room'); fp.wait_for_function('typeof window.__game !== "undefined"', timeout=10000); fp.wait_for_timeout(700)
+        fp.evaluate('__game.debug.unlockAudio()')
+        if BC is None: BC = fp.evaluate("import('/data/battles.js').then(m => ({ copy: m.BATTLE_COPY, hp: m.MOVES.technologist.find(x => x.id === 'headphones') }))")
+        def ftap(x, y):
+            fc.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': x, 'y': y, 'id': 1}]})
+            time.sleep(0.03); fc.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+        def fbtn(id_):
+            for bb in fp.evaluate('__game.buttons()'):
+                if bb['id'] == id_: return bb
+        def fshot(name):
+            if vw == 390: fp.screenshot(path=os.path.join(FOCUS_SHOTS, name + '.png'))
+        def off_beat_tap():
+            l = fp.evaluate('__game.layout()'); x_, y_ = l['panelX'] + l['panelW'] / 2, l['panelY'] + l['panelH'] * 0.45
+            bd = fp.evaluate('__game.audio.beatDur()')
+            nb = fp.evaluate('(() => { const a = __game.audio; const n = a.now(); return a.beats(n).next.t - n; })()')
+            time.sleep(nb + bd / 2); ftap(x_, y_)
+        fp.evaluate("__game.state.party = ['technologist', 'suit', 'artdirector', 'copywriter']; __game.debug.startFight('gotasec')")
+        check(pwait(fp, "__game.sceneObj.phase === 'choose' && __game.sceneObj.actor.id === 'technologist'", 8), '%s: the Technologist chooses first' % ftag)
+        fp.wait_for_timeout(250)
+        m1 = fbtn('move1'); d = m1 and m1.get('descBox')
+        spare = d and (m1['w'] - 12) - d['w']
+        check(m1 and d and d['lines'] <= 2 and m1.get('nameBox') and d['x'] >= m1['x'] + 5 and d['x'] + d['w'] <= m1['x'] + m1['w'] - 5,
+              '%s: Headphones On and "%s" fit their button (desc %spx, %d line(s), %.1f px to spare)' % (ftag, BC['hp']['desc'], d and d['px'], d and d['lines'], spare or -1))
+        fshot('1-moves-headphones-on')
+        ftap(m1['x'] + m1['w'] / 2, m1['y'] + m1['h'] / 2)
+        check(pwait(fp, "__game.sceneObj.phase === 'aim'", 3) and fp.evaluate('__game.sceneObj.move.id') == 'headphones', '%s: Headphones On picked' % ftag)
+        check(not fp.evaluate('__game.sceneObj.ringGold'), '%s: its own ring is the normal one' % ftag)
+        off_beat_tap()
+        check(pwait(fp, "__game.sceneObj.phase === 'result'", 3), '%s: Headphones On lands' % ftag)
+        fp.wait_for_timeout(200)
+        lg0 = fp.evaluate('__game.sceneObj.log.filter(e => e.kind === "party")')
+        check(lg0[-1]['move'] == 'headphones' and not lg0[-1]['perfect'] and not lg0[-1]['onBeat'], '%s: Headphones On itself, off the beat, is judged normally (GOOD)' % ftag)
+        check(fp.evaluate('__game.sceneObj.msg[1]') == BC['copy']['focus'] and fp.evaluate('__game.sceneObj.b.mods.focus') == 2, '%s: the effect line is BATTLE_COPY.focus; two charges' % ftag)
+        fshot('2-effect-line')
+        wantp = fp.evaluate('__game.run.perfects')
+        for k in range(3):
+            check(pwait(fp, "__game.sceneObj.phase === 'choose'", 12), '%s: hit %d: choose' % (ftag, k + 1))
+            fp.wait_for_timeout(250)
+            charges = fp.evaluate('__game.sceneObj.b.mods.focus'); mk = fp.evaluate('__game.sceneObj.focusMark')
+            check((mk and mk['charges'] == charges) if charges else mk is None, '%s: hit %d: headphones mark with %d pip(s) %s' % (ftag, k + 1, charges, mk))
+            if k == 0: fshot('3-party-headphones-two-pips')
+            m0 = fbtn('move0'); ftap(m0['x'] + m0['w'] / 2, m0['y'] + m0['h'] / 2)
+            check(pwait(fp, "__game.sceneObj.phase === 'aim'", 3), '%s: hit %d: aim' % (ftag, k + 1))
+            fp.wait_for_timeout(150)
+            check(fp.evaluate('__game.sceneObj.ringGold') == (k < 2), '%s: hit %d: the ring is %s' % (ftag, k + 1, 'gold' if k < 2 else 'normal'))
+            if k == 0: fshot('4-gold-ring')
+            off_beat_tap()
+            check(pwait(fp, "['result','end'].includes(__game.sceneObj.phase)", 3), '%s: hit %d lands' % (ftag, k + 1))
+            e = fp.evaluate('__game.sceneObj.log.filter(e => e.kind === "party").at(-1)')
+            if k < 2:
+                check(e['perfect'] and e['focused'] and not e['onBeat'], '%s: off-beat hit %d (%s) scores PERFECT %s' % (ftag, k + 1, e['who'], e))
+                wantp += 1
+                pop = fp.evaluate('__game.sceneObj.popups.map(p => p.text)')
+                check(BC['copy']['perfect'] in pop, '%s: hit %d shows PERFECT %s' % (ftag, k + 1, pop))
+            else:
+                check(not e['perfect'] and not e['focused'] and not e['onBeat'], '%s: the third off-beat hit is not PERFECT %s' % (ftag, e))
+        check(fp.evaluate('__game.run.perfects') == wantp, '%s: the run counts the two focused PERFECTs (%d)' % (ftag, wantp))
+        check(fp.evaluate("__game.audio.stats.stingers.filter(s => s.id === 'perfect').length") >= 2, '%s: PERFECT stingers played' % ftag)
+        fp.close(); fctx.close()
+
     # Move buttons: name + desc inside the button, two lines at most, at every phone size.
     # And the numbers: a landed hit pops a damage number off the enemy; a drain pops off the clock.
     import re as _re

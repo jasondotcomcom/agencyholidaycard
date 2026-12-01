@@ -140,18 +140,22 @@ export class TurnBattle extends Battle {
   land(t) {
     if (this.phase !== 'aim') return;
     const a = this.actor;
-    let perfect = false;
+    let onBeat = false;
     if (t !== null) {
       const { prev, next } = audio.beats(t);
-      perfect = judgeTap(t, prev.t, next.t).perfect;
-      this.hits.push({ t, perfect });
-      if (perfect) runAdd(this.game.run, 'perfects');
+      onBeat = judgeTap(t, prev.t, next.t).perfect;
     }
     const idx = this.b.members.indexOf(a);
     const name = (COPY.jobs[a.id] && COPY.jobs[a.id].name) || a.id;
     const before = this.hpFrac();
-    const r = partyMove(this.b, this.move, perfect, this.rng);
-    this.log.push({ kind: 'party', who: a.id, move: this.move.id, perfect, damage: r.damage, effect: r.effect, missed: r.missed, gamble: r.gamble });
+    // The rules have the last word on PERFECT: a focus charge (Headphones On) makes any tapped hit one.
+    const r = partyMove(this.b, this.move, onBeat, this.rng, { tapped: t !== null });
+    const perfect = r.perfect;
+    if (t !== null) {
+      this.hits.push({ t, perfect, onBeat, focused: r.focused });
+      if (perfect) runAdd(this.game.run, 'perfects');
+    }
+    this.log.push({ kind: 'party', who: a.id, move: this.move.id, perfect, onBeat, focused: r.focused, damage: r.damage, effect: r.effect, missed: r.missed, gamble: r.gamble });
     audio.stinger(perfect ? 'perfect' : 'good');
     this.popups.push({ text: perfect ? BATTLE_COPY.perfect : BATTLE_COPY.good, life: 0.9, max: 0.9, big: perfect, tag: perfectCounted(r) ? '+1' : null });
     this.hops[idx] = 1;
@@ -173,6 +177,7 @@ export class TurnBattle extends Battle {
       case 'time': return fill(BATTLE_COPY.time, { minutes: r.minutesShown });
       case 'skip': return BATTLE_COPY.skip;
       case 'block': return BATTLE_COPY.block;
+      case 'focus': return BATTLE_COPY.focus;
       case 'leave': return fill(BATTLE_COPY.leave, { who: name });
       default: return '';
     }
@@ -228,7 +233,9 @@ export class TurnBattle extends Battle {
     this.landEnemy();
   }
 
-  // Names the move that did the blocking ("Technologist: Headphones On!"), in the same words as when it was used.
+  // Names the move that did an automatic block ("<who>: <move>!"), in the same words as when it was used.
+  // No move has the 'block' effect now (Headphones On became 'focus'), so this falls back to BATTLE_COPY.block;
+  // kept working in case a move uses 'block' again.
   autoBlockLine() {
     for (const [job, moves] of Object.entries(MOVES)) {
       const m = moves.find((x) => x.effect === 'block');
@@ -249,7 +256,7 @@ export class TurnBattle extends Battle {
     if (r.blocked) {
       audio.stinger('perfect');
       this.popups.push({ text: BATTLE_COPY.blocked, life: 0.9, max: 0.9, big: true });
-      // An automatic block (Headphones On) says why, so it doesn't read as a block the player never made.
+      // An automatic block (a 'block' move) says why, so it doesn't read as a block the player never made.
       this.msg = [BATTLE_COPY.blocked, r.auto && !this.defended ? this.autoBlockLine() : (r.saved ? (this.opts.savedLine || '') : '')];
     } else {
       this.doFlash(0.25);
@@ -363,6 +370,7 @@ export class TurnBattle extends Battle {
     // The acting member: whoever is choosing/aiming, or whoever just acted.
     const actor = ['choose', 'aim'].includes(this.phase) ? this.actor
       : (this.phase === 'result' && this.result ? this.b.members.find((m) => m.id === this.result.actor) : null);
+    this.focusMark = null;
     this.b.members.forEach((m, i) => {
       const off = this.leaving[i];
       if (m.left && (off < 0 || off > 2)) return;
@@ -373,13 +381,32 @@ export class TurnBattle extends Battle {
       const cv2 = spriteCv(m.id, off >= 0 ? 'right' : 'left', off >= 0 || acting ? Math.floor(now * 5) % 2 : 0);
       const y = py(i) - cv2.height + 8 - Math.round(hop * 3);
       v.drawImage(cv2, x, y);
+      if (this.b.mods.focus > 0 && this.b.mods.focusBy === m.id && !m.left) this.drawFocusMark(v, x, y, this.b.mods.focus);
       if (acting) {
         v.fillStyle = C.yellow;
-        const ax = x + 8, ay = y - 7 + Math.round(Math.sin(now * 6));
+        const marked = this.b.mods.focus > 0 && this.b.mods.focusBy === m.id;   // clear of the headphones mark
+        const ax = x + 8, ay = y - 7 - (marked ? 3 : 0) + Math.round(Math.sin(now * 6));
         v.fillRect(ax - 3, ay, 7, 2); v.fillRect(ax - 2, ay + 2, 5, 1); v.fillRect(ax - 1, ay + 3, 3, 1); v.fillRect(ax, ay + 4, 1, 1);
       }
     });
     this.drawFlash(v);
+  }
+
+  // Headphones On's charges, without words: a 7x5 gold headphones glyph (band and cups) on the head of the
+  // member who used it, and one pip per charge left beside it (on the enemy side). View pixels.
+  drawFocusMark(v, x, y, charges) {
+    const gx = x + 4, gy = y - 2;   // sits on the top of the head, under the acting arrow
+    const glyph = ['.#####.', '#.....#', '#.....#', '##...##', '##...##'];
+    v.fillStyle = C.ink;   // a one-pixel ink outline so it reads on any hair
+    glyph.forEach((row, j) => { for (let i = 0; i < 7; i++) if (row[i] === '#') v.fillRect(gx + i - 1, gy + j - 1, 3, 3); });
+    v.fillStyle = C.yellow;
+    glyph.forEach((row, j) => { for (let i = 0; i < 7; i++) if (row[i] === '#') v.fillRect(gx + i, gy + j, 1, 1); });
+    for (let k = 0; k < charges; k++) {
+      const px = x - 4, py2 = y + 1 + k * 4;
+      v.fillStyle = C.ink; v.fillRect(px - 1, py2 - 1, 4, 4);
+      v.fillStyle = C.yellow; v.fillRect(px, py2, 2, 2);
+    }
+    this.focusMark = { x: gx, y: gy, charges };   // for tests
   }
 
   // The enemy's HP bar, with the lost part lit up and draining after a hit, and a brief flash.
@@ -541,7 +568,9 @@ export class TurnBattle extends Battle {
         button(ctx, 'move' + i, X + bpad + i * (bw + bpad), btnY, bw, btnH, m.name, { px: m.desc ? MOVE_PX : 20, lit, focus: this.sel === i, desc: m.desc || null, descPx });
       });
     }
-    if (this.phase === 'aim') this.drawRing(ctx, X + W / 2, ringY, 20, ringR);
+    // While a focus charge waits, the party's ring is drawn as a PERFECT (filled gold): this hit can't miss.
+    this.ringGold = this.phase === 'aim' && this.b.mods.focus > 0;
+    if (this.phase === 'aim') this.drawRing(ctx, X + W / 2, ringY, 20, ringR, { gold: this.ringGold });
     if (this.phase === 'defend') {
       this.drawRing(ctx, X + W / 2, ringY, 20, ringR);
       button(ctx, 'defend', X + bpad, btnY, W - bpad * 2, btnH, BATTLE_COPY.defend, { px: 26 });

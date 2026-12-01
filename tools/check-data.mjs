@@ -82,6 +82,7 @@ for (const i of IDEAS) for (const [a, v] of Object.entries(i.tags)) if (!AXES[a]
   rowsOk(ART.emptyChair(), ART.RIDER_W, ART.RIDER_H, 'empty chair');
   for (const [id, p] of Object.entries(ART.PROPS)) rowsOk(p.rows, p.w, p.h, 'prop ' + id);
   for (const t of [...DERBY.wall, ...DERBY.floor, ...DERBY.finishWall, DERBY.finishTile, DERBY.startWall.tile]) if (!ART.TILES[t]) fail('derby: no tile ' + t);
+  if (DERBY.skin) for (const t of [...DERBY.wall, ...DERBY.floor, ...DERBY.finishWall, DERBY.finishTile, DERBY.startWall.tile, 'wallTop', 'plant']) if (!ART.TILES[t + '@' + DERBY.skin]) fail('derby: no skinned tile ' + t);
   let last = null; for (const o of DERBY.obstacles) { if (!ART.PROPS[o.prop]) fail('derby: no prop ' + o.prop); if (o.lane < 0 || o.lane >= DERBY.lanes) fail('derby: bad lane');
     if (o.x < DERBY.startX + 160 || o.x > DERBY.length - 120) fail('derby: obstacle too near an end at ' + o.x); if (last !== null && o.x - last < 150) fail('derby: obstacles too close at ' + o.x); last = o.x; }
   if (STUDIO.things.find((t) => t.kind === 'exit').to !== 'derby') fail('the studio should lead to the derby'); }

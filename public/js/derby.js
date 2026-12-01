@@ -37,6 +37,13 @@ const riderCv = (id, f) => gridCanvas(`r:${id}:${f}`, ART.rider(id, f));
 const chairCv = () => gridCanvas('r:empty', ART.emptyChair());
 const propCv = (id) => gridCanvas('prop:' + id, ART.PROPS[id].rows);
 
+// A hallway tile id in the hallway's skin: '<tile>@<skin>' when D.skin is set and that tile exists,
+// otherwise the plain tile. Every tile the hallway draws goes through this.
+export function skinned(id, skin = DERBY.skin) {
+  if (!id || !skin) return id;
+  const s = `${id}@${skin}`;
+  return ART.TILES && ART.TILES[s] ? s : id;
+}
 // The whole hallway as one canvas: wall (two tiles), floor, the elevator, plants, the doors, the line.
 function hallCanvas(D) {
   const cols = Math.ceil((D.length + VIEW_W) / T) + 2;
@@ -47,7 +54,13 @@ function hallCanvas(D) {
   const rows = Math.round(VIEW_H / T);
   const fc = Math.floor(D.length / T);                       // the finish tile's column
   const dc = Math.round(D.length / T) - 1;                   // the doors: two columns over the line
-  const put = (id, x, y) => { const c = tileCv(id); if (c) g.drawImage(c, x * T, y * T); };
+  const ids = new Set();   // the tile ids actually drawn (for tests)
+  const put = (id, x, y) => {
+    const sid = skinned(id, D.skin);
+    let c = tileCv(sid), used = sid;
+    if (!c) { c = tileCv(id); used = id; }
+    if (c) { g.drawImage(c, x * T, y * T); ids.add(used); }
+  };
   for (let x = 0; x < cols; x++) {
     put('wallTop', x, 0);
     let w = D.wall[x % D.wall.length];
@@ -58,10 +71,11 @@ function hallCanvas(D) {
     for (let y = 2; y < rows; y++) put(x === fc ? D.finishTile : D.floor[x % D.floor.length], x, y);
   }
   for (const x of D.plants) if (x < cols) put('plant', x, 2);
-  return { cv, cols, fc, dc };
+  return { cv, cols, fc, dc, ids: [...ids] };
 }
 // A stand-in room for the lights: two rows of wall, then floor. 16 wide so it can scroll.
-const LIGHTS_ROOM = { w: 16, h: 10, map: ['################', '################', ...Array(8).fill('................')], legend: { '#': { tile: 'wall', solid: true }, '.': { floor: 'floor' } } };
+// (It draws no tiles itself, only uses the legend to find the wall; skinned anyway so it names what the hallway shows.)
+const LIGHTS_ROOM = { w: 16, h: 10, map: ['################', '################', ...Array(8).fill('................')], legend: { '#': { tile: skinned('wall'), solid: true }, '.': { floor: skinned('floor') } } };
 
 export class DerbyScene extends Battle {
   constructor(game, after = null) {

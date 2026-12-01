@@ -15,6 +15,8 @@
 //   time    puts `minutes` back on the clock
 //   skip    enemy loses its next turn
 //   block   enemy's next move is blocked automatically
+//   focus   the party's next two hits count as PERFECT however they are timed (1 Dec: replaced `block` on Headphones On,
+//           which came to the same thing as `skip`). It works against every form, the last one included.
 //   gamble  half the time it lands for `power`; otherwise it backfires and the enemy heals `heal`
 //   leave   lands, then this member leaves the battle for good (shown walking off)
 //
@@ -39,7 +41,7 @@ export const MOVES = {
   ],
   technologist: [ // approved
     { id: 'mute', name: 'You\'re On Mute', power: 1, effect: 'skip', desc: 'Light hit. They skip a turn.' },
-    { id: 'headphones', name: 'Headphones On', power: 1, effect: 'block', desc: 'Light hit. Blocks their next move.' },
+    { id: 'headphones', name: 'Headphones On', power: 1, effect: 'focus', desc: 'Light hit. Your next two hits are perfect.' },   // effect and desc approved 1 Dec
   ],
   ceo: [ // approved
     { id: 'thought', name: 'Has A Thought', power: 6, effect: 'gamble', heal: 3, desc: 'Huge, half the time. Or it backfires.' },
@@ -60,6 +62,7 @@ export const BATTLE_COPY = {
   time: 'You get {minutes} minutes back.',
   skip: 'They can\'t attack if you can\'t hear them.',
   block: 'Sorry bro, gotta focus.',
+  focus: 'Sorry bro, gotta focus.',   // Jason's line; said when Headphones On lands
   gambleWin: 'It\'s brilliant.',
   gambleLose: 'It is not. They like it.',
   leave: '{who} has another thing.',

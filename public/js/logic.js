@@ -368,7 +368,9 @@ export function createBattle(enemy, party) {
     partyTurns: 0,    // since the enemy last acted
     enemyMove: 0,     // index into the form's moves
     tries: 0,         // attempts against a perfectOnly form
-    mods: { cut: false, weaken: 0, skip: false, block: false },
+    // focus: PERFECT charges left from a 'focus' move (0..2); focusBy: the member who set them (for the mark).
+    // Charges belong to this fight only: a new fight starts at 0.
+    mods: { cut: false, weaken: 0, skip: false, block: false, focus: 0, focusBy: null },
     done: null,       // null | 'win' | 'timeout'
   };
   return b;
@@ -390,12 +392,26 @@ export function currentActor(b) {
 // Is it the enemy's turn? After every two party turns, or always if nobody is left.
 export const enemyDue = (b) => !b.done && (b.partyTurns >= ENEMY_EVERY || !activeMembers(b).length);
 
+// Charges a 'focus' move gives: the party's next this-many hits count as PERFECT.
+export const FOCUS_HITS = 2;
+
 // A party member uses a move. perfect: landed on the beat. rng: () => [0,1) for gambles.
+// opts.tapped: false when nobody tapped (the ring ran out); default true.
+// Focus: while b.mods.focus > 0, a tapped move is judged PERFECT however it was timed (the bonus,
+// a perfectOnly form, the run strip and the sounds all see r.perfect) and uses one charge; r.focused says so.
+//   - A move with no tap is judged as before (never PERFECT) and keeps the charges for a real tap.
+//   - A tapped move that does no damage (a gamble that backfires) still uses its charge: the charge is
+//     spent on the hit being judged, not on the damage. (A focused hit never misses a perfectOnly form.)
+//   - A 'focus' move used while charges remain is itself focused (uses one), then resets to FOCUS_HITS:
+//     they never stack past FOCUS_HITS. Its own hit is judged before the charges are set.
+//   - Charges carry over a form change; DEFEND taps never use them; they end with the fight.
 // Returns what happened, for the scene to show.
-export function partyMove(b, move, perfect, rng = Math.random) {
+export function partyMove(b, move, perfect, rng = Math.random, { tapped = true } = {}) {
   const actor = currentActor(b);
   const f = formOf(b);
-  const r = { actor: actor && actor.id, move, perfect, damage: 0, effect: move.effect || null, missed: false, gamble: null, healed: 0, formDown: false, win: false };
+  let focused = false;
+  if (tapped && b.mods.focus > 0) { b.mods.focus--; perfect = true; focused = true; }
+  const r = { actor: actor && actor.id, move, perfect, damage: 0, effect: move.effect || null, focused, missed: false, gamble: null, healed: 0, formDown: false, win: false };
   let power = move.power + (perfect ? 1 : 0);
   if (b.mods.weaken > 0) { power += 1; b.mods.weaken--; r.weakened = true; }
   // A perfectOnly form: only a PERFECT lands, until the mercyAfter-th try, when anything does.
@@ -414,7 +430,8 @@ export function partyMove(b, move, perfect, rng = Math.random) {
     case 'weaken': b.mods.weaken = 2; break;
     case 'time': r.minutes = Math.min(move.minutes || 0, b.maxClock - b.clock); b.clock += r.minutes; r.minutesShown = move.minutes || 0; break;
     case 'skip': b.mods.skip = true; break;
-    case 'block': b.mods.block = true; break;
+    case 'block': b.mods.block = true; break;   // no move uses it now; kept working
+    case 'focus': b.mods.focus = FOCUS_HITS; b.mods.focusBy = actor && actor.id; r.focus = FOCUS_HITS; break;
     case 'leave': if (actor) actor.left = true; break;
     default: break;
   }
