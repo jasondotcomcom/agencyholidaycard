@@ -1,7 +1,7 @@
 // Run: node test/card.test.mjs
 import {
   cleanAgency, MAX_AGENCY, readCard, cardKey, signoffText, signoffParts, shareUrl, homeUrl, earnedLayers,
-  signature, signedByDefault, signoffLead, envelopeText, envelopeParts, slugFor, basePathFrom, runSentences, runText, parseRunParam,
+  signature, signedByDefault, signoffLead, envelopeText, envelopeParts, slugFor, basePathFrom, runSentences, runText, parseRunParam, exclaimed, committeeScore, scoreText,
   wrapText, wrapBalanced, textColours, contrast, hexToRgb, layoutCard, layoutProblems, safeBox, placeStickers,
   riseY, CARD_W, CARD_H,
 } from '../public/js/logic-card.js';
@@ -108,6 +108,21 @@ ok(eq(fromLink(toLink(createState({ axes: AXES }))), createState({ axes: AXES })
   ok(runText(null) === '' && runText(undefined) === '' && runText({}) === '' && runText({ perfects: 0, kept: 0, killed: 0, blocked: [] }) === '', 'run: nothing to say -> empty');
   ok(runText({ perfects: 'x', kept: -2, killed: NaN, blocked: 'dog' }) === '', 'run: junk is zero/empty');
   ok(eq(runSentences({ perfects: 3, blocked: ['legal'] }), [R.perfects.many.replace('{n}', 3), R.blocked.replace('{list}', R.blockedNames.legal)]), 'run: sentences in order, zeros left out');
+  // the three petty changes, on the strip and on the card
+  ok(runText({ blocked: ['exclaim', 'nudge', 'blue'] }) === 'Blocked: exclamation mark, two pixels left, brand blue.', 'run: One Small Tweak\'s three have names');
+  ok(exclaimed('You\'re worth three boss fights.') === 'You\'re worth three boss fights!' && exclaimed('This card survived a committee. Barely.') === 'This card survived a committee. Barely!' && exclaimed('No stop') === 'No stop!' && exclaimed('') === '', 'exclaim: the last full stop becomes an exclamation mark');
+  for (const key of Object.keys(CARD.lines)) CARD.lines[key].forEach((ln, li) => {
+    const [tone, about] = key.split('/');
+    const st = { taste: { tone: { funny: tone === 'funny' ? 1 : 0, sincere: tone === 'sincere' ? 1 : 0 }, about: { us: about === 'us' ? 1 : 0, them: about === 'them' ? 1 : 0 } }, card: { bg: 'night', pic: 'team', line: li, finish: 'gold', crooked: [], tweaks: ['exclaim'] } };
+    ok(readCard(st).lineText === ln.slice(0, -1) + '!' && readCard({ ...st, card: { ...st.card, tweaks: [] } }).lineText === ln, 'exclaim on the card: ' + ln);
+  });
+  // the score
+  const done = (tweaks, consensus = true) => ({ cons: { consensus }, card: { bg: 'night', pic: 'team', line: 0, finish: 'gold', crooked: [], tweaks } });
+  ok(committeeScore(done([], false)) === null && committeeScore(null) === null && scoreText(null) === '', 'score: nothing until Consensus is decided');
+  ok(eq(committeeScore(done(['dog', 'legal', 'blue'])), { n: 4, total: 7 }) && scoreText({ n: 4, total: 7 }) === 'Survived the Committee: 4 of 7', 'score: 4 of 7');
+  ok(eq(committeeScore(done(['dog', 'dog', 'nope'])), { n: 6, total: 7 }), 'score: repeats and unknown changes are not counted');
+  ok(scoreText(committeeScore(done([]))) === 'Survived the Committee: 7 of 7. Not a pixel moved.', 'score: a clean card');
+  ok(scoreText(committeeScore(done(Object.keys(CARD.tweaks)))) === 'Survived the Committee: 0 of 7. It shipped anyway.', 'score: the Committee\'s card');
   ok(eq(parseRunParam('4,5,3,dog.logo'), { perfects: 4, kept: 5, killed: 3, blocked: ['dog', 'logo'] }), 'run param parses');
   ok(parseRunParam(null) === null && eq(parseRunParam('x'), { perfects: 0, kept: 0, killed: 0, blocked: [] }), 'run param: junk is zeros');
 }

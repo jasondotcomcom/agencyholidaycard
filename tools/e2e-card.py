@@ -392,7 +392,11 @@ with sync_playwright() as p:
         lay = ev('__game.sceneObj.shownLayout()')
         want_run = ev(LC, ['runText', RUN])
         check(want_run == '4 perfects. 5 ideas kept, 3 killed. Blocked: the dog, the bigger logo.', f'{tag}: run text from COPY.card.run')
-        check(lay['run'] and ' '.join(lay['run']['lines']) == want_run and 1 <= len(lay['run']['lines']) <= 2, f"{tag}: run strip under the card, one or two lines ({lay['run'] and lay['run']['lines']})")
+        ns = (lay['run'] or {}).get('score', 0)
+        strip, score = (lay['run']['lines'][:-ns], lay['run']['lines'][-ns:]) if lay['run'] and ns else ((lay['run'] or {}).get('lines', []), [])
+        check(lay['run'] and ' '.join(strip) == want_run and 1 <= len(strip) <= 2, f"{tag}: run strip under the card, one or two lines ({lay['run'] and lay['run']['lines']})")
+        want_score = ev("Promise.all([import('/js/logic-card.js')]).then(([m]) => m.scoreText(m.committeeScore(__game.state)))")
+        check(want_score.startswith('Survived the Committee: ') and ' '.join(score) == want_score and len(score) == 1, f"{tag}: the score on its own line under the strip ({score})")
         check(lay['run'] and lay['run']['y'] < lay['share']['y'], f'{tag}: run strip above the buttons')
         btns = {k: lay[k] for k in ('share', 'again')}
         check(all(v['h'] >= 48 for v in btns.values()) and btns['share']['h'] >= 56, f'{tag}: buttons big enough ({[v["h"] for v in btns.values()]})')
@@ -455,7 +459,7 @@ with sync_playwright() as p:
         check(ev(LC, ['signoffText', ev('__game.state.agency')]) == 'Happy holidays from ' + copy['fromDefault'].upper(), f'{tag}: skipped: the card reads Happy holidays from {copy["fromDefault"].upper()}')
         page.wait_for_timeout(500)
         lay = ev('__game.sceneObj.shownLayout()')
-        check(lay['run'] is None, f'{tag}: nothing recorded: no run strip')
+        check(lay['run'] and lay['run'].get('score') == len(lay['run']['lines']) == 1 and lay['run']['lines'][0].startswith('Survived the Committee: '), f"{tag}: nothing recorded: only the score ({lay['run'] and lay['run']['lines']})")
         k = ev("__game.sceneObj.link")
         check(k.startswith(home + 'jasondotcom#c='), f'{tag}: skipped: link goes to /jasondotcom')
         sig = ev("""(() => { const a = document.querySelector('.ahc-sig'); if (!a) return null; const r = a.getBoundingClientRect();

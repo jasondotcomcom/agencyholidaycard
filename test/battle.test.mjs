@@ -259,6 +259,44 @@ const PARTY = ['copywriter', 'artdirector', 'suit', 'ceo'];
   ok(r.win, 'a perfect on the first try lands');
 }
 
+// ---- the card is what's at stake: the card-changing forms answer every party turn, and throw all seven ----
+{
+  const C = ENEMIES.committee;
+  ok(C.forms[0].every === 1 && !C.forms[1].every && C.forms[2].every === 1, 'the Committee and One Small Tweak go after every party turn; Aligned waits for two');
+  const all = C.forms.flatMap((f) => f.moves.map((m) => m.tweak).filter(Boolean));
+  ok(all.length === 7 && new Set(all).size === 7 && all.every((t) => CARD.tweaks[t] && CARD.tweaks[t].note), 'seven different changes, each with its note');
+  ok(Object.keys(CARD.tweaks).length === 7 && Object.keys(CARD.tweaks).every((t) => all.includes(t)), 'every change on the card list can be thrown');
+  ok(C.forms[2].moves.every((m) => m.name === 'Just One Thing' && m.say === 'Just one thing.' && m.drain === 5), 'One Small Tweak says the same thing every time');
+  const b = createBattle(C, PARTY);
+  ok(!enemyDue(b), 'the party goes first');
+  partyMove(b, { power: 1 }, false);
+  ok(enemyDue(b), 'form one answers after one party turn');
+  const tweaks = [];
+  for (let i = 0; i < 4; i++) { const e = enemyTurn(b); enemyLands(b, e.move, false, tweaks); partyMove(b, { power: 1 }, false); }
+  ok(tweaks.join() === 'dog,legal,logo,pop', 'never blocking: all four of the Committee\'s changes land');
+  b.hp = 1; partyMove(b, { power: 3 }, false);
+  ok(formOf(b).id === 'aligned', 'form two');
+  enemyLands(b, enemyTurn(b).move, false, tweaks);
+  ok(!enemyDue(b), 'Aligned has just gone');
+  partyMove(b, { power: 1 }, false);
+  ok(!enemyDue(b), 'Aligned waits for a second party turn');
+  b.hp = 1; partyMove(b, { power: 3 }, false);
+  ok(formOf(b).id === 'tweak', 'form three');
+  const saved = [];
+  for (let i = 0; i < 3; i++) {
+    const e = enemyTurn(b);
+    const l = enemyLands(b, e.move, i === 1, tweaks);   // the second one is blocked
+    if (l.saved) saved.push(l.saved);
+    partyMove(b, { power: 1 }, false);                   // off the beat: misses, the Tweak answers again
+    ok(enemyDue(b) || b.done, 'One Small Tweak answers every miss');
+  }
+  ok(tweaks.slice(4).join() === 'exclaim,blue' && saved.join() === 'nudge', 'each unblocked Just One Thing leaves its own mark; a blocked one leaves none: ' + tweaks + ' / ' + saved);
+  const again = enemyLands(b, enemyTurn(b).move, false, tweaks);
+  ok(again.tweak === null && again.drain === 5, 'a change that already landed only drains when it comes round again');
+  const back = enemyLands(b, enemyTurn(b).move, false, tweaks);
+  ok(back.tweak === 'nudge', 'a blocked change comes round again');
+}
+
 // ---- words ----
 {
   ok(fill(BATTLE_COPY.uses, { who: 'Suit', move: 'Hard Stop' }) === 'Suit: Hard Stop!', 'fill who/move');

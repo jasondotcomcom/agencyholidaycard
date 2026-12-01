@@ -4,7 +4,7 @@
 // How a battle runs:
 // - Party members act in order. The acting member's two moves show as two big buttons.
 // - Pick a move, then a beat ring closes: tap on the beat for PERFECT (power + 1), otherwise GOOD.
-// - After every two party turns the enemy takes a turn (unless skipped).
+// - After every two party turns the enemy takes a turn (unless skipped). A form with `every: 1` goes after each one.
 // - Enemy moves never hurt the party. They drain the CLOCK (minutes). When an enemy move lands,
 //   a DEFEND ring closes: tap on the beat to block it (blocked = no drain and no tweak).
 // - Nobody can lose. If the clock runs out the battle ends on its `timeout` lines.
@@ -124,13 +124,17 @@ export const ENEMIES = {
   // The final boss, in three forms. Each form is fought in turn; the clock carries over.
   // A move with `tweak` changes the card if it isn't blocked (each tweak can only happen once;
   // if it already happened, the move just drains). Tweaks are recorded in state.card.tweaks.
+  // The card is what's at stake (1 Dec): nobody can lose the fight, but every change that gets through
+  // stays on the card that ships. Seven in all: four from the Committee, three from One Small Tweak.
+  // `every: 1` on those two forms: they answer every party turn (everyone else waits for two), so a
+  // player who never blocks ships the Committee's card and one who always blocks ships their own.
   committee: {
     clock: 120, // it is 3:00. The card ships at 5:00 no matter what.
     shipsAt: 300, // minutes past noon. Show the time of day (shipsAt - minutes left), counting up to 5:00, not the minutes left.
     clockLabel: 'consensus.clock',
     forms: [
       {
-        id: 'committee', name: 'THE COMMITTEE', big: 'committee', hp: 14,
+        id: 'committee', name: 'THE COMMITTEE', big: 'committee', hp: 14, every: 1,
         intro: 'consensus.form1',
         moves: [
           { id: 'dog', name: 'Add My Dog', drain: 10, tweak: 'dog', say: 'What if my dog was on it?' },
@@ -149,10 +153,15 @@ export const ENEMIES = {
       },
       {
         // Tiny. Only a PERFECT hit lands, until the sixth try, when anything does.
-        id: 'tweak', name: 'ONE SMALL TWEAK', big: 'tweak', hp: 3, perfectOnly: true, mercyAfter: 6,
+        id: 'tweak', name: 'ONE SMALL TWEAK', big: 'tweak', hp: 3, perfectOnly: true, mercyAfter: 6, every: 1,
         intro: 'consensus.form3',
         miss: 'Almost. One more tweak.',
-        moves: [{ id: 'thing', name: 'Just One Thing', drain: 5, say: 'Just one thing.' }],
+        // Each "Just one thing" that isn't blocked makes one petty change that stays on the card (approved 1 Dec).
+        moves: [
+          { id: 'thing1', name: 'Just One Thing', drain: 5, tweak: 'exclaim', say: 'Just one thing.' },
+          { id: 'thing2', name: 'Just One Thing', drain: 5, tweak: 'nudge', say: 'Just one thing.' },
+          { id: 'thing3', name: 'Just One Thing', drain: 5, tweak: 'blue', say: 'Just one thing.' },
+        ],
       },
     ],
     win: ['consensus.win'],

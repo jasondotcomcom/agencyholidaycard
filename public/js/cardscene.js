@@ -13,7 +13,7 @@ import { drawCardArt, signoffBox } from './cardview.js';
 import { titleBlankLayout, TITLE_BLANK } from './menus.js';
 import {
   CARD_W, CARD_H, MAX_AGENCY, cleanAgency, shareUrl, homeUrl, basePathFrom, earnedLayers, riseY, clamp01, easeOutCubic,
-  envelopeText, envelopeParts, signedByDefault, runText, parseRunParam,
+  envelopeText, envelopeParts, signedByDefault, runText, parseRunParam, committeeScore, scoreText,
 } from './logic-card.js';
 
 const CARD_X = (VIEW_W - CARD_W) / 2; // 16: where the card rests in the view
@@ -336,14 +336,31 @@ export class CardScene {
   // "Link copied" / copy hint slot, the link field, then the two footer lines. Roomy sizes when they
   // fit, tighter ones on short screens; the footer follows the rest and never goes off the bottom.
   shownLayout() {
+    const full = this.shownLayoutFor(this.game.run);
+    if (full.fits || this.received) return full;
+    // A long list of blocked changes on a short phone: the score already says it, so the list gives way.
+    const short = this.shownLayoutFor({ ...this.game.run, blocked: [] });
+    return short.fits ? short : full;
+  }
+  shownLayoutFor(runOf) {
     const L = screen.L, ctx = screen.ctx;
     const w = Math.min(L.cssW - 32, 400);
     const x = Math.round((L.cssW - w) / 2);
-    const runStr = this.received ? '' : runText(this.game.run);
+    const runStr = this.received ? '' : runText(runOf);
     let run = null;
     if (runStr) {
       const f = fitText(ctx, runStr, w, 999, 15, 14, 1.3);
       run = { x, w, px: f.px, lines: f.lines, h: Math.round(f.lines.length * f.px * 1.3) };
+    }
+    // The score, on its own line under the strip, in gold (the maker's view only, never a received card).
+    const scoreStr = this.received ? '' : scoreText(committeeScore(this.game.state));
+    if (scoreStr) {
+      const f = fitText(ctx, scoreStr, w, 999, 15, 14, 1.3);
+      // Too long for one line (the "Not a pixel moved." / "It shipped anyway." endings): break between the two sentences.
+      const cut = scoreStr.indexOf('. ');
+      const lines = f.lines.length > 1 && cut > 0 ? [scoreStr.slice(0, cut + 1), scoreStr.slice(cut + 2)] : f.lines;
+      const base = run || { x, w, px: f.px, lines: [], h: 0 };
+      run = { ...base, lines: [...base.lines, ...lines], score: lines.length, h: base.h + Math.round(lines.length * base.px * 1.3) };
     }
     const foot = this.footFit(w);
     const sizes = [
@@ -676,7 +693,8 @@ export class CardScene {
     const lay = this.shownLayout();
     const ids = this.focusables();
     if (lay.run) {
-      lay.run.lines.forEach((ln, i) => text(ctx, ln, L.cssW / 2, lay.run.y + i * lay.run.px * 1.3, { px: lay.run.px, color: C.light, align: 'center', weight: 400 }));
+      const first = lay.run.lines.length - (lay.run.score || 0);   // the score's lines come last, in gold
+      lay.run.lines.forEach((ln, i) => text(ctx, ln, L.cssW / 2, lay.run.y + i * lay.run.px * 1.3, { px: lay.run.px, color: i >= first ? C.yellow : C.light, align: 'center', weight: 400 }));
     }
     if (this.received) {
       this.rects.make = lay.make;

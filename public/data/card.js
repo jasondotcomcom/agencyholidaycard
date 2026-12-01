@@ -56,6 +56,10 @@ export const CARD = {
     legal: { text: '*Holiday cheer subject to approval.', note: 'Legal added a line.' },
     logo: { note: 'The logo is bigger.' },   // the sign-off is drawn at double size
     pop: { icon: 'pop', note: 'It pops.' },
+    // One Small Tweak's three. Notes approved 1 Dec.
+    exclaim: { note: 'Now it has an exclamation mark.' },   // the line's last full stop becomes "!"
+    nudge: { note: 'It moved two pixels left.' },           // the picture is drawn two pixels left
+    blue: { note: 'The border is brand blue now.' },        // ART.cardFinish(id, true)
   },
 
   // How the look follows taste (era and volume). The renderer may use these to pick fonts/colours.

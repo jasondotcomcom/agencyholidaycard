@@ -52,6 +52,7 @@ export class TurnBattle extends Battle {
     this.leaving = this.party.map(() => -1); // walk-off progress per member
     this.hurt = 0;
     this.cardPulse = 0;
+    this.cardHit = false;     // the pulse round the card: red when a change landed, gold when one was kept off
     this.nums = [];           // numbers popping off the enemy or the clock
     this.hpGhost = 0;         // lost HP still shown (fraction of the bar), draining after a hit
     this.hpHold = 0;
@@ -258,10 +259,11 @@ export class TurnBattle extends Battle {
       this.popups.push({ text: BATTLE_COPY.blocked, life: 0.9, max: 0.9, big: true });
       // An automatic block (a 'block' move) says why, so it doesn't read as a block the player never made.
       this.msg = [BATTLE_COPY.blocked, r.auto && !this.defended ? this.autoBlockLine() : (r.saved ? (this.opts.savedLine || '') : '')];
+      if (r.saved) { this.cardPulse = 1; this.cardHit = false; }   // a change kept off the card: it glows gold
     } else {
       this.doFlash(0.25);
       const note = r.tweak && this.opts.tweakNote ? this.opts.tweakNote(r.tweak) : '';
-      if (r.tweak) this.cardPulse = 1;
+      if (r.tweak) { this.cardPulse = 1; this.cardHit = true; }   // a change got onto the card: it takes the hit, in red
       this.msg = [m.name, note];
     }
     this.go('enemyResult');
@@ -472,7 +474,9 @@ export class TurnBattle extends Battle {
       const y0 = L.viewY + 4 * S, y1 = L.viewY + (eTop - 3) * S;
       const sc = Math.min(1, (x1 - x0) / 160, (y1 - y0) / 112);
       const cw = Math.round(160 * sc), chh = Math.round(112 * sc);
-      const cx = Math.round(x0 + (x1 - x0 - cw) / 2), cy = Math.round(y0);
+      // A change landing shakes the card for a moment (never under reduced motion).
+      const jolt = this.cardHit && this.cardPulse > 0.6 && !reducedMotion() ? Math.round(Math.sin(this.cardPulse * 60) * 3) : 0;
+      const cx = Math.round(x0 + (x1 - x0 - cw) / 2) + jolt, cy = Math.round(y0);
       if (sc >= 1) this.opts.showCard(ctx, cx, cy, 1, now);
       else {
         if (!this.cardCv) { this.cardCv = document.createElement('canvas'); this.cardCv.width = 160; this.cardCv.height = 112; }
@@ -485,7 +489,7 @@ export class TurnBattle extends Battle {
       }
       this.cardRect = { x: cx, y: cy, w: cw, h: chh };
       if (this.cardPulse > 0) {
-        ctx.strokeStyle = C.yellow; ctx.lineWidth = 3; ctx.globalAlpha = this.cardPulse;
+        ctx.strokeStyle = this.cardHit ? C.red : C.yellow; ctx.lineWidth = this.cardHit ? 4 : 3; ctx.globalAlpha = this.cardPulse;
         ctx.strokeRect(cx - 3, cy - 3, cw + 6, chh + 6);
         ctx.globalAlpha = 1;
       }

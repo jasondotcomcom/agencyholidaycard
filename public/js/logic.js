@@ -363,6 +363,7 @@ export function createBattle(enemy, party) {
     forms, form: 0,
     hp: forms[0].hp, maxHp: forms[0].hp,
     clock: enemy.clock, maxClock: enemy.clock,
+    every: enemy.every || 0,
     members: party.map((id) => ({ id, left: false })),
     next: 0,          // index into members of who acts next
     partyTurns: 0,    // since the enemy last acted
@@ -390,7 +391,9 @@ export function currentActor(b) {
 }
 
 // Is it the enemy's turn? After every two party turns, or always if nobody is left.
-export const enemyDue = (b) => !b.done && (b.partyTurns >= ENEMY_EVERY || !activeMembers(b).length);
+// A form (or a whole enemy) may set `every` to act more often: the Committee's card-changing forms answer every party turn.
+export const enemyEvery = (b) => formOf(b).every || b.every || ENEMY_EVERY;
+export const enemyDue = (b) => !b.done && (b.partyTurns >= enemyEvery(b) || !activeMembers(b).length);
 
 // Charges a 'focus' move gives: the party's next this-many hits count as PERFECT.
 export const FOCUS_HITS = 2;

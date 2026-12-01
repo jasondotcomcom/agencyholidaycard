@@ -406,10 +406,11 @@ function colourAt(ch) {
   return v;
 }
 function artBox(r) {
-  const k = [r.bg, r.finish, r.crooked.includes('finish')].join('|');
+  const blue = r.tweaks.includes('blue');
+  const k = [r.bg, r.finish, r.crooked.includes('finish'), blue].join('|');
   if (boxCache.has(k)) return boxCache.get(k);
   const bgRows = r.bg && ART.cardBg ? ART.cardBg(r.bg) : null;
-  const finRows = r.finish && ART.cardFinish ? ART.cardFinish(r.finish) : null;
+  const finRows = r.finish && ART.cardFinish ? ART.cardFinish(r.finish, blue) : null;
   const shift = r.crooked.includes('finish') ? 2 : 0;
   const box = safeBox(
     bgRows ? (x, y) => colourAt(bgRows[y] && bgRows[y][x]) : null,
@@ -500,7 +501,8 @@ function compose(state, opts = {}) {
 
   // picture
   if (lay.pic && r.pic) {
-    drawPic(g, r, lay.pic, crooked('pic'));
+    // the 'nudge' tweak: it moved two pixels left
+    drawPic(g, r, r.tweaks.includes('nudge') ? { ...lay.pic, x: lay.pic.x - 2 } : lay.pic, crooked('pic'));
     const b = lay.pic;
     if (r.volume === 'loud') {
       const c = p.gold;
@@ -524,7 +526,8 @@ function compose(state, opts = {}) {
 
   // finish, on top; crooked: 2px off so it doesn't meet the edge
   if (r.finish && ART.cardFinish) {
-    const f = gridCanvas('cardfin:' + r.finish, ART.cardFinish(r.finish));
+    const blue = r.tweaks.includes('blue');
+    const f = gridCanvas('cardfin:' + r.finish + (blue ? '+blue' : ''), ART.cardFinish(r.finish, blue));
     if (crooked('finish')) g.drawImage(f, 2, 2); else g.drawImage(f, 0, 0);
   }
 

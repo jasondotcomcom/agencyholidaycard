@@ -1490,25 +1490,33 @@ export function cardBg(id) {
   const rows = t.rows(); bgCache.set(id, rows); return rows;
 }
 const finCache = new Map();
-export function cardFinish(id) {
-  if (finCache.has(id)) return finCache.get(id);
+// blue: the Committee's last petty change ("The border is brand blue now."). A gold border is repainted blue;
+// any other finish gets a three-pixel blue border laid under it, so lights and ribbon still sit on top.
+export function cardFinish(id, blue = false) {
+  const key = id + (blue ? '+blue' : '');
+  if (finCache.has(key)) return finCache.get(key);
   const t = paint(CARD_W, CARD_H);
+  const frame = (i, c) => { t.r(i, i, CARD_W - 1 - i, i, c); t.r(i, CARD_H - 1 - i, CARD_W - 1 - i, CARD_H - 1 - i, c); t.r(i, i, i, CARD_H - 1 - i, c); t.r(CARD_W - 1 - i, i, CARD_W - 1 - i, CARD_H - 1 - i, c); };
+  if (blue && id !== 'gold') { frame(0, BLUE[2]); frame(1, BLUE[1]); frame(2, BLUE[0]); }
   if (id === 'gold') {
-    const frame = (i, c) => { t.r(i, i, CARD_W - 1 - i, i, c); t.r(i, CARD_H - 1 - i, CARD_W - 1 - i, CARD_H - 1 - i, c); t.r(i, i, i, CARD_H - 1 - i, c); t.r(CARD_W - 1 - i, i, CARD_W - 1 - i, CARD_H - 1 - i, c); };
-    frame(0, GOLD[2]); frame(1, GOLD[1]); frame(2, GOLD[0]); frame(3, GOLD[2]); frame(6, GOLD[1]);
-    for (const [cx, cy] of [[6, 6], [CARD_W - 7, 6], [6, CARD_H - 7], [CARD_W - 7, CARD_H - 7]]) { t.e(cx, cy, 3.2, 3.2, GOLD[1]); t.p(cx - 1, cy - 1, GOLD[0]); }
+    const G = blue ? BLUE : GOLD;
+    frame(0, G[2]); frame(1, G[1]); frame(2, G[0]); frame(3, G[2]); frame(6, G[1]);
+    for (const [cx, cy] of [[6, 6], [CARD_W - 7, 6], [6, CARD_H - 7], [CARD_W - 7, CARD_H - 7]]) { t.e(cx, cy, 3.2, 3.2, G[1]); t.p(cx - 1, cy - 1, G[0]); }
   } else if (id === 'lights') {
     const COL = [RED, GOLD, SCREEN, LEAF];
     for (let x = 0; x < CARD_W; x++) { const y = Math.round(4 + 3 * Math.sin((x / 26) * Math.PI) ** 2); t.p(x, y, '#143326'); if (x % 13 === 6) { const c = COL[Math.floor(x / 13) % 4]; t.r(x - 1, y + 1, x + 1, y + 4, c[1]); t.p(x, y + 5, c[1]); t.p(x - 1, y + 2, c[0]); t.p(x + 1, y + 4, c[2]); t.p(x, y + 1, METAL[3]); } }
     for (let x = 0; x < CARD_W; x++) { const y = CARD_H - 1 - Math.round(3 + 2 * Math.sin((x / 20) * Math.PI) ** 2); t.p(x, y, '#143326'); if (x % 10 === 5) { const c = COL[Math.floor(x / 10) % 4]; t.r(x, y - 2, x + 1, y - 1, c[1]); t.p(x, y - 2, c[0]); } }
-  } else {
-    t.r(16, 0, 25, CARD_H - 1, RED[1]); t.r(16, 0, 17, CARD_H - 1, RED[0]); t.r(24, 0, 25, CARD_H - 1, RED[2]);
-    t.r(0, 12, CARD_W - 1, 21, RED[1]); t.r(0, 12, CARD_W - 1, 13, RED[0]); t.r(0, 20, CARD_W - 1, 21, RED[2]);
-    t.e(13, 13, 7, 5, RED[1]); t.e(29, 13, 7, 5, RED[1]); t.e(11, 11, 3, 2, RED[0]); t.e(27, 11, 3, 2, RED[0]); t.e(15, 15, 3, 2, RED[2]); t.e(31, 15, 3, 2, RED[2]);
-    t.r(18, 12, 23, 20, RED[2]); t.r(19, 13, 22, 19, RED[1]);
-    t.ink();
+  } else if (id === 'ribbon' || !blue) {
+    // The ribbon is inked on its own canvas, so the ink doesn't creep round a blue border under it.
+    const rb = blue ? paint(CARD_W, CARD_H) : t;
+    rb.r(16, 0, 25, CARD_H - 1, RED[1]); rb.r(16, 0, 17, CARD_H - 1, RED[0]); rb.r(24, 0, 25, CARD_H - 1, RED[2]);
+    rb.r(0, 12, CARD_W - 1, 21, RED[1]); rb.r(0, 12, CARD_W - 1, 13, RED[0]); rb.r(0, 20, CARD_W - 1, 21, RED[2]);
+    rb.e(13, 13, 7, 5, RED[1]); rb.e(29, 13, 7, 5, RED[1]); rb.e(11, 11, 3, 2, RED[0]); rb.e(27, 11, 3, 2, RED[0]); rb.e(15, 15, 3, 2, RED[2]); rb.e(31, 15, 3, 2, RED[2]);
+    rb.r(18, 12, 23, 20, RED[2]); rb.r(19, 13, 22, 19, RED[1]);
+    rb.ink();
+    if (rb !== t) for (let y = 0; y < CARD_H; y++) for (let x = 0; x < CARD_W; x++) if (rb.g[y][x]) t.p(x, y, rb.g[y][x]);
   }
-  const rows = t.rows(); finCache.set(id, rows); return rows;
+  const rows = t.rows(); finCache.set(key, rows); return rows;
 }
 
 // ---- pictures made just for the card (1 Dec). 32x32, outlined like the cast. ----

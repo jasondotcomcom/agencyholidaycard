@@ -45,6 +45,9 @@ export function offerFor(list, taste, rng = Math.random, n = 3) {
   return all.filter((o) => picked.has(o));
 }
 
+// The 'exclaim' tweak: the line's last full stop becomes an exclamation mark (one is added if it had none).
+export const exclaimed = (line) => { const t = String(line || '').replace(/[.!\s]+$/, ''); return t ? t + '!' : ''; };
+
 // A state -> the plain facts the card is drawn from. Anything unknown or malformed is dropped,
 // so a hand-edited or old link still draws something sensible.
 export function readCard(state, icons = null) {
@@ -66,7 +69,7 @@ export function readCard(state, icons = null) {
     finish: has(CARD.finish, c.finish) ? c.finish : null,
     lineKey: key,
     line: li,
-    lineText: li === null ? null : lines[li],
+    lineText: li === null ? null : (tweaks.includes('exclaim') ? exclaimed(lines[li]) : lines[li]),
     // The longest line on offer: room is kept for it while the line is still to come, so the
     // picture doesn't jump when the line lands.
     longestLine: lines.reduce((a, b) => (b.length > a.length ? b : a), ''),
@@ -173,6 +176,20 @@ export function runSentences(run, words = COPY.card && COPY.card.run) {
   return out;
 }
 export const runText = (run, words) => runSentences(run, words).join(' ');
+// The score under the maker's card: how many of the Committee's changes are NOT on the card.
+// null until Consensus is decided. total counts every tweak in CARD.tweaks.
+export function committeeScore(state) {
+  if (!state || !state.cons || !state.cons.consensus) return null;
+  const total = Object.keys(CARD.tweaks).length;
+  return { n: total - readCard(state).tweaks.length, total };
+}
+export function scoreText(score, words = COPY.card && COPY.card.run) {
+  const w = words || {};
+  if (!score || !w.survived) return '';
+  const line = String(w.survived).replace(/\{n\}/g, score.n).replace(/\{total\}/g, score.total);
+  const extra = score.n >= score.total ? w.survivedAll : score.n <= 0 ? w.survivedNone : '';
+  return extra ? line + '. ' + extra : line;
+}
 // Test seeding only: '?run=4,5,3,dog.logo' -> { perfects: 4, kept: 5, killed: 3, blocked: ['dog', 'logo'] }.
 export function parseRunParam(s) {
   if (typeof s !== 'string' || !s) return null;

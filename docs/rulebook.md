@@ -21,7 +21,7 @@ About four minutes for someone who heads straight for each goal. The extras in e
 |---|---|---|---|
 | Concept | The bullpen | A brainstorm throws ideas at you. Drag each one to the pinboard to keep it or to the shredder to kill it. Let go on the beat for a perfect. | Your taste: funny or sincere, nostalgic or modern, loud or quiet, about us or about them. |
 | Construction | The studio | Beat the Deadline by building the card: drag a background, a picture, a line and a finish into place. On the beat it lands straight; off the beat it lands a little crooked, and stays that way. | The look and the line. |
-| Consensus | The big conference room | Final boss in three forms: the Committee, the Committee Aligned, One Small Tweak. Its moves try to change your card (add the CEO's dog, a legal line, a bigger logo, "make it pop"). Block on the beat to protect it. The card ships at 5:00 no matter what. | What survives onto the card. |
+| Consensus | The big conference room | Final boss in three forms: the Committee, the Committee Aligned, One Small Tweak. Its moves try to change your card: four from the Committee (the CEO's dog, a legal line, a bigger logo, "make it pop") and three petty ones from One Small Tweak (an exclamation mark, the picture two pixels left, a brand blue border). Block on the beat to protect it. The card ships at 5:00 no matter what. | What survives onto the card. |
 
 "The Three Cons" is a joke inside the game (the Strategist's slide). It never appears on a card.
 
@@ -37,6 +37,7 @@ The game says what to do. When the team walks into the bullpen the Strategist do
 ## Battles
 - **Turn-based, like a proper RPG.** Each party member has two moves of their own (`public/data/battles.js`). Pick a move, then land it on the beat for extra.
 - **Nobody can lose.** Enemy moves drain a clock, never the party. When the clock runs out the fight just ends, with less to show for it.
+- **The card is what's at stake** (1 Dec, after Jason: "feels like no actual stakes"). There is still no game over, because a fail screen at minute three kills the share. But every change the Committee lands stays on the card that ships, you watch it land (the card is on screen through the fight and takes the hit in red), and the maker's strip ends with a score: "Survived the Committee: 4 of 7", with "Not a pixel moved." at seven and "It shipped anyway." at none. Never block and you ship the Committee's card; block everything and you ship your own. To make that true, the Committee and One Small Tweak answer every party turn (`every: 1`); everyone else still waits for two. Side fights stay light: they cost loot and clock.
 - **Timed defence.** When an enemy move lands, a tap on the beat blocks it.
 - The Got-a-sec guy is the short side fight, twice: "Got a sec?" in the bullpen and "Following up" in the studio. The Calendar Hold is the boardroom's: lose to it and the Committee starts fifteen minutes down. The Committee is the long one.
 - Every room has people to talk to, things to poke and one thing that comes after you. All of it can be skipped.
