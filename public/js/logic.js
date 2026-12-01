@@ -341,13 +341,6 @@ export function seedPath(w, h, blocked, start, dir, n = 3) {
   return best;
 }
 
-// Who joins / who's left. Pure bookkeeping over job ids.
-export function partyStatus(recruits, party, size) {
-  const full = party.length >= size;
-  const left = recruits.map((r) => r.job).filter((j) => !party.includes(j));
-  return { full, left, bench: full ? left : [], need: Math.max(0, size - party.length) };
-}
-
 // Next index when stepping a highlight through a list (wraps).
 export const cycle = (i, step, n) => ((i + step) % n + n) % n;
 

@@ -118,80 +118,115 @@ with sync_playwright() as p:
     check(ev('__game.basePath') == '/', 'base path at the root is /')
     check(ev('JSON.stringify(__game.run)') == '{"perfects":0,"kept":0,"killed":0,"blocked":[]}', 'a new game starts a fresh run')
     panel_tap()
-    check(wait("__game.scene === 'room' && !__game.transitioning", 4), 'one tap: title -> room')
+    check(wait("__game.scene === 'team' && !__game.transitioning", 4), 'one tap: title -> the team screen')
     check(ev('__game.audio.running && __game.audio.ctx && __game.audio.ctx.state') == 'running', 'audio unlocked and running after first tap')
+    steps0 = ev('__game.audio.stats.steps'); page.wait_for_timeout(400)
+    check(ev('__game.audio.stats.steps') > steps0 and ev('__game.audio.seq.mode') == 'walk', 'the title music carries on under the team screen')
     check(ev('__game.state.agency') is None, 'agency stays null')
-    check(ev('__game.room.debugInfo().picking') and ev('__game.room.debugInfo().leader') is None, 'no player yet: picking')
-    g0 = [n for n in ev('__game.room.debugInfo().npcs') if n['id'] == 'gotasec'][0]
-    page.wait_for_timeout(900)
+    TC = ev("import('/data/copy.js').then(m => ({ team: m.COPY.team, jobs: m.COPY.jobs, goals: m.COPY.goals, whiteboard: m.COPY.whiteboard, guide: m.COPY.guide, bench: m.COPY.bench }))")
+    MV = ev("import('/data/battles.js').then(m => m.MOVES)")
+    tm = ev('__game.team')
+    check(tm['slots'] == ['copywriter', 'artdirector', 'strategist', 'technologist'] and tm['selected'] == 0, 'opens with the default team, slot one selected: %s' % tm['slots'])
+    R_ = tm['rects']; d_ = R_['detail']
+    check(R_['title']['text'] == TC['team']['title'], 'title is COPY.team.title')
+    check(d_['job'] == 'copywriter' and d_['name'] == TC['jobs']['copywriter']['name'] and d_['line'] == TC['jobs']['copywriter']['line'] and [c_['text'] for c_ in d_['chips']] == [m_['name'] for m_ in MV['copywriter']], 'detail box: face, name, line and the two move names (%s)' % [c_['text'] for c_ in d_['chips']])
+    check(all(s_['up']['h'] >= 60 and s_['down']['h'] >= 60 and s_['w'] >= 80 for s_ in R_['slots']), 'arrow hit areas: the whole top and bottom thirds of each slot (%s px tall)' % R_['slots'][0]['up']['h'])
+    gb = [b_ for b_ in ev('__game.buttons()') if b_['id'] == 'go']
+    check(gb and gb[0]['h'] >= 64 and gb[0]['y'] + gb[0]['h'] <= 740 and gb[0]['y'] > 600, 'the button is big and at the bottom, within thumb reach')
+    TS = '/home/claude/shots/team'; os.makedirs(TS, exist_ok=True)
+    def tshot(name): page.screenshot(path=os.path.join(TS, name + '.png'))
+    def slot_xy(i, zone):
+        s_ = ev('__game.team.rects.slots[%d]' % i)[zone]; return s_['x'] + s_['w'] / 2, s_['y'] + s_['h'] / 2
+    def no_dup(what):
+        sl = ev('__game.team.slots'); check(len(set(sl)) == 4, '%s: four different jobs %s' % (what, sl)); return sl
+    page.wait_for_timeout(300); tshot('1-team-open')
+    # Flip by touch: slot three's down arrow (strategist -> technologist is held -> CEO).
+    tap(*slot_xy(2, 'down')); page.wait_for_timeout(250)
+    check(no_dup('flip slot three down') == ['copywriter', 'artdirector', 'ceo', 'technologist'], 'down arrow: next job, skipping one held by another slot')
+    check(ev('__game.team.selected') == 2, 'flipping a slot selects it')
+    check(ev("__game.audio.stats.stingers.at(-1).id") == 'good', 'a flip plays the tick')
+    # A swipe down on slot one: copywriter -> (art director held) -> suit.
+    x_, y_ = slot_xy(0, 'mid'); drag(x_, y_ - 30, 0, 70, 0.05); page.wait_for_timeout(250)
+    check(no_dup('swipe slot one down') == ['suit', 'artdirector', 'ceo', 'technologist'], 'swipe down on a slot flips it to the next job')
+    tap(*slot_xy(0, 'down')); page.wait_for_timeout(250)
+    check(no_dup('flip slot one down') == ['strategist', 'artdirector', 'ceo', 'technologist'], 'slot one flips to the Strategist')
+    # Up arrow and back, and an up swipe and back: never a duplicate.
+    tap(*slot_xy(3, 'up')); page.wait_for_timeout(200); no_dup('slot four up')
+    x_, y_ = slot_xy(3, 'mid'); drag(x_, y_ + 30, 0, -70, 0.05); page.wait_for_timeout(200); no_dup('slot four swipe up')
+    for _ in range(2):
+        cur_ = ev('__game.team.slots[3]')
+        if cur_ == 'technologist': break
+        tap(*slot_xy(3, 'down')); page.wait_for_timeout(200)
+    while ev('__game.team.slots[3]') != 'technologist':
+        tap(*slot_xy(3, 'down')); page.wait_for_timeout(200)
+    check(no_dup('back') == ['strategist', 'artdirector', 'ceo', 'technologist'], 'flipped back by touch')
+    page.wait_for_timeout(300); tshot('2-after-two-flips')
+    tap(*slot_xy(2, 'mid')); page.wait_for_timeout(300)
+    tm = ev('__game.team'); d_ = tm['rects']['detail']
+    check(tm['selected'] == 2 and d_['job'] == 'ceo' and d_['line'] == TC['jobs']['ceo']['line'] and [c_['text'] for c_ in d_['chips']] == [m_['name'] for m_ in MV['ceo']], 'tap the middle of slot three: it is selected, the detail box shows the CEO')
+    tshot('3-slot-three-selected')
+    # Hammer every slot with flips: never a duplicate.
+    dup = 0
+    for k in range(16):
+        tap(*slot_xy(k % 4, 'up' if k % 3 else 'down')); page.wait_for_timeout(60)
+        if len(set(ev('__game.team.slots'))) != 4: dup += 1
+    check(dup == 0, '16 more flips by touch: never a duplicate')
+    # Set the team for this run: Strategist (you), Art Director, CEO, Technologist.
+    for i, want in enumerate(['strategist', 'artdirector', 'ceo', 'technologist']):
+        n_ = 0
+        while ev('__game.team.slots[%d]' % i) != want and n_ < 16:
+            sl = ev('__game.team.slots')
+            j = sl.index(want) if want in sl else i   # held further along: move that one out of the way first
+            tap(*slot_xy(j, 'down')); page.wait_for_timeout(80); n_ += 1
+    check(ev('__game.team.slots') == ['strategist', 'artdirector', 'ceo', 'technologist'], 'team for this run: %s' % ev('__game.team.slots'))
+    TEAM = ['strategist', 'artdirector', 'ceo', 'technologist']
+    xy = btn('go'); tap(*xy)
+    check(wait("__game.scene === 'room' && __game.roomId === 'bullpen'", 4), 'the button: on to the bullpen')
+    check(ev('__game.state.party') == TEAM, 'the party is the four slots in order, slot one the leader: %s' % ev('__game.state.party'))
+    check(ev('__game.state.bench') == ['copywriter', 'suit'], 'the bench is the other two, in JOBS order: %s' % ev('__game.state.bench'))
+    # The guide: the whiteboard bit, then the Strategist's closing line, before anyone moves.
+    check(wait('__game.dialogue.active', 2), 'the guide starts on arrival')
+    wait('!__game.transitioning', 3)
+    ld0 = leader(); g0 = [n for n in ev('__game.room.debugInfo().npcs') if n['id'] == 'gotasec'][0]
+    drag(195, 150, -60, 0, 0.5)
+    page.keyboard.down('ArrowDown'); page.wait_for_timeout(400); page.keyboard.up('ArrowDown')
     g1 = [n for n in ev('__game.room.debugInfo().npcs') if n['id'] == 'gotasec'][0]
-    check((g0['x'], g0['y']) == (g1['x'], g1['y']) == (16, 80), 'wanderer stands still at his first corner before there is a player')
-    shot('2-pick')
-    # Tap empty floor while picking: nothing happens.
-    x, y = tile_css(6, 6); tap(x, y); page.wait_for_timeout(200)
-    check(ev('__game.room.debugInfo().picking'), 'tapping floor does not pick')
-    check(ask(3, 2), 'tap a recruit: a choice opens')
-    cur = ev('__game.dialogue.current')
-    check(cur['who'] == 'strategist' and cur['text'] == 'Has a framework for this.', 'pick dialogue: their face, name and line')
-    check([c['text'] for c in cur['choices']] == ["NOT ME", "THAT'S ME"], 'pick choices: NOT ME left, THAT\'S ME right')
-    shot('2b-pick-choice')
-    x, y = tile_css(6, 6); tap(x, y); page.wait_for_timeout(200)
-    panel_tap(); page.wait_for_timeout(200)
-    check(ev('__game.dialogue.choosing'), 'tapping elsewhere does nothing while a choice is up')
-    choose('left')
-    check(not ev('__game.dialogue.active') and ev('__game.room.debugInfo().leader') is None, 'NOT ME leaves no leader')
-    check(ev('__game.room.debugInfo().picking'), 'still picking after NOT ME')
-    check(ask(3, 2), 'ask again')
-    choose('right')
-    check(ev('__game.state.party') == ['strategist'], 'THAT\'S ME: they become the leader')
-    ld = leader()
-    check(ld['tile'] == [3, 2] and ld['id'] == 'strategist', 'leader stands where they were')
-    check(ev("__game.audio.stats.stingers.some(s => s.id === 'good')"), 'pick flourish plays the good stinger')
-    check(not ev('__game.dialogue.active'), 'no dialogue on pick')
-    # Gather: tap-to-walk to the art director; first say NOT NOW, then ask again and JOIN.
-    check(ask(7, 2), 'walking to a recruit opens a choice')
-    cur = ev('__game.dialogue.current')
-    check(cur['who'] == 'artdirector' and cur['text'] == 'Sees everything. Likes nothing yet.', 'recruit dialogue: face, name and line')
-    check([c['text'] for c in cur['choices']] == ['NOT NOW', 'JOIN US'], 'join choices: NOT NOW left, JOIN US right')
-    shot('3a-join-choice')
-    choose('left')
-    check(ev('__game.state.party') == ['strategist'] and not ev('__game.dialogue.active'), 'NOT NOW leaves the party unchanged')
-    check([r['status'] for r in ev('__game.room.debugInfo().recruits') if r['job'] == 'artdirector'] == ['idle'], 'recruit stays put after NOT NOW')
-    page.wait_for_timeout(1400)
-    check(ev("__game.scene") == 'room', 'no catch during or right after the choice')
-    page.keyboard.press('Space')
-    check(wait('__game.dialogue.choosing', 3), 'can be asked again (face + space)')
+    check(leader()['x'] == ld0['x'] and leader()['y'] == ld0['y'] and ld0['tile'] == [6, 7], 'nobody moves during the guide (the leader is at the start, 6,7)')
+    check((g0['x'], g0['y']) == (g1['x'], g1['y']), 'the wanderer waits for the guide too')
+    check(ev('__game.goalText()') is None, 'no goal line during the guide')
+    seen = []
+    for _ in range(30):
+        if not ev('__game.dialogue.active'): break
+        wait('__game.dialogue.shown >= __game.dialogue.current.text.length', 3)
+        cur = ev('__game.dialogue.current'); dl_ = ev('__game.dialogue.drawnLine')
+        if not seen or seen[-1][1] != cur['text']: seen.append((cur['who'], cur['text'], dl_ and dl_['face'], dl_ and dl_['name']))
+        if cur['text'] == TC['guide'][0]['text']: page.wait_for_timeout(150); tshot('5-bullpen-guide')
+        panel_tap(); time.sleep(0.15)
+    want_lines = [l_['text'] for l_ in TC['whiteboard'] + TC['guide']]
+    check([s_[1] for s_ in seen] == want_lines, 'the guide: COPY.whiteboard then COPY.guide, as one dialogue')
+    check(all(s_[2] == 'strategist' and s_[3] == 'Strategist' for s_ in seen if s_[1] != 'What are the pros?'), "the Strategist's lines show his face and name")
+    check([s_[0] for s_ in seen if s_[1] == 'What are the pros?'] == ['artdirector'], "'you': the leader is the Strategist, so the next member asks")
+    check(ev('JSON.stringify(__game.arrived)') == '["bullpen"]', 'the bullpen guide is marked played for this run')
     page.wait_for_timeout(300)
-    page.keyboard.press('Enter')
-    check(ev('__game.state.party') == ['strategist', 'artdirector'], 'art director joins the back of the line')
-    f = ev('__game.room.debugInfo().followers')[0]
-    check(not f['attached'] and abs(f['x'] - 112) < 16, 'joiner starts from where they stood (eases in, no teleport)')
-    page.wait_for_timeout(120)
-    shot('3-gather-2of4')
-    check(wait('__game.room.debugInfo().followers[0].attached', 3), 'joiner reaches the line')
-    check(ask(9, 3), 'suit choice'); choose('right')
-    check(len(ev('__game.state.party')) == 3, 'three in the party')
-    # Boss refuses before four.
-    x, y = tile_css(8, 4); tap(x, y)
-    check(wait('__game.dialogue.active', 8), 'boss talks before four')
-    check(ev('__game.dialogue.current.text') == ev("import('/data/copy.js').then(m => m.COPY.needFour[0])"), 'boss shows needFour')
-    page.wait_for_timeout(500)
-    shot('5-needfour')
+    check(ev('__game.goalText()') == TC['goals']['concept'] and ev('__game.arrowTarget()') == 'brainstorm', 'after the guide: END THE BRAINSTORM, the arrow over the brainstorm')
+    gr = ev('__game.room.debugInfo().panel'); l_ = L()
+    check(gr['goal'] and gr['goal']['y'] >= l_['panelY'] and gr['goal']['y'] + gr['goal']['h'] < gr['cons']['y'] and gr['goal']['lines'] == 1, 'the goal line: a strip under the room, above the Cons, one line (%s)' % gr['goal'])
+    ar = ev('__game.room.debugInfo().arrow'); mk = ev('__game.room.debugInfo().markerAt')['brainstorm']
+    check(ar and ar['w'] == 32 and ar['y'] + ar['h'] <= mk['y'] + 2 and not ar['flip'], 'the arrow: double size, above the storm marker (%s / %s)' % (ar, mk))
+    page.wait_for_timeout(500); tshot('6-bullpen-goal')
+    # The bench: the two who weren't chosen stand at the bench spots, solid, and talk.
+    bn = ev('__game.room.debugInfo().bench')
+    check([(q['job'], q['x'], q['y']) for q in bn] == [('copywriter', 2, 2), ('suit', 5, 2)], 'the bench at the bench spots: %s' % bn)
+    ev('__game.debug.warp(6,3,"up")')
+    x, y = tile_css(5, 2); tap(x, y - 12)
+    check(wait('__game.dialogue.active', 8) and ev('__game.scene') == 'room', 'tap a benched person (their head): they talk')
+    wait('__game.dialogue.shown >= __game.dialogue.current.text.length', 3); page.wait_for_timeout(100)
+    cur = ev('__game.dialogue.current'); dl_ = ev('__game.dialogue.drawnLine')
+    check(cur['who'] == 'suit' and cur['text'] == TC['bench']['suit'] and dl_['face'] == 'suit' and dl_['name'] == 'Suit' and not cur.get('choices'), 'the benched Suit: face, name, bench line, no choice')
     clear_dialogue()
-    check(ev('__game.scene') == 'room' and not ev('__game.transitioning'), 'needFour starts no fight')
-    check(ask(4, 4), 'copywriter choice')
-    page.keyboard.press('ArrowLeft'); page.keyboard.press('ArrowRight'); page.keyboard.press('Enter'); page.wait_for_timeout(150)
-    check(ev('__game.state.party') == ['strategist', 'artdirector', 'suit', 'copywriter'], 'party of four, in join order')
-    check(sorted(ev('__game.state.bench')) == ['ceo', 'technologist'], 'bench set to the two left')
-    check(not ev('__game.room.debugInfo().gathering'), 'gathering done')
-    wait('__game.room.debugInfo().followers.every(f => f.attached)', 3)
-    # Bench line once full.
-    x, y = tile_css(11, 5); tap(x, y)
-    check(wait('__game.dialogue.active', 8), 'bench recruit talks')
-    cur = ev('__game.dialogue.current')
-    check(cur['who'] == 'ceo' and cur['text'] == 'Put my dog on it.' and not cur.get('choices'), 'bench line after four, no choice')
-    clear_dialogue()
-    check(len(ev('__game.state.party')) == 4, 'bench recruit does not join')
+    check(ev('__game.state.party') == TEAM, 'talking to the bench changes nobody')
+    ev('__game.debug.warp(5,3,"up")'); page.keyboard.down('ArrowUp'); page.wait_for_timeout(400); page.keyboard.up('ArrowUp')
+    check(leader()['tile'] == [5, 3], 'a benched person is solid')
     drag(195, 150, -60, 0, 0.5)
     page.wait_for_timeout(50)
     shot('4-full-party')
@@ -226,20 +261,22 @@ with sync_playwright() as p:
     ld = leader()
     check(ld['x'] >= 4 * 16 - 2.01, "drag can't walk through desk either (x=%.1f)" % ld['x'])
 
-    # Tap the whiteboard: walk there, face it, read.
+    # Tap the whiteboard (its upper half: the benched Copywriter's head covers the lower half): walk there, face it, read.
     ev('__game.debug.warp(10,2,"down")')
-    x, y = tile_css(3, 1); tap(x, y)
+    x, y = tile_css(3, 1); tap(x, y - 10)
     check(wait('__game.dialogue.active', 6), 'tapping whiteboard opens dialogue after walking')
     ld = leader()
-    check(ld['tile'] in ([3, 2], [4, 2]) and ld['dir'] == 'up', 'walked to whiteboard and faces it: %s %s' % (ld['tile'], ld['dir']))
+    check(ld['tile'] == [4, 2] and ld['dir'] == 'up', 'walked to whiteboard (beside the benched Copywriter) and faces it: %s %s' % (ld['tile'], ld['dir']))
     page.wait_for_timeout(700)
     shot('7-dialogue')
     seen_who = []
     for _ in range(20):
         if not ev('__game.dialogue.active'): break
-        seen_who.append((ev('__game.dialogue.current.who'), ev('__game.dialogue.current.text')))
+        cw_ = (ev('__game.dialogue.current.who'), ev('__game.dialogue.current.text'))
+        if not seen_who or seen_who[-1] != cw_: seen_who.append(cw_)
         if ev('__game.dialogue.current.text') == 'What are the pros?': shot('7b-you-line')
         panel_tap(); time.sleep(0.15)
+    check([t_ for w, t_ in seen_who] == [l_['text'] for l_ in TC['whiteboard']], 'the whiteboard afterwards: COPY.whiteboard only, no guide line')
     you = [w for w, t_ in seen_who if t_ == 'What are the pros?']
     check(you and you[0] == 'artdirector', "'you' line: the leader is the Strategist, so the next member says it (%s)" % you[:1])
     clear_dialogue()
@@ -301,9 +338,18 @@ with sync_playwright() as p:
     tap(x, y); page.wait_for_timeout(600)
     check(not ev('__game.dialogue.active') and ev('__game.state.loot') == ['invite', 'snowflake'], 'chest only once')
 
-    # Concept fight: tap the brainstorm, then win it through the debug hook (Agent B owns the fight).
-    x, y = tile_css(8, 4); tap(x, y)
+    # Concept fight. First talk to a benched person, then ONE tap on the storm marker: it must start the
+    # brainstorm first time (the reported bug: the Suit beside it kept repeating his line).
+    ev('__game.debug.warp(6,3,"up")')
+    x, y = tile_css(5, 2); tap(x, y)
+    check(wait('__game.dialogue.active', 8) and ev('__game.dialogue.current.who') == 'suit', 'the benched Suit talks')
+    clear_dialogue()
+    mk = ev('__game.room.debugInfo().markerAt')['brainstorm']; l_ = L()
+    tap(l_['viewX'] + (mk['x'] + 8) * l_['S'], l_['viewY'] + (mk['y'] + 8) * l_['S'])
     check(wait('__game.dialogue.active', 8), 'boss intro')
+    intro0 = ev("import('/js/fight-concept.js').then(m => [].concat(m.ConceptFight.intro())[0])")
+    cur = ev('__game.dialogue.current')
+    check(cur['who'] != 'suit' and cur['text'] == (intro0['text'] if isinstance(intro0, dict) else intro0), 'one tap on the storm, straight after the Suit: the brainstorm starts first time (%s)' % cur['text'])
     clear_dialogue()
     check(wait("__game.scene === 'battle:concept' && !__game.transitioning", 4), 'concept fight starts')
     page.wait_for_timeout(600)
@@ -313,10 +359,15 @@ with sync_playwright() as p:
     check(wait('__game.exitAnnounced()', 3) and ev('__game.exitOpen()'), 'elevator opens and announces itself after Concept')
     check(ev("__game.audio.stats.stingers.slice(-3).some(s => s.id === 'chest')"), 'the ding plays')
     check(wait("__game.consShown().includes('concept')", 3), 'CONCEPT arrives in the panel')
+    check(wait("__game.goalText() === %s" % json.dumps(TC['goals']['exit']), 3) and ev('__game.arrowTarget()') == 'elevator', 'after Concept: TAKE THE ELEVATOR, the arrow over the elevator')
+    ar = ev('__game.room.debugInfo().arrow'); mk = ev('__game.room.debugInfo().markerAt').get('elevator')
+    check(ar and mk and not (ar['y'] < mk['y'] + 16 and mk['y'] < ar['y'] + ar['h']), 'the elevator arrow does not cover the elevator marker (%s / %s)' % (ar, mk))
+    gp = ev('__game.room.debugInfo().panel.goal')
+    check(gp and gp['pulse'], 'the goal line pulses when it changes')
     page.wait_for_timeout(350)
     shot('10a-concept-arrives')
     page.wait_for_timeout(1300)
-    shot('10b-elevator-open')
+    shot('10b-elevator-open'); tshot('7-bullpen-after-concept')
     x, y = tile_css(8, 4); tap(x, y); page.wait_for_timeout(1200)
     check(not ev('__game.dialogue.active') and ev('__game.scene') == 'room', 'a beaten boss does nothing')
 
@@ -327,6 +378,11 @@ with sync_playwright() as p:
     check(ld['tile'] == [10, 2] and len({(round(f['x']), round(f['y'])) for f in fl} | {(ld['x'], ld['y'])}) == 4, 'party arrives at the start in a line')
     page.wait_for_timeout(300)
     shot('11-studio')
+    check(ev('__game.goalText()') == TC['goals']['construction'] and ev('__game.arrowTarget()') == 'deadline', 'studio: BEAT THE DEADLINE, the arrow over the table')
+    ar = ev('__game.room.debugInfo().arrow'); mk = ev('__game.room.debugInfo().markerAt')['deadline']
+    check(ar['y'] + ar['h'] <= mk['y'] + 2 and not ar['flip'], 'studio: the arrow above the clock')
+    check(not ev('__game.dialogue.active') and ev('JSON.stringify(__game.arrived)') == '["bullpen"]', 'no guide in the studio (it has no arrive)')
+    page.wait_for_timeout(400); tshot('8-studio')
     os.makedirs('/home/claude/shots/taste', exist_ok=True)
     page.screenshot(path='/home/claude/shots/taste/studio-arrival-390x740.png')
     x, y = tile_css(10, 1); tap(x, y)
@@ -359,6 +415,7 @@ with sync_playwright() as p:
     check(ev('__game.state.card.bg') is not None, 'the card exists')
     check(wait('__game.exitAnnounced()', 4) and ev('__game.exitOpen()'), 'studio elevator opens after Construction')
     check(wait("__game.consShown().includes('construction')", 3) and 'consensus' not in ev('__game.consShown()'), 'CONSTRUCTION arrives, CONSENSUS not yet')
+    check(ev('__game.goalText()') == TC['goals']['exit'] and ev('__game.arrowTarget()') == 'elevator', 'studio after Construction: TAKE THE ELEVATOR, the arrow over the elevator')
     page.wait_for_timeout(500)
     shot('12-studio-lights-out')
 
@@ -383,6 +440,10 @@ with sync_playwright() as p:
     check(('cup' in ev('__game.state.loot')) == bool(derby_won), 'the cup only if the race was won (%s)' % ev('__game.state.loot'))
     page.wait_for_timeout(400)
     shot('13-boardroom')
+    check(ev('__game.goalText()') == TC['goals']['consensus'] and ev('__game.arrowTarget()') == 'committee', 'boardroom: FACE THE COMMITTEE, the arrow over the table')
+    ar = ev('__game.room.debugInfo().arrow'); mk = ev('__game.room.debugInfo().markerAt')['committee']
+    check(ar['y'] + ar['h'] <= mk['y'] + 2 and not ar['flip'], 'boardroom: the arrow above the eyes')
+    tshot('9-boardroom')
     x, y = tile_css(10, 1); tap(x, y)
     check(wait('__game.dialogue.active', 8) and 'Nobody leaves' in ev('__game.dialogue.current.text'), 'boardroom elevator refuses before Consensus')
     clear_dialogue()
@@ -403,6 +464,8 @@ with sync_playwright() as p:
     check(wait('__game.dialogue.active', 8) and ev('__game.dialogue.current.text') == 'Everyone is in the room.', 'committee intro')
     clear_dialogue()
     check(wait("__game.scene === 'battle:committee' && !__game.transitioning", 5), 'committee fight starts')
+    # This run's team has the CEO: make his gamble backfire, so the first form lasts long enough to throw its second tweak.
+    ev('__game.debug.rng(0.9)')
     check(ev('__game.sceneObj.opts.shipsAt') == 300, 'committee clock counts up to 5:00')
     check(ev('__game.sceneObj.startClock') == 120 and ev('__game.sceneObj.clockShown') == '3:00', 'Hold beaten: the Committee opens at 3:00 (%s)' % ev('__game.sceneObj.clockShown'))
     # Don't defend the first move (the dog lands), defend the second (legal is saved), then defend everything.
@@ -435,6 +498,7 @@ with sync_playwright() as p:
     check(wait("__game.scene === 'room' && __game.roomId === 'boardroom' && !__game.transitioning", 5), 'back in the boardroom')
     check(wait('__game.exitAnnounced()', 4) and ev('__game.exitOpen()'), 'boardroom elevator opens after Consensus')
     check(wait("__game.consShown().includes('consensus')", 3), 'CONSENSUS arrives in the panel')
+    check(ev('__game.goalText()') == TC['goals']['exit'] and ev('__game.arrowTarget()') == 'elevator', 'boardroom after Consensus: TAKE THE ELEVATOR, the arrow over the elevator')
     page.wait_for_timeout(1600)
     x, y = tile_css(5, 5); tap(x, y); page.wait_for_timeout(1500)
     check(not ev('__game.dialogue.active') and ev('__game.scene') == 'room', 'the beaten committee does nothing')
@@ -466,6 +530,8 @@ with sync_playwright() as p:
     check(lines == ["It's done.", "Who's it from?"], 'ending lines one at a time')
     check(who == [None, 'suit'], 'the Suit asks who it is from')
     check(wait("__game.scene === 'card'", 4), 'card scene starts after the ending')
+    check(ev('__game.state.party') == TEAM and ev('__game.state.bench') == ['copywriter', 'suit'], 'the card: reached with the chosen (non-default) team %s' % ev('__game.state.party'))
+    check(ev('__game.goalText()') is None and ev('__game.arrowTarget()') is None, 'no goal line or arrow outside a room')
     check(all(ev('__game.audio.layers.has("%s")' % n) for n in ['concept', 'construction', 'consensus']), 'all three layers playing')
 
     # ---- other runs ----
@@ -486,9 +552,8 @@ with sync_playwright() as p:
         return False
 
     # Got-a-sec with a party of one: the CEO plays Gotta Run, walks off, and the clock runs out.
-    pg = newpage('?skip=gather')
-    pg.evaluate("__game.debug.pick('ceo')")
-    pg.evaluate("__game.debug.startFight('gotasec')")
+    pg = newpage('?skip=room')
+    pg.evaluate("__game.state.party = ['ceo']; __game.debug.startFight('gotasec')")
     check(pwait(pg, "__game.sceneObj.phase === 'choose'", 8), 'party of one: choose')
     pg.evaluate('__game.sceneObj.pick(1)')
     pg.evaluate('__game.sceneObj.land(__game.audio.now())')
@@ -504,7 +569,8 @@ with sync_playwright() as p:
 
     # Committee timeout: low clock, let a move land.
     pg = newpage('?skip=boardroom')
-    pg.evaluate("__game.debug.startFight('committee')")
+    # A team with no turn-skipping moves, so the enemy acts every round and the low clock runs out.
+    pg.evaluate("__game.state.party = ['strategist', 'artdirector', 'suit', 'copywriter']; __game.debug.startFight('committee')")
     check(pwait(pg, "__game.sceneObj.phase === 'choose'", 8), 'committee (timeout run) starts')
     pg.evaluate('__game.sceneObj.b.clock = 10; __game.sceneObj.shownClock = 10')
     for _ in range(3):
@@ -535,6 +601,72 @@ with sync_playwright() as p:
     check(pwait(pg, "__game.scene === 'card'", 4), 'ending -> card with the Suit on the bench')
     pg.close()
 
+    # ---- the team screen, other ways ----
+    def ptap(pg, cdp_, x, y):
+        cdp_.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': x, 'y': y, 'id': 1}]})
+        time.sleep(0.03); cdp_.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+    def pbtn(pg, id_):
+        for bb in pg.evaluate('__game.buttons()'):
+            if bb['id'] == id_: return bb['x'] + bb['w'] / 2, bb['y'] + bb['h'] / 2
+    # One tap on the title, one on the button: the default team is in the bullpen and the guide plays.
+    pg = newpage(''); c3 = ctx.new_cdp_session(pg)
+    l3 = pg.evaluate('__game.layout()'); ptap(pg, c3, l3['panelX'] + l3['panelW'] / 2, l3['panelY'] + l3['panelH'] * 0.6)
+    check(pwait(pg, "__game.scene === 'team' && !__game.transitioning", 4), 'default run: title -> team')
+    ptap(pg, c3, *pbtn(pg, 'go'))
+    check(pwait(pg, "__game.scene === 'room' && __game.dialogue.active", 4), 'default run: one tap on the button, the bullpen, the guide playing')
+    check(pg.evaluate('__game.state.party') == ['copywriter', 'artdirector', 'strategist', 'technologist'] and pg.evaluate('__game.state.bench') == ['suit', 'ceo'], 'default run: the default four, the Suit and the CEO on the bench')
+    check([(q['job'], q['x'], q['y']) for q in pg.evaluate('__game.room.debugInfo().bench')] == [('suit', 2, 2), ('ceo', 5, 2)], 'default run: the bench at the bench spots')
+    whos = []
+    for _ in range(12):
+        if not pg.evaluate('__game.dialogue.active'): break
+        whos.append((pg.evaluate('__game.dialogue.current.who'), pg.evaluate('__game.dialogue.current.text')))
+        pg.evaluate('__game.dialogue.shown = 999; __game.dialogue.advance()')
+    check([w for w, t_ in whos if t_ == 'What are the pros?'] == ['copywriter'] and len(whos) == 5, "default run: the guide's 'you' is the leader, the Copywriter")
+    pg.wait_for_timeout(200)
+    check(pg.evaluate('__game.goalText()') == TC['goals']['concept'], 'default run: then the goal line')
+    pg.close()
+    # The Strategist benched: he takes the spot by his whiteboard, and still does the guide from there.
+    pg = newpage('?skip=team'); c3 = ctx.new_cdp_session(pg)
+    check(pg.evaluate('__game.scene') == 'team' and pg.evaluate('__game.team.slots') == ['copywriter', 'artdirector', 'strategist', 'technologist'], '?skip=team: the team screen with the default team')
+    s2 = pg.evaluate('__game.team.rects.slots[2].down'); ptap(pg, c3, s2['x'] + s2['w'] / 2, s2['y'] + s2['h'] / 2); pg.wait_for_timeout(150)
+    check(pg.evaluate('__game.team.slots') == ['copywriter', 'artdirector', 'ceo', 'technologist'], 'strategist flipped off the team')
+    ptap(pg, c3, *pbtn(pg, 'go'))
+    check(pwait(pg, "__game.scene === 'room' && __game.dialogue.active && !__game.transitioning", 4), 'strategist benched: the guide plays')
+    check(pg.evaluate('__game.state.bench') == ['suit', 'strategist'], 'bench in JOBS order: %s' % pg.evaluate('__game.state.bench'))
+    check([(q['job'], q['x'], q['y']) for q in pg.evaluate('__game.room.debugInfo().bench')] == [('strategist', 2, 2), ('suit', 5, 2)], 'the benched Strategist takes the first spot, by the whiteboard')
+    pg.wait_for_timeout(200)
+    check(pg.evaluate('__game.dialogue.current.who') == 'strategist' and pg.evaluate('__game.dialogue.drawnLine.face') == 'strategist' and pg.evaluate('__game.dialogue.drawnLine.name') == 'Strategist', 'the benched Strategist speaks the guide with his face and name')
+    pg.close()
+    # Keyboard: left/right move the selection, up/down flip it, enter goes.
+    pg = newpage('?skip=team')
+    pg.keyboard.press('ArrowRight'); pg.keyboard.press('ArrowRight'); pg.keyboard.press('ArrowRight'); pg.keyboard.press('ArrowLeft'); pg.wait_for_timeout(80)
+    check(pg.evaluate('__game.team.selected') == 2, 'keyboard: right, right, right, left: slot three selected')
+    pg.keyboard.press('ArrowDown'); pg.wait_for_timeout(80)
+    check(pg.evaluate('__game.team.slots') == ['copywriter', 'artdirector', 'ceo', 'technologist'], 'keyboard: down flips the selected slot')
+    pg.keyboard.press('ArrowUp'); pg.wait_for_timeout(80)
+    check(pg.evaluate('__game.team.slots[2]') == 'strategist', 'keyboard: up flips it back')
+    pg.keyboard.press('ArrowLeft'); pg.keyboard.press('ArrowLeft'); pg.keyboard.press('ArrowLeft'); pg.wait_for_timeout(60)
+    check(pg.evaluate('__game.team.selected') == 0, 'keyboard: left stops at slot one')
+    pg.keyboard.press('Enter')
+    check(pwait(pg, "__game.scene === 'room' && __game.roomId === 'bullpen'", 4), 'keyboard: enter presses the button')
+    pg.close()
+    # ?skip=room: the bullpen after the guide; taps on the arrow or near the table go to the brainstorm.
+    pg = newpage('?skip=room')
+    check(pg.evaluate("__game.scene === 'room' && !__game.dialogue.active") and pg.evaluate('__game.goalText()') == TC['goals']['concept'], '?skip=room: the bullpen after the guide, the goal line up')
+    ar3 = pg.evaluate('__game.room.debugInfo().arrow')
+    pg.evaluate('__game.room.tapAt({ x: %f, y: %f })' % (ar3['x'] + 16, ar3['y'] + 12))
+    check(pg.evaluate('__game.room.debugInfo().autoTarget') == 'brainstorm', 'a tap on the arrow walks to the brainstorm')
+    pg.evaluate('__game.debug.warp(6,7,"up")')
+    pg.evaluate('__game.room.tapAt({ x: 7 * 16 + 10, y: 4 * 16 + 8 })')
+    check(pg.evaluate('__game.room.debugInfo().autoTarget') == 'brainstorm', 'a tap within half a tile of the table walks to the brainstorm')
+    pg.evaluate('__game.debug.warp(6,7,"up")')
+    pg.evaluate('__game.room.tapAt({ x: 2 * 16 + 8, y: 2 * 16 + 8 })')
+    check(pg.evaluate('__game.room.debugInfo().autoTarget') == 'bench', 'a tap on a benched person walks to them')
+    pg.evaluate('__game.debug.warp(6,7,"up")')
+    pg.evaluate('__game.room.tapAt({ x: 4 * 16 + 8, y: 2 * 16 + 8 })')
+    check(pg.evaluate('__game.room.debugInfo().autoTarget') is None, 'a tap on the floor beside a benched person just walks there')
+    pg.close()
+
     # Served under /test/<from>: the page loads (absolute script path) and the base path is /test.
     pg = ctx.new_page(); pg.on('pageerror', lambda e: errors.append('pageerror(/test/x): ' + str(e)))
     resp = pg.goto(URL.rstrip('/') + '/test/acme-co')
@@ -548,8 +680,7 @@ with sync_playwright() as p:
     pg.close()
 
     # 'you' when the leader isn't the Strategist.
-    pg = newpage('?skip=gather')
-    pg.evaluate("__game.debug.pick('copywriter')")
+    pg = newpage('?skip=room')
     pg.evaluate("__game.room.say(__game.room.room ? [{who:'strategist',text:'A'},{who:'you',text:'B'}] : [])")
     pg.evaluate('__game.dialogue.advance(); __game.dialogue.advance()')
     check(pg.evaluate('__game.dialogue.current.who') == 'copywriter', "'you' line: the leader's own portrait")
@@ -617,10 +748,32 @@ with sync_playwright() as p:
             bad_ = [b_ for b_ in sp.evaluate('__game.buttons()') if b_['id'] != 'mute' and (b_['y'] + b_['h'] > vh + 1 or b_['x'] < -1 or b_['x'] + b_['w'] > vw + 1 or b_['h'] < 56)]
             check(sz[0] <= vw and sz[1] <= vh and not bad_ and lay['S'] > 1.8, '%s %s: fits, S=%.3f, buttons ok %s' % (tag, what, lay['S'], bad_))
         sp = spage(''); sshot(sp, '1-title'); fits(sp, 'title'); sp.close()
-        sp = spage('?skip=gather'); sshot(sp, '2-pick')
-        sp.evaluate('__game.room.askPick(__game.room.recruits[0])'); sp.wait_for_timeout(500); sshot(sp, '2b-pick-choice'); fits(sp, 'pick choice')
-        sp.evaluate("__game.dialogue.choose('me')"); sp.wait_for_timeout(200)
-        sp.evaluate("__game.room.useRecruit(__game.room.recruits[1])"); sp.wait_for_timeout(500); sshot(sp, '3-join-choice'); fits(sp, 'join choice')
+        sp = spage('?skip=team'); sshot(sp, '2-team'); fits(sp, 'team screen')
+        if vw == 360: sp.screenshot(path=os.path.join('/home/claude/shots/team', '4-team-360x640.png'))
+        tmr = sp.evaluate('__game.team.rects')
+        inside_ = lambda r: r['x'] >= 0 and r['x'] + r['w'] <= vw and r['y'] >= 0 and r['y'] + r['h'] <= vh
+        boxes = [tmr['tab'], tmr['detail'], tmr['btn']] + tmr['slots'] + tmr['detail']['chips']
+        check(all(inside_(r) for r in boxes) and tmr['title']['y'] >= 12, '%s team screen: everything on screen' % tag)
+        check(all(s_['nameFit']['sx'] >= 0.7 and s_['nameFit']['px'] >= 14 for s_ in tmr['slots']) and all(c_['px'] >= 14 for c_ in tmr['detail']['chips']) and tmr['detail']['linePx'] >= 14, '%s team screen: names, line and moves at 14px or more' % tag)
+        sl_ = tmr['slots']
+        check(all(sl_[i]['x'] + sl_[i]['w'] <= sl_[i + 1]['x'] for i in range(3)) and sl_[0]['y'] + sl_[0]['h'] < tmr['detail']['y'] and tmr['detail']['y'] + tmr['detail']['h'] < tmr['btn']['y'], '%s team screen: slots, detail and button do not overlap' % tag)
+        for job in ['artdirector', 'technologist', 'strategist', 'suit', 'ceo']:
+            sp.evaluate("(() => { const s = __game.sceneObj; s.slots[1] = %s; s.slots[0] = %s; s.selected = 0; })()" % (json.dumps('copywriter' if job != 'copywriter' else 'suit'), json.dumps(job)))
+            sp.wait_for_timeout(120)
+            d_ = sp.evaluate('__game.team.rects.detail')
+            check(inside_(d_) and d_['lines'] <= 3 and all(inside_(c_) for c_ in d_['chips']), '%s detail box for %s fits' % (tag, job))
+        sshot(sp, '2b-team-detail')
+        sp.close()
+        sp = spage('?skip=gather')
+        pwait(sp, "__game.dialogue.active && !__game.transitioning", 5)
+        sp.evaluate('__game.dialogue.advance(); __game.dialogue.advance()'); sp.wait_for_timeout(400)
+        dl_ = sp.evaluate('__game.dialogue.drawnLine'); lay_ = sp.evaluate('__game.layout()')
+        check(dl_['box']['y'] + dl_['box']['h'] <= lay_['panelY'] + lay_['panelH'] and dl_['box']['x'] + dl_['box']['w'] <= lay_['panelX'] + lay_['panelW'], '%s the guide fits the panel' % tag)
+        sshot(sp, '3-guide'); fits(sp, 'guide')
+        sp.evaluate('__game.debug.finishDialogue()'); sp.wait_for_timeout(300)
+        gp_ = sp.evaluate('__game.room.debugInfo().panel')
+        check(gp_['goal'] and gp_['goal']['lines'] == 1 and gp_['goal']['px'] >= 16 and gp_['goal']['x'] >= lay_['panelX'] and gp_['goal']['x'] + gp_['goal']['w'] <= lay_['panelX'] + lay_['panelW'] and gp_['goal']['y'] + gp_['goal']['h'] < gp_['cons']['y'], '%s the goal line fits on one line, clear of the Cons (%s)' % (tag, gp_['goal']))
+        sshot(sp, '3b-goal')
         sp.close()
         sp = spage('?skip=room')
         sp.evaluate("__game.room.say(__game.room.room.things[0] ? [{who:'strategist', text:'THE THREE CONS.'}] : [])"); sp.wait_for_timeout(500); sshot(sp, '4-room-dialogue'); fits(sp, 'room dialogue')
@@ -690,9 +843,11 @@ with sync_playwright() as p:
         dctx.close()
 
     # Skips.
-    for q, want in [('?skip=studio', 'room'), ('?skip=derby', 'derby'), ('?skip=boardroom', 'room'), ('?skip=ending', 'ending'), ('?skip=card', 'card')]:
+    for q, want in [('?skip=team', 'team'), ('?skip=room', 'room'), ('?skip=gather', 'room'), ('?skip=studio', 'room'), ('?skip=derby', 'derby'), ('?skip=boardroom', 'room'), ('?skip=ending', 'ending'), ('?skip=card', 'card')]:
         pg = newpage(q)
-        check(pg.evaluate('__game.scene') == want, '%s -> %s' % (q, want))
+        st_ = pg.evaluate('__game.state')
+        team_ok = q == '?skip=team' or (len(st_['party']) == 4 and len(set(st_['party'] + st_['bench'])) == 6)
+        check(pg.evaluate('__game.scene') == want and team_ok, '%s -> %s, with a full team %s' % (q, want, st_['party']))
         pg.close()
     # Keyboard in a turn battle.
     pg = newpage('?skip=room')

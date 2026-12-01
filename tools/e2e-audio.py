@@ -88,6 +88,15 @@ with sync_playwright() as p:
         ok = h['muted'] == muted and h['master'] is not None and abs(h['master'] - want) < 0.02
         check(ok, f'{label}: muted={h["muted"]} master gain {h["master"]} (want {want})')
 
+    # The title tap wakes the song; it plays on, unchanged, through the team screen.
+    page.goto(URL)
+    wait('__game.scene === "title"', 8)
+    check(H()['running'] is False, 'title: song not running before the first tap')
+    tap()
+    check(wait('__game.scene === "team" && __game.audio.health().running && __game.audio.health().ctx === "running"', 6), 'title tap: the team screen, the song running')
+    m0 = H()['mode']; check(sounding(), 'team screen: notes sounding')
+    s_ = ev('__game.team.rects.slots[1].down'); tap(s_['x'] + s_['w'] / 2, s_['y'] + s_['h'] / 2)
+    check(H()['mode'] == m0 == 'walk' and H()['rebuilds'] == 0 and sounding(), 'team screen: flipping keeps the walking song going')
     page.goto(URL + '?skip=room')
     wait('__game.scene === "room" && !__game.transitioning', 8)
     check(H()['running'] is False, 'song not running before the first tap')

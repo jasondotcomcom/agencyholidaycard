@@ -51,18 +51,20 @@ export const ROOM = {
     { id: 'brainstorm', kind: 'boss', tiles: [[8, 4], [9, 4]], fight: 'concept', marker: 'storm' },
   ],
 
-  // No player at first. All six jobs stand around the room. The first one tapped becomes you;
-  // you then walk to others and use them to add them, until the party is four. The two left
-  // over stay where they are and say COPY.bench[job].
-  recruits: [
-    { job: 'strategist', x: 3, y: 2, dir: 'up' },
-    { job: 'artdirector', x: 7, y: 2, dir: 'down' },
-    { job: 'suit', x: 9, y: 3, dir: 'down' },   // not 10,3: that is the only way to the elevator, and a benched Suit walled it off
-    { job: 'copywriter', x: 4, y: 4, dir: 'left' },
-    { job: 'ceo', x: 11, y: 5, dir: 'left' },
-    { job: 'technologist', x: 4, y: 7, dir: 'left' },
+  // The team is chosen on the team screen before this room (1 Dec; nobody is gathered in the room any more).
+  // The four arrive at `start`. The two who weren't picked stand at the `bench` spots, in the order
+  // state.bench lists them, and say COPY.bench[job] when used. Both spots are well away from the Brainstorm's
+  // table and the elevator, so nobody left behind can catch a tap meant for either.
+  // EXCEPT: if the Strategist is one of the two, he takes the first spot (it is by his whiteboard).
+  start: { x: 6, y: 7, dir: 'up' },
+  bench: [
+    { x: 2, y: 2, dir: 'down' },   // beside the whiteboard, not in front of it
+    { x: 5, y: 2, dir: 'down' },   // the other side of it (not on Got-a-sec's loop)
   ],
   partySize: 4,
+  // On arrival, before the player can move: COPY.whiteboard (the Three Cons bit) then COPY.guide, as one dialogue.
+  // 'you' is the leader. The Strategist speaks his lines wherever he is, on the team or on the bench.
+  arrive: ['whiteboard', 'guide'],
 
   npcs: [
     // Walks this loop of tile corners, slower than the player. Only starts once there is a player.

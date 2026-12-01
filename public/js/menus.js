@@ -1,4 +1,4 @@
-// The title screen. One tap starts the song and goes straight to the room.
+// The title screen. One tap starts the song and goes on to the team screen.
 import { COPY } from '../data/copy.js';
 import * as ART from '../data/art.js';
 import { screen, VIEW_W, VIEW_H, C, text, fitText, font, spriteCv, iconCv, presentView, reducedMotion } from './render.js';
@@ -97,7 +97,7 @@ export class TitleScene {
     }
     if (Math.floor(now * 1.6) % 2 === 0) text(ctx, COPY.start, L.panelX + L.panelW / 2, L.panelY + L.panelH * 0.35, { px: 20, align: 'center' });
   }
-  go() { if (!this.gone) { this.gone = true; this.game.startRoom(); } }
+  go() { if (!this.gone) { this.gone = true; this.game.startTeam(); } }
   onTap() { this.go(); }
   onKey(k) { if (k === 'use') this.go(); }
 }

@@ -1,4 +1,4 @@
-# Handoff: where the game stands, end of 30 Nov 2026
+# Handoff: where the game stands, 1 Dec 2026
 
 For a fresh Claude session picking this up. Read `docs/rulebook.md` first, then this. Where they disagree, this note wins, and the rulebook should be updated to match as the work is done.
 
@@ -57,6 +57,16 @@ The studio elevator now opens onto a dark hallway (`to: 'derby'`). The Intern as
 ### 3c. Derby timing round (late 30 Nov)
 Jason played the Derby on his iPhone and couldn't get the timing right. Now: the race runs to the walking tune (a beat every 0.54 s), PERFECT is 0.13 s either side of the beat in the race only (`DERBY.perfectWindow`), the cue is the fights' own closing ring with a flash on every beat, every kick says PERFECT or GOOD, and the Intern is over the line by 40 s whatever happens. A real bug was fixed: a kick that carried you over the line between frames could go unseen and hand the Intern the win. `tools/e2e-derby.py` is no longer flaky (5 clean runs).
 - OPEN, affects fights too: nothing corrects for the phone's audio output delay. Notes are scheduled on the game clock and taps are judged against it with a fixed 0.03 s allowance, so over Bluetooth the beat is heard later than it is judged. Ask Jason whether he plays with Bluetooth headphones. Candidate fix: add the audio context's reported output latency to the tap allowance and delay the rings by the same amount; needs a real phone to confirm.
+
+### 3d. The opening rebuilt for people who don't play games (1 Dec, live on the test address)
+Jason's wife tried it: she couldn't follow the gathering, tried to pick Got-a-sec, kept getting the Suit's line when she wanted the brainstorm, and never saw the Three Cons on the wall. Jason: people won't give this more than four minutes, and it should be clearer, "more like a Zelda". He kept the Committee exactly as it is ("don't cut that yet") and shelved combat clarity for now.
+- **Team screen** (`public/js/team.js`, rules in `logic-team.js`): "Choose your team", four slots with flip arrows, slot one is YOU, one of each job, a default team already in place, "To the bullpen". Jason wanted the old party-select feel of flipping between classes rather than being handed a team.
+- **No gathering in the bullpen.** The four arrive at `start`; the two not chosen stand at `bench` spots either side of the whiteboard.
+- **The guide.** `arrive: ['whiteboard', 'guide']` plays on entering the bullpen: the Three Cons bit, then "Concept first. Go end that brainstorm."
+- **Goal line and arrow** in every room: `COPY.goals`, a gold strip under the room and a double-size arrow over the goal, then over the elevator. A tap near the goal always goes to the goal.
+- Words approved 1 Dec: "Choose your team" (his), YOU, To the bullpen, all six job lines, the guide line, the four goal lines.
+- Fresh non-gamer playtest of this build: title to the brainstorm in about 35 seconds and 10 taps, every step obvious. NEXT PROBLEM it found: in the brainstorm nothing teaches the drag. Tapping KILL IT or LOVE IT is the natural move and does nothing; the tester lost 85 seconds there. Proposed to Jason: a tap on either also sends the note, and the first note nudges toward the targets. Not built; he chose dragging over buttons earlier, so get his yes.
+- Also from that playtest: the empty Three Cons slots under the room read as broken before you've earned one; tapping the wandering Got-a-sec often misses.
 
 ### 4. After that
 - Link previews in Slack, iMessage and email reading "Happy holidays from Acme". Needs the card's code moved out of the `#` part of the link and a small Vercel function. About half a day.

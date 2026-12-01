@@ -2,7 +2,7 @@
 import {
   judgeTap, beatsAround, Sequencer, buildNoteMap, PERFECT_WINDOW,
   emptyTaste, recordTaste, tasteWinners, tasteLine, sweepLine, dealIdeas, mulberry32,
-  bfs, approach, moveStep, boxHits, Trail, dirFrom, seedPath, partyStatus, cycle, facingCandidates,
+  bfs, approach, moveStep, boxHits, Trail, dirFrom, seedPath, cycle, facingCandidates,
   newRun, runAdd, runBlock, basePathOf,
 } from '../public/js/logic.js';
 import { createState, toLink, fromLink } from '../public/js/state.js';
@@ -177,28 +177,25 @@ const near = (a, b, e = 1e-9) => Math.abs(a - b) <= e;
   ok(tr3.pts.length < 300 && tr3.at(48).x === 952, 'trail trims old points');
 }
 
-// ---- gathering ----
+// ---- arriving: the line seeds behind the leader at each room's start ----
 {
-  const solid = (x, y) => x < 0 || y < 0 || x >= ROOM.w || y >= ROOM.h || !!ROOM.legend[ROOM.map[y][x]].solid;
-  const recruitTiles = new Set(ROOM.recruits.map((r) => r.x + ',' + r.y));
-  const blocked = (x, y) => solid(x, y) || recruitTiles.has(x + ',' + y);
-  for (const r of ROOM.recruits) {
-    const p = seedPath(ROOM.w, ROOM.h, blocked, [r.x, r.y], r.dir, 3);
-    ok(p.length === 3, `seed path behind ${r.job} has 3 tiles`);
-    ok(p.every(([x, y]) => !blocked(x, y)), `seed path for ${r.job} is walkable`);
-    ok(new Set(p.map(([x, y]) => x + ',' + y)).size === 3 && !p.some(([x, y]) => x === r.x && y === r.y), `seed path for ${r.job} has no repeats`);
-    ok(p.every(([x, y], i) => { const [px, py] = i ? p[i - 1] : [r.x, r.y]; return Math.abs(x - px) + Math.abs(y - py) === 1; }), `seed path for ${r.job} is a chain`);
+  for (const R of [ROOM, STUDIO, BOARD]) {
+    const solid = (x, y) => x < 0 || y < 0 || x >= R.w || y >= R.h || !!R.legend[R.map[y][x]].solid;
+    const standing = new Set([...(R.bench || []), ...(R.people || [])].map((r) => r.x + ',' + r.y));
+    const blocked = (x, y) => solid(x, y) || standing.has(x + ',' + y);
+    const r = R.start;
+    const p = seedPath(R.w, R.h, blocked, [r.x, r.y], r.dir, 3);
+    ok(p.length === 3, `${R.id}: seed path behind the start has 3 tiles`);
+    ok(p.every(([x, y]) => !blocked(x, y)), `${R.id}: seed path is walkable, clear of anyone standing`);
+    ok(new Set(p.map(([x, y]) => x + ',' + y)).size === 3 && !p.some(([x, y]) => x === r.x && y === r.y), `${R.id}: seed path has no repeats`);
+    ok(p.every(([x, y], i) => { const [px, py] = i ? p[i - 1] : [r.x, r.y]; return Math.abs(x - px) + Math.abs(y - py) === 1; }), `${R.id}: seed path is a chain`);
   }
   // Prefers going behind: facing down from open floor, first step is up.
   const open = seedPath(5, 5, () => false, [2, 2], 'down', 3);
   ok(open[0][0] === 2 && open[0][1] === 1, 'seed path prefers behind');
   ok(seedPath(1, 1, () => false, [0, 0], 'down', 3).length === 0, 'seed path in a closet is empty');
-  const rec = ROOM.recruits;
-  let s = partyStatus(rec, ['ceo'], 4);
-  ok(!s.full && s.need === 3 && s.bench.length === 0 && s.left.length === 5, 'party of one');
-  s = partyStatus(rec, ['ceo', 'suit', 'strategist', 'copywriter'], 4);
-  ok(s.full && s.need === 0 && s.bench.join() === 'artdirector,technologist', 'full party benches the other two in data order');
   ok(cycle(0, -1, 6) === 5 && cycle(5, 1, 6) === 0 && cycle(2, 1, 6) === 3, 'highlight cycles');
+  ok(!('recruits' in ROOM), 'the bullpen has no recruits any more (the team is chosen before it)');
 }
 
 // ---- link round trip ----

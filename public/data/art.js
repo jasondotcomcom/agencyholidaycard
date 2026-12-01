@@ -1144,6 +1144,12 @@ function finishTile() {
   for (let y = 0; y < 16; y += 4) for (let x = 4; x < 12; x += 4) { const on = ((x + y) / 4) % 2 === 0; t.r(x, y, x + 3, y + 3, on ? WHITE : INK); }
   return t;
 }
+// The arrows above and below each slot on the team screen: flip to the previous or the next job.
+function flipIcon(up) {
+  const t = paint();
+  for (let i = 0; i < 6; i++) { const y = up ? 4 + i : 11 - i; t.r(7 - i, y, 8 + i, y, i < 2 ? GOLD[0] : i > 4 ? GOLD[2] : GOLD[1]); }
+  return t.ink();
+}
 function cupIcon() {
   const t = paint();
   t.r(4, 2, 11, 3, GOLD[0]); t.r(4, 4, 11, 7, GOLD[1]); t.r(5, 8, 10, 8, GOLD[1]); t.r(6, 9, 9, 9, GOLD[2]); t.r(10, 3, 11, 7, GOLD[2]); t.r(5, 3, 5, 6, GOLD[0]);
@@ -1266,7 +1272,7 @@ function cutIcon() { const t = paint(); for (let i = 0; i < 13; i++) { t.p(14 - 
 Object.assign(ICONS, {
   star: starIcon().rows(), ribbon: ribbonIcon().rows(), dog: dogIcon().rows(), pop: popIcon().rows(), eyes: eyesIcon().rows(),
   crystal: crystalIcon().rows(), heart: heartIcon().rows(), note: noteIcon().rows(), snowflake: flakeIcon().rows(), invite: inviteIcon().rows(),
-  storm: stormIcon().rows(), cut: cutIcon().rows(), arrow: arrowIcon().rows(), clock: clockIcon().rows(), cup: cupIcon().rows(),
+  storm: stormIcon().rows(), cut: cutIcon().rows(), arrow: arrowIcon().rows(), clock: clockIcon().rows(), cup: cupIcon().rows(), flipUp: flipIcon(true).rows(), flipDown: flipIcon(false).rows(),
 });
 
 // ---- bosses ----

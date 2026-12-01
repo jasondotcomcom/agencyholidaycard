@@ -1,5 +1,5 @@
-# The bullpen's picking and gathering at four phone sizes, by touch: markers over who can still be
-# picked, the four party slots, and nothing in the panel overlapping. Then the studio and the boardroom
+# The team screen and the bullpen's arrival at four phone sizes, by touch: one tap on the button, the guide,
+# the bench at its spots, the goal line and the arrow, and nothing in the panel overlapping. Then the studio and the boardroom
 # at 390x740 by touch: the people who stand and talk, the wanderers (dodged, fought, gone after),
 # the Hold's penalty on the Committee clock, and a run to the card that skips everything optional.
 # Room shots go to $AHC_SHOTS/rooms. Run from repo root:
@@ -18,7 +18,7 @@ class H(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 srv = http.server.ThreadingHTTPServer(('127.0.0.1', PORT), functools.partial(H, directory=os.path.join(ROOT, 'public')))
 threading.Thread(target=srv.serve_forever, daemon=True).start()
-URL = 'http://127.0.0.1:%d/?skip=gather' % PORT
+URL = 'http://127.0.0.1:%d/?skip=team' % PORT
 
 checks = []
 def check(cond, msg):
@@ -29,8 +29,6 @@ def hit(a, b):
     return a and b and a['x'] < b['x'] + b['w'] and b['x'] < a['x'] + a['w'] and a['y'] < b['y'] + b['h'] and b['y'] < a['y'] + a['h']
 
 SIZES = [(390, 740), (390, 664), (375, 667), (360, 640)]
-PICK = 'copywriter'
-JOIN = ['artdirector', 'suit', 'ceo']
 
 with sync_playwright() as p:
     b = p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'])
@@ -55,119 +53,50 @@ with sync_playwright() as p:
                 if ev(js): return True
                 time.sleep(0.05)
             return False
-        def tile_css(tx, ty):
-            l = ev('__game.layout()'); return l['viewX'] + (tx * 16 + 8) * l['S'], l['viewY'] + (ty * 16 + 8) * l['S']
         def info(): return ev('__game.room.debugInfo()')
-        def rec(job): return [r for r in info()['recruits'] if r['job'] == job][0]
-        def ask(job):
-            r = rec(job); x, y = tile_css(r['x'], r['y']); tap(x, y)
-            ok_ = wait('__game.dialogue.choosing', 10)
-            page.wait_for_timeout(350)
-            return ok_
-        def choose(cid):
-            for bb in ev('__game.buttons()'):
-                if bb['id'] == 'choice:' + cid:
-                    tap(bb['x'] + bb['w'] / 2, bb['y'] + bb['h'] / 2); break
-            wait('!__game.dialogue.active', 3); page.wait_for_timeout(120)
         def shot(name):
             if big: page.screenshot(path=os.path.join(SHOTS, name + '.png'))
         def panel_ok(step):
-            d = info(); P = d['panel']
-            if not P: check(False, '%s %s: panel rects exposed' % (tag, step)); return d
-            parts = ([('prompt', P['prompt'])] if P['prompt'] else []) + [('slot%d' % i, s) for i, s in enumerate(P['slots'])]
-            bad = [n for n, r in parts for o in (P['cons'], P['dialogue'], P['choices']) if hit(r, o)]
-            l = ev('__game.layout()')
+            d = info(); P = d['panel']; l = ev('__game.layout()')
+            parts = [(n, P[n]) for n in ('goal', 'dialogue', 'choices') if P.get(n)]
+            bad = [n for n, r in parts if P['cons'] and hit(r, P['cons'])]
+            if P.get('goal') and P.get('dialogue'): bad.append('goal+dialogue')
             out = [n for n, r in parts if r['x'] < l['panelX'] or r['x'] + r['w'] > l['panelX'] + l['panelW'] or r['y'] < l['panelY'] or r['y'] + r['h'] > l['panelY'] + l['panelH']]
-            check(not bad and not out, '%s %s: prompt and slots clear of Cons/card, dialogue, choices, inside the panel %s' % (tag, step, bad + out))
+            check(not bad and not out, '%s %s: goal line / dialogue clear of the Cons and inside the panel %s' % (tag, step, bad + out))
             return d
-        def markers_ok(step, n, exclude):
-            d = info(); ms = d['markers']
-            jobs = [m['job'] for m in ms]
-            check(len(ms) == n and not (set(jobs) & set(exclude)), '%s %s: %d markers, none over the party (%s)' % (tag, step, n, jobs))
-            return d
-        def slots_ok(step, party, scale=None):
-            P = info()['panel']; js = [s['job'] for s in P['slots']]
-            want = party + [None] * (4 - len(party))
-            check(js == want and (scale is None or P['slotScale'] == scale), '%s %s: slots %s (scale %s)' % (tag, step, js, P['slotScale']))
 
         page.goto(URL)
-        check(wait("__game.scene === 'room' && !__game.transitioning", 6), tag + ' bullpen up, picking')
-        COPY = ev("import('/data/copy.js').then(m => ({ pickYou: m.COPY.pickYou, gather: m.COPY.gather }))")
-        # Keep the wanderer out of the way: this test is about gathering, not his encounter.
-        ev("(() => { const n = __game.room.npcs.find(q => q.id === 'gotasec'); if (n) n.done = true; })()")
+        check(wait("__game.scene === 'team' && !__game.transitioning", 6), tag + ' the team screen')
+        COPY = ev("import('/data/copy.js').then(m => ({ goals: m.COPY.goals, guide: m.COPY.guide, bench: m.COPY.bench }))")
+        tm = ev('__game.team')
+        R_ = tm['rects']
+        inside = lambda r: r['x'] >= 0 and r['y'] >= 0 and r['x'] + r['w'] <= W and r['y'] + r['h'] <= Hh
+        check(all(inside(r) for r in R_['slots'] + [R_['detail'], R_['btn'], R_['tab']]), tag + ' team screen: slots, detail and button on screen')
+        check(not any(hit(R_['slots'][i], R_['slots'][j]) for i in range(4) for j in range(i + 1, 4)) and not hit(R_['detail'], R_['btn']) and not any(hit(s_, R_['detail']) for s_ in R_['slots']), tag + ' team screen: nothing overlaps')
+        check(R_['btn']['y'] + R_['btn']['h'] >= Hh - 24 and R_['btn']['h'] >= 64, tag + ' team screen: the button is at the bottom, big')
+        shot('room-team')
+        bb = [q for q in ev('__game.buttons()') if q['id'] == 'go'][0]
+        tap(bb['x'] + bb['w'] / 2, bb['y'] + bb['h'] / 2)
+        check(wait("__game.scene === 'room' && __game.dialogue.active && !__game.transitioning", 6), tag + ' one tap: the bullpen, the guide')
+        d = panel_ok('guide')
+        check(d['goal']['text'] == COPY['goals']['concept'] and d['panel']['goal'] is None, tag + ' goal line hidden while the guide talks')
+        check([(q['job'], q['x'], q['y']) for q in d['bench']] == [('suit', 2, 2), ('ceo', 5, 2)], '%s the bench at the bench spots %s' % (tag, d['bench']))
+        n = 0
+        while ev('__game.dialogue.active') and n < 20:
+            if ev('__game.dialogue.current.text') == COPY['guide'][0]['text']:
+                wait('__game.dialogue.shown >= __game.dialogue.current.text.length', 3); shot('room-guide')
+            l = ev('__game.layout()'); tap(l['panelX'] + l['panelW'] / 2, l['panelY'] + l['panelH'] * 0.6); time.sleep(0.15); n += 1
+        check(not ev('__game.dialogue.active'), tag + ' the guide is over after %d taps' % n)
         page.wait_for_timeout(300)
-        d = info()
-        check(d['picking'], tag + ' picking')
-        markers_ok('picking', 6, [])
-        P = panel_ok('picking')['panel']
-        check(P['prompt'] and P['prompt']['text'] == COPY['pickYou'] and P['prompt']['px'] >= 22, '%s picking prompt is COPY.pickYou, big (%s)' % (tag, P['prompt'] and P['prompt']['px']))
-        slots_ok('picking', [], 2)
-        shot('room-pick')
-
-        # Pick yourself by touch.
-        check(ask(PICK), tag + ' tap a recruit: choice opens')
-        d = markers_ok('pick choice open', 6, [])
-        check(sum(1 for m in d['markers'] if m['big']) == 1 and [m for m in d['markers'] if m['big']][0]['job'] == PICK, tag + ' the one being asked has the bigger chevron, no stacking')
-        P = panel_ok('pick choice open')['panel']
-        check(len(P['slots']) == 4, '%s slots stay visible (smaller) with the choice open' % tag)
-        choose('me')
-        check(ev('__game.state.party') == [PICK], tag + ' picked ' + PICK)
-        page.wait_for_timeout(150)
-        markers_ok('picked', 5, [PICK])
-        P = panel_ok('picked')['panel']
-        check(P['prompt'] and P['prompt']['text'] == COPY['gather'], tag + ' gathering prompt is COPY.gather')
-        slots_ok('picked', [PICK], 2)
-        shot('room-picked')
-
-        party = [PICK]
-        for k, job in enumerate(JOIN):
-            check(ask(job), '%s walk to %s: choice opens' % (tag, job))
-            markers_ok('asking ' + job, 5 - k, party)
-            panel_ok('asking ' + job)
-            if len(info()['panel']['slots']) == 4: slots_ok('asking ' + job, party)
-            else: check(False, '%s asking %s: slots visible with the choice open' % (tag, job))
-            if k == 1: shot('room-choice')
-            choose('join')
-            party.append(job)
-            check(ev('__game.state.party') == party, '%s %s joined' % (tag, job))
-            if len(party) < 4:
-                page.wait_for_timeout(200)
-                markers_ok('party of %d' % len(party), 6 - len(party), party)
-                panel_ok('party of %d' % len(party))
-                slots_ok('party of %d' % len(party), party, 2)
-                if len(party) == 3: page.wait_for_timeout(700); shot('room-three')
-        # Full.
-        d = info()
-        check(not d['gathering'] and d['done'], tag + ' party full: done beat running')
-        markers_ok('full', 0, party)
-        panel_ok('full')
-        slots_ok('full', party)
-        # Mid-shine: a little after the beat the done moment lands on.
-        wait_s = ev('__game.room.debugInfo().doneBeat - __game.audio.now()') + 0.2
-        page.wait_for_timeout(max(0, int(wait_s * 1000)))
-        shot('room-full')
-        check(wait('!__game.room.debugInfo().done', 4), tag + ' done beat ends')
-        page.wait_for_timeout(100)
-        P = info()['panel']
-        check(not P['slots'] and not P['prompt'] and P['cons'], tag + ' after the beat: panel back to the Cons only')
+        d = panel_ok('goal')
+        g = d['panel']['goal']
+        check(g and g['text'] == COPY['goals']['concept'] and g['lines'] == 1 and g['px'] >= 18, '%s goal line: %s, one line at %spx' % (tag, g and g['text'], g and g['px']))
+        check(g and g['y'] <= ev('__game.layout()')['panelY'] + 12, tag + ' goal line directly under the room')
+        a = d['arrow']; v = (192, 160)
+        check(a and a['thing'] == 'brainstorm' and a['x'] >= 0 and a['x'] + a['w'] <= v[0] and a['y'] + a['bob'] >= -4 and a['y'] + a['h'] <= v[1], '%s the arrow: over the brainstorm, inside the view %s' % (tag, a))
+        shot('room-goal')
         check(not errors, '%s no page or console errors %s' % (tag, errors[:3]))
         ctx.close()
-
-    # Keyboard: arrows move the focus chevron, enter asks, enter picks; enter on a facing recruit joins.
-    ctx = b.new_context(viewport={'width': 390, 'height': 740})
-    page = ctx.new_page(); ev = page.evaluate; errors = []
-    page.on('pageerror', lambda e: errors.append(str(e)))
-    page.goto(URL)
-    page.wait_for_function("__game.scene === 'room' && !__game.transitioning")
-    ev("(() => { const n = __game.room.npcs.find(q => q.id === 'gotasec'); if (n) n.done = true; })()")
-    page.keyboard.press('ArrowRight'); page.wait_for_timeout(100)
-    ms = ev('__game.room.debugInfo().markers')
-    check(len(ms) == 6 and sum(1 for m in ms if m['big']) == 1, 'keyboard: six markers, one focused (%s)' % [m['job'] for m in ms if m['big']])
-    page.keyboard.press('Enter'); page.wait_for_function('__game.dialogue.choosing'); page.wait_for_timeout(300)
-    page.keyboard.press('Enter'); page.wait_for_timeout(150)
-    check(len(ev('__game.state.party')) == 1 and len(ev('__game.room.debugInfo().markers')) == 5, 'keyboard: enter picks, five markers left')
-    check(not errors, 'keyboard: no page errors %s' % errors[:3])
-    ctx.close()
 
     # ================= the studio and the boardroom (390x740, touch) =================
     RSHOTS = os.path.join(SHOTS, 'rooms'); os.makedirs(RSHOTS, exist_ok=True)
@@ -413,19 +342,35 @@ with sync_playwright() as p:
     check(not errs, 'until: no page or console errors %s' % errs[:3])
     ctx.close()
 
-    # ---- skip everything optional: dodge every wanderer, talk to nobody, open nothing ----
-    ctx, page, cdp, errs = rooms_page('?skip=room'); r = R(page, cdp)
-    r.wait("__game.scene === 'room' && !__game.transitioning", 6); r.ev('__game.debug.unlockAudio()')
+    # ---- skip everything optional, from the title: one tap, one tap on the button, through the guide, then
+    # follow the arrow: dodge every wanderer, talk to nobody, open nothing. Every goal is reached by tapping its arrow.
+    ctx, page, cdp, errs = rooms_page(''); r = R(page, cdp)
+    r.wait("__game.scene === 'title'", 6); page.wait_for_timeout(300)
+    t_start = time.time()
+    r.panel_tap()
+    check(r.wait("__game.scene === 'team' && !__game.transitioning", 6), 'skip run: title -> team')
+    r.tap(*r.btn('go'))
+    check(r.wait("__game.scene === 'room' && __game.dialogue.active && !__game.transitioning", 6), 'skip run: the bullpen, the guide')
+    r.clear()
+    def tap_arrow(want):
+        a = r.info()['arrow']; l = r.ev('__game.layout()')
+        if not a or a['thing'] != want: check(False, 'skip run: the arrow should be over %s (%s)' % (want, a)); return
+        r.tap(l['viewX'] + (a['x'] + a['w'] / 2) * l['S'], l['viewY'] + (a['y'] + a['h'] / 2) * l['S'])
+    def goal_is(text_key, thing, where):
+        check(r.ev('__game.goalText()') == COPYG[text_key] and r.ev('__game.arrowTarget()') == thing, 'skip run: %s: %s, the arrow over the %s' % (where, COPYG[text_key], thing))
+    COPYG = r.ev("import('/data/copy.js').then(m => m.COPY.goals)")
+    goal_is('concept', 'brainstorm', 'bullpen')
     check(wait_safe(r.ev, 8, 4), 'skip run: a clear moment to reach the brainstorm')
-    r.tap_tile(8, 4)
+    tap_arrow('brainstorm')
     check(r.wait('__game.dialogue.active', 10) and r.ev('__game.scene') == 'room', 'skip run: the brainstorm, Got-a-sec dodged')
     r.clear()
     check(r.wait("__game.scene === 'battle:concept' && !__game.transitioning", 6), 'skip run: concept starts')
     r.ev('__game.debug.winConcept()')
     r.wait("__game.scene === 'room' && !__game.transitioning", 6); page.wait_for_timeout(1500)
+    goal_is('exit', 'elevator', 'bullpen after Concept')
     def ride(to):
         check(wait_safe(r.ev, 10, 1), 'skip run: a clear moment to reach the elevator')
-        r.tap_tile(10, 1)
+        tap_arrow('elevator')
         if to == 'ending': return r.wait("__game.scene === 'ending' && !__game.transitioning", 12)
         if to == 'boardroom':
             # the hallway first: the Intern asks for a race; skipping everything optional, NOT NOW
@@ -438,8 +383,9 @@ with sync_playwright() as p:
             return ok_
         return r.wait("__game.roomId === '%s' && __game.scene === 'room' && !__game.transitioning" % to, 12)
     check(ride('studio'), 'skip run: up to the studio')
+    goal_is('construction', 'deadline', 'studio')
     check(wait_safe(r.ev, 5, 7), 'skip run: a clear moment to reach the table')
-    r.tap_tile(5, 7)
+    tap_arrow('deadline')
     check(r.wait('__game.dialogue.active', 10) and r.ev('__game.scene') == 'room', 'skip run: the table, the follow-up dodged')
     r.clear()
     check(r.wait("__game.scene === 'construct' && !__game.transitioning", 6), 'skip run: construction starts from the table')
@@ -450,9 +396,11 @@ with sync_playwright() as p:
     r.wait('__game.dialogue.active', 6); r.clear()
     check(r.wait("__game.scene === 'room' && __game.roomId === 'studio' && !__game.transitioning", 30), 'skip run: back in the studio')
     page.wait_for_timeout(1500)
+    goal_is('exit', 'elevator', 'studio after Construction')
     check(ride('boardroom'), 'skip run: up to the boardroom')
+    goal_is('consensus', 'committee', 'boardroom')
     check(wait_safe(r.ev, 5, 5), 'skip run: a clear moment to reach the Committee')
-    r.tap_tile(5, 5)
+    tap_arrow('committee')
     check(r.wait('__game.dialogue.active', 10) and r.ev('__game.scene') == 'room', 'skip run: the Committee, the Hold dodged')
     r.clear()
     check(r.wait("__game.scene === 'battle:committee' && !__game.transitioning", 6), 'skip run: the Committee starts')
@@ -463,7 +411,8 @@ with sync_playwright() as p:
     # The Hold was dodged, and it has `until: 'consensus'`: now Consensus is won it is gone, with nothing recorded.
     check(r.npc('hold') is None and r.ev('JSON.stringify(__game.sides)') == '{}', 'skip run: the dodged Hold is gone once Consensus is won, no result recorded')
     page.wait_for_timeout(1500)
-    r.tap_tile(10, 1)
+    goal_is('exit', 'elevator', 'boardroom after Consensus')
+    tap_arrow('elevator')
     ok_ = r.wait("__game.scene === 'ending' && !__game.transitioning", 12)
     check(ok_, 'skip run: the elevator to the ending (%s)' % ('' if ok_ else [r.ev('__game.scene'), r.ev('__game.dialogue.active') and r.ev('__game.dialogue.current.text'), r.info()['leader']['tile'], [n['tile'] for n in r.info()['npcs']]]))
     for _ in range(30):
@@ -471,6 +420,7 @@ with sync_playwright() as p:
         if r.ev('__game.dialogue.active'): r.panel_tap()
         page.wait_for_timeout(250)
     check(r.wait("__game.scene === 'card'", 8), 'skip run: the card arrives')
+    print('     skip run: title to card in %.0f s (with the drag scenes and fights won by the test hooks)' % (time.time() - t_start))
     check(r.ev('JSON.stringify(__game.sides)') == '{}' and r.ev('__game.state.loot') == [], 'skip run: no side fights, no loot (%s)' % r.ev('JSON.stringify(__game.sides)'))
     check(not errs, 'skip run: no page or console errors %s' % errs[:3])
     ctx.close()

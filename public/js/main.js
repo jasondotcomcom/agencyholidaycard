@@ -13,6 +13,8 @@ import { initScreen, resize, screen, beginFrame, resetButtons, hotspot, C, reduc
 import { Dialogue } from './dialogue.js';
 import { RoomScene } from './room.js';
 import { TitleScene } from './menus.js';
+import { TeamScene } from './team.js';
+import { DEFAULT_TEAM, teamFromSlots } from './logic-team.js';
 import { ConceptFight } from './fight-concept.js';
 import { SideFight } from './fight-gotasec.js';
 import { ENEMIES } from '../data/battles.js';
@@ -46,6 +48,8 @@ const game = {
   scene: null,
   room: null,
   trans: null,
+  // Rooms whose ROOM.arrive has played this run (it plays once, on first arriving).
+  arrived: new Set(),
 
   setScene(s) {
     if (this.scene && this.scene.exit) this.scene.exit();
@@ -59,16 +63,14 @@ const game = {
     this.trans = { t: 0, then, switched: false };
   },
 
-  // Straight into the bullpen. With `party` given (tests), it arrives already gathered.
-  startRoom(party = null) {
-    const st = this.state;
-    if (party) {
-      st.party = party.slice(0, BULLPEN.partySize || 4);
-      st.bench = ART.JOBS.filter((j) => !st.party.includes(j)).slice(0, 2);
-    }
+  // The team screen (after the title tap): choose four, then the bullpen.
+  startTeam() { this.transition(() => this.setScene(new TeamScene(this))); },
+  // Straight into the bullpen with a team (tests and skips): slot one first.
+  startRoom(slots = DEFAULT_TEAM) {
+    Object.assign(this.state, teamFromSlots(slots.slice(0, BULLPEN.partySize || 4), ART.JOBS));
     this.goRoom('bullpen');
   },
-  // Into a room by id; a room without recruits puts the party at its start, in a line.
+  // Into a room by id: the party arrives at its start, in a line.
   goRoom(id) {
     const R = ROOMS[id];
     if (!R) return;
@@ -210,9 +212,9 @@ function drawTransition(p) {
 const DEFAULT_CARD = { bg: 'night', pic: 'team', line: 0, finish: 'gold', crooked: [], tweaks: [] };
 function preset(level) {
   const st = game.state;
-  const order = (BULLPEN.recruits || []).map((r) => r.job);
-  st.party = (order.length ? order : ART.JOBS).slice(0, BULLPEN.partySize || 4);
-  st.bench = ART.JOBS.filter((j) => !st.party.includes(j)).slice(0, 2);
+  Object.assign(st, teamFromSlots(DEFAULT_TEAM, ART.JOBS));
+  // A skip past the team screen lands after the bullpen's guide, as if it had played.
+  if (BULLPEN.arrive) game.arrived.add(BULLPEN.id);
   if (level >= 1) { st.cons.concept = true; audio.unlockLayer('concept'); st.taste.tone.funny = 2; st.taste.about.them = 1; }
   if (level >= 2) { st.cons.construction = true; audio.unlockLayer('construction'); Object.assign(st.card, DEFAULT_CARD, { crooked: [], tweaks: [] }); }
   if (level >= 3) { st.cons.consensus = true; audio.unlockLayer('consensus'); st.card.tweaks = ['dog']; st.loot = ['snowflake', 'invite']; }
@@ -227,10 +229,13 @@ if (linked) {
   game.run = newRun();
   game.sides = {};
   game.startCard({ received: true });
+} else if (skip === 'team') {
+  game.setScene(new TeamScene(game));
 } else if (skip === 'room') {
   preset(0);
   game.startRoom(game.state.party);
 } else if (skip === 'gather') {
+  // The bullpen as one tap on the team screen gives it: the default team, the guide playing.
   game.startRoom();
 } else if (skip === 'studio') {
   preset(1); game.goRoom('studio');
@@ -263,6 +268,13 @@ window.__game = {
   layout: () => screen.L,
   buttons: () => ui.buttons.map((b) => ({ ...b })),
   get roomId() { return game.roomId; },
+  // The team screen, while it's on: slots, selected, and where everything is drawn (see TeamScene.debugInfo).
+  get team() { return game.scene && game.scene.name === 'team' ? game.scene.debugInfo() : null; },
+  // What the goal line says now, and which thing the arrow points at (null outside a room).
+  goalText: () => (game.scene && game.scene.name === 'room' && !game.dialogue.active && game.room.panelRects && game.room.panelRects.goal ? game.room.panelRects.goal.text : null),
+  goal: () => (game.room && game.scene === game.room ? game.room.debugInfo().goal : null),
+  arrowTarget: () => (game.room && game.scene === game.room && game.room.arrowAt ? game.room.arrowAt.thing : null),
+  get arrived() { return [...game.arrived]; },
   // The derby, while it's on: phase, both riders, lanes, obstacles, result (see DerbyScene.debugInfo).
   get derby() { return game.scene && game.scene.name === 'derby' ? game.scene.debugInfo() : null; },
   get derbyDone() { return game.derbyDone; },
@@ -294,9 +306,8 @@ window.__game = {
     // Make the CEO's gamble come out a given way in the current turn battle.
     rng(v) { if (game.scene) game.scene.rng = () => v; },
     warp(x, y, dir) { if (game.room) game.room.warp(x, y, dir); },
-    // Pick a leader / add a member instantly (no walking, no dialogue).
-    pick(job) { const r = game.room && game.room.recruits.find((q) => q.job === job); return r ? game.room.pick(r) : false; },
-    recruit(job) { const r = game.room && game.room.recruits.find((q) => q.job === job); return r ? game.room.join(r) : false; },
+    // Start the bullpen now with these four (slot one first), as the team screen's button would.
+    team(slots) { game.startRoom(slots); },
     tapTile(x, y) { return game.room ? game.room.tapTile(x, y) : false; },
     // The tiles a tap on x,y would walk, without walking them.
     plan(x, y) { return game.room ? game.room.tapTile(x, y, true) : null; },

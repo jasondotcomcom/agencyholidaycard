@@ -6,9 +6,9 @@ Written by Fable (game designer, in charge). First version 18 Nov 2026, rewritte
 Fun and shareable. People play a short game, then walk away with a holiday card that feels like theirs and send it around. Anyone can send one: a person, a company, a family. The card is the player's own work; no line may suggest a team made it for them. It will live at happyholidaysfrom.com (not bought yet). It is a plain happy-holidays card: no charity, no give button, no money anywhere.
 
 ## The game in one breath
-It's December and nobody has started the holiday card. One tap and you're in the office. You pick who you are, gather a party of four by walking up to people, and collect the Three Cons: Concept, Construction, Consensus. Each is a room you explore with something to beat in it. What you do along the way quietly makes your card. At the end the Suit asks who it's from, the title comes back as HAPPY HOLIDAYS FROM and a blank, you sign the blank, and the card arrives finished, playing the song your run built.
+It's December and nobody has started the holiday card. One tap and you're in the office. You choose a team of four, and collect the Three Cons: Concept, Construction, Consensus. Each is a room you explore with something to beat in it. What you do along the way quietly makes your card. At the end the Suit asks who it's from, the title comes back as HAPPY HOLIDAYS FROM and a blank, you sign the blank, and the card arrives finished, playing the song your run built.
 
-About five minutes. Seven at most.
+About four minutes for someone who heads straight for each goal. The extras in each room and the chair race are optional.
 
 ## Where it comes from
 - **PostRPG** (postrpg.com): you picked teammates and the pairing was the personalization. Nobody filled out a form.
@@ -26,8 +26,13 @@ About five minutes. Seven at most.
 "The Three Cons" is a joke inside the game (the Strategist's slide). It never appears on a card.
 
 ## The party
-Six jobs, gather four. No menus: everyone is standing in the bullpen. Tap someone to see their face, name and line, then choose. The first is you; the rest join one by one. The two left behind stay and talk.
+Six jobs, choose four, one of each at most. Straight after the title comes one screen, "Choose your team": four slots in a row like an old party select, each with arrows to flip through the jobs, showing the sprite, the name, a line and their two moves. Slot one is you. It opens with a team already in place, so one tap on the button starts the game. The two not chosen stand in the bullpen and talk.
 Copywriter (drawn as Jason), Art Director, Suit, Strategist, Technologist, CEO.
+
+(Until 1 Dec the team was gathered by walking up to people in the bullpen. Jason and a non-gamer both found it slow and unclear, so it was replaced.)
+
+## The guide
+The game says what to do. When the team walks into the bullpen the Strategist does the Three Cons bit and sends you at the brainstorm. From then on one short goal line sits at the bottom of the screen (END THE BRAINSTORM, TAKE THE ELEVATOR, BEAT THE DEADLINE, FACE THE COMMITTEE) and a gold arrow bobs over where to go. Nobody left standing in a room may be near enough to a goal to catch a tap meant for it.
 
 ## Battles
 - **Turn-based, like a proper RPG.** Each party member has two moves of their own (`public/data/battles.js`). Pick a move, then land it on the beat for extra.
@@ -38,13 +43,13 @@ Copywriter (drawn as Jason), Art Director, Suit, Strategist, Technologist, CEO.
 - Around that traditional base, the rooms' main events are more modern and hands-on: dragging, dropping, placing.
 
 ## Rules of feel
-1. One clear thing to do on every screen. No instructions; lights and motion invite the tap.
+1. One clear thing to do on every screen, and the game says what it is (the goal line and the arrow). This replaced "no instructions" on 1 Dec: that rule only worked for people who already play games.
 2. No wrong moves. Any choice moves you forward and shapes the card. Only indecision costs you.
 3. Everything lands on the beat. The game keeps its own clock that never stops, and audio is scheduled against it, so beats work even when a phone has sound asleep.
 4. Encounters are visible and dodgeable. No random battles.
 5. The song is complete from the first second. Wins add layers on top of a song that already works.
 6. Judge by thumbs on a real phone, not by the spec.
-7. Playing as quickly as possible. Nothing is asked up front. The signature is asked once, at the very end. The name of the game is played three times only: the title's blank, the Suit's bench line, the signing. Nobody knows it's a game.
+7. Playing as quickly as possible: four minutes is the target, since most people won't give it more. The only thing asked up front is the team, and one tap accepts the one offered. The signature is asked once, at the very end. The name of the game is played three times only: the title's blank, the Suit's bench line, the signing. Nobody knows it's a game.
 8. The game can roast the process. The card lands warm, and the ending scene has no jokes in it.
 
 ## Look

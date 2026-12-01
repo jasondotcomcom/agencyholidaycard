@@ -22,12 +22,15 @@ ROOM.map.forEach((r, y) => { if (r.length !== ROOM.w) fail(`room row ${y} is ${r
   for (const ch of r) { const L = ROOM.legend[ch]; if (!L) fail(`no legend for ${ch}`); else for (const id of [L.floor, L.tile]) if (id && !ART.TILES[id]) fail(`no tile ${id}`); } });
 const solid = (x, y) => x < 0 || y < 0 || x >= ROOM.w || y >= ROOM.h || !!ROOM.legend[ROOM.map[y][x]].solid;
 for (const r of ROOM.recruits || []) if (solid(r.x, r.y)) fail('recruit on solid ' + r.job);
+for (const b of ROOM.bench || []) { if (solid(b.x, b.y)) fail(ROOM.id + ' bench spot on solid'); if (b.x === ROOM.start.x && b.y === ROOM.start.y) fail('bench spot on the start');
+  for (const t of ROOM.things) if ((t.kind === 'boss' || t.kind === 'exit') && t.tiles.some(([x, y]) => Math.abs(x - b.x) + Math.abs(y - b.y) <= 2)) fail(`${ROOM.id}: a bench spot is too near ${t.id}`); }
+for (const k of ROOM.arrive || []) if (!COPY[k]) fail('no copy ' + k);
 if (ROOM.start && solid(ROOM.start.x, ROOM.start.y)) fail(ROOM.id + ' start is solid');
 for (const t of ROOM.things) { if (t.copy && !COPY[t.copy]) fail(`no copy ${t.copy}`); if (t.loot && !ART.ICONS[t.loot]) fail('no loot icon ' + t.loot); if (t.loot && !COPY.loot[t.loot]) fail('no loot name ' + t.loot); if (t.openTile && !ART.TILES[t.openTile]) fail('no openTile');
   if (!t.tiles.some(([x, y]) => [[1,0],[-1,0],[0,1],[0,-1]].some(([a, b]) => !solid(x + a, y + b)))) fail(`${t.id} can't be reached`); }
-const stand = new Set((ROOM.people || []).map((q) => q.x + ',' + q.y));
+const stand = new Set([...(ROOM.people || []), ...(ROOM.bench || [])].map((q) => q.x + ',' + q.y));
 for (const q of ROOM.people || []) { if (solid(q.x, q.y)) fail(`${q.id} stands on solid`); if (!ART.PEOPLE.includes(q.id)) fail('no art for ' + q.id); const c = COPY.people && COPY.people[q.id]; if (!c || !c.name || !Array.isArray(c.line)) fail('no words for ' + q.id);
-  if (!ROOM.recruits && q.x === ROOM.start.x && q.y === ROOM.start.y) fail(q.id + ' stands on the start'); }
+  if (q.x === ROOM.start.x && q.y === ROOM.start.y) fail(q.id + ' stands on the start'); }
 for (const t of ROOM.things) if (t.marker && !ART.ICONS[t.marker]) fail('no marker icon ' + t.marker);
 // every wanderer: its fight exists, and its whole loop is open floor that no standing person is on
 for (const n of ROOM.npcs) if (n.kind === 'wander') { const E = ENEMIES[n.encounter]; if (!E) fail('no enemy ' + n.encounter); else { for (const pth of [E.open, ...(E.win || []), ...(E.timeout || [])]) if (!at(pth)) fail(`no copy ${pth}`); }
@@ -38,7 +41,7 @@ for (const n of ROOM.npcs) { if (n.loop) for (const [x, y] of n.loop) if (solid(
 const g = ROOM.npcs.find((n) => n.loop); if (g) for (let i = 0; i < g.loop.length; i++) { let [x, y] = g.loop[i]; const [tx, ty] = g.loop[(i + 1) % g.loop.length];
   while (x !== tx || y !== ty) { x += Math.sign(tx - x); y += Math.sign(ty - y); if (solid(x, y)) fail(`loop blocked at ${x},${y}`); } }
 // everything walkable is connected to start
-const seen = new Set(); const q = [ROOM.recruits ? [ROOM.recruits[0].x, ROOM.recruits[0].y] : [ROOM.start.x, ROOM.start.y]]; while (q.length) { const [x, y] = q.pop(); const k = x + ',' + y; if (seen.has(k) || solid(x, y)) continue; seen.add(k); q.push([x+1,y],[x-1,y],[x,y+1],[x,y-1]); }
+const seen = new Set(); const q = [[ROOM.start.x, ROOM.start.y]]; while (q.length) { const [x, y] = q.pop(); const k = x + ',' + y; if (seen.has(k) || solid(x, y)) continue; seen.add(k); q.push([x+1,y],[x-1,y],[x,y+1],[x,y-1]); }
 open = 0; for (let y = 0; y < ROOM.h; y++) for (let x = 0; x < ROOM.w; x++) if (!solid(x, y)) { open++; if (!seen.has(x + ',' + y)) fail(`unreachable floor ${x},${y}`); }
 }
 const pal = ART.PALETTE; const rowsOk = (rows, w, h, name) => { if (rows.length !== h) fail(`${name} has ${rows.length} rows`); rows.forEach((r, i) => { if (r.length !== w) fail(`${name} row ${i} is ${r.length} wide`); for (const ch of r) if (!(ch in pal)) fail(`${name} uses unknown colour ${ch}`); }); };
@@ -54,7 +57,7 @@ for (const i of IDEAS) for (const [a, v] of Object.entries(i.tags)) if (!AXES[a]
 {
   const rooms = [BULLPEN, STUDIO, BOARD];
   for (const R of rooms) {
-    const people = new Set([...(R.recruits || []), ...(R.people || [])].map((r) => r.x + ',' + r.y));
+    const people = new Set([...(R.recruits || []), ...(R.bench || []), ...(R.people || [])].map((r) => r.x + ',' + r.y));
     const sol = (x, y) => x < 0 || y < 0 || x >= R.w || y >= R.h || !!(R.legend[R.map[y][x]] || {}).solid || people.has(x + ',' + y);
     const comps = new Map(); let id = 0;
     for (let y = 0; y < R.h; y++) for (let x = 0; x < R.w; x++) {
@@ -82,5 +85,8 @@ for (const i of IDEAS) for (const [a, v] of Object.entries(i.tags)) if (!AXES[a]
   let last = null; for (const o of DERBY.obstacles) { if (!ART.PROPS[o.prop]) fail('derby: no prop ' + o.prop); if (o.lane < 0 || o.lane >= DERBY.lanes) fail('derby: bad lane');
     if (o.x < DERBY.startX + 160 || o.x > DERBY.length - 120) fail('derby: obstacle too near an end at ' + o.x); if (last !== null && o.x - last < 150) fail('derby: obstacles too close at ' + o.x); last = o.x; }
   if (STUDIO.things.find((t) => t.kind === 'exit').to !== 'derby') fail('the studio should lead to the derby'); }
+for (const k of ['title', 'you', 'go']) if (!COPY.team || !COPY.team[k]) fail('no team copy ' + k);
+for (const k of ['concept', 'construction', 'consensus', 'exit']) if (!COPY.goals || !COPY.goals[k]) fail('no goal ' + k);
+for (const k of ['flipUp', 'flipDown', 'arrow']) if (!ART.ICONS[k]) fail('no icon ' + k);
 console.log(bad ? `${bad} problems` : `data ok: ${open} walkable tiles, ${IDEAS.length} ideas, ${TOTAL_STEPS} steps`);
 process.exit(bad ? 1 : 0);

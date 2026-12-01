@@ -9,9 +9,16 @@ export const COPY = {
   sound: 'Turn your sound on for full holiday experience', // approved by Jason
   namePrompt: 'Name your agency',
   nameDefault: 'THE AGENCY',
-  partyPrompt: 'Choose four',
-  partyGo: 'To the bullpen',
+  // ---- the team screen (1 Dec): an old-school party select, straight after the title. All approved by Jason. ----
+  team: {
+    title: 'Choose your team',   // Jason's line
+    you: 'YOU',                  // the label on slot one
+    go: 'To the bullpen',        // the button
+  },
+  partyPrompt: 'Choose four',    // no longer shown
+  partyGo: 'To the bullpen',     // no longer shown (see team.go)
 
+  // name and line are shown on the team screen. All six lines approved 1 Dec.
   jobs: {
     copywriter:   { name: 'Copywriter',   line: 'Casts words. Kills darlings.' },
     artdirector:  { name: 'Art Director', line: 'Sees everything. Likes nothing yet.' },
@@ -50,6 +57,16 @@ export const COPY = {
     { who: 'you',        text: 'What are the pros?' },   // 'you' = whoever the player chose to be
     { who: 'strategist', text: 'That\'s phase two.' },
   ],
+  // The guide. When the team walks into the bullpen the Strategist does the Three Cons bit above by himself,
+  // then this closing line. Approved 1 Dec.
+  guide: [{ who: 'strategist', text: 'Concept first. Go end that brainstorm.' }],
+  // The goal line: one short line at the bottom of the screen saying what to do now. Approved 1 Dec.
+  goals: {
+    concept: 'END THE BRAINSTORM',
+    construction: 'BEAT THE DEADLINE',
+    consensus: 'FACE THE COMMITTEE',
+    exit: 'TAKE THE ELEVATOR',
+  },
 
   coffee: ['Coffee.', 'The party feels better.'],
   tree: ['The office tree. Facilities put it up in October.'],

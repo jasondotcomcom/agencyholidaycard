@@ -6,7 +6,7 @@ Nobody but the designer edits `public/data/` or `docs/rulebook.md`.
 
 ## Files
 
-**Agent A, core** owns: `main.js`, `room.js`, `battle.js` (keep its exports working as they are), `audio.js`, `input.js`, `render.js`, `dialogue.js`, `menus.js`, `logic.js`, `state.js`, `card.js` (the small panel under the room), `index.html`, `tools/e2e.py`, `test/logic.test.mjs`, and new files `turnbattle.js`, `fight-gotasec.js` (rewrite), `fight-committee.js`, `ending.js`, `test/battle.test.mjs`.
+**Agent A, core** owns: `main.js`, `team.js`, `logic-team.js`, `test/team.test.mjs`, `room.js`, `battle.js` (keep its exports working as they are), `audio.js`, `input.js`, `render.js`, `dialogue.js`, `menus.js`, `logic.js`, `state.js`, `card.js` (the small panel under the room), `index.html`, `tools/e2e.py`, `test/logic.test.mjs`, and new files `turnbattle.js`, `fight-gotasec.js` (rewrite), `fight-committee.js`, `ending.js`, `test/battle.test.mjs`.
 
 **Agent B, drag scenes** owns: `fight-concept.js` (rewrite), `construct.js` (replace the stub), new `logic-drag.js`, `test/drag.test.mjs`, `tools/e2e-drag.py`.
 
@@ -16,7 +16,7 @@ Nobody but the designer edits `public/data/` or `docs/rulebook.md`.
 A scene is an object with `name`, and any of: `enter()`, `exit()`, `update(dt, now)`, `draw(now)`, `place()` (on resize), `onButton(id, t, p)`, `onDown(p, t)`, `onMove(p, t, start)`, `onUp(p, t, start)`, `onTap(p, t)`, `onSwipe(dir, t, start)`, `onKey(k, t)`.
 `p` is in CSS pixels on the canvas. `t` is the game clock at the moment of the event, already latency-adjusted (`audio.tapTime()`); judge it with the helpers in `logic.js` / `battle.js`. `onMove` and `onUp` are new: they fire for any pointer drag that didn't start on a button.
 
-`game` gives scenes: `state`, `run`, `sides`, `dialogue`, `audio`, `transition(fn)`, `setScene(s)`, `returnToRoom()`, `startFight(id, after)`, `startConstruct(after)`, `startCard({ received })`.
+`game` gives scenes: `state`, `run`, `sides`, `dialogue`, `audio`, `transition(fn)`, `setScene(s)`, `startTeam()`, `goRoom(id)`, `returnToRoom()`, `startFight(id, after)`, `startConstruct(after)`, `startCard({ received })`.
 
 ## State (state.js)
 ```
@@ -51,3 +51,13 @@ A scene is an object with `name`, and any of: `enter()`, `exit()`, `update(dt, n
 - Input: tap anywhere = kick (judged at touch-down; a touch counts once it lifts or has stayed still 90 ms, so a swipe never kicks), vertical swipe anywhere = lane, space/enter = kick, up/down (W/S) = lane.
 - Win: `'cup'` goes into `state.loot` (the link carries it like any loot). The card places up to five stickers (`MAX_LOOT` in logic-card.js); the fifth goes on the left edge. Four or fewer draw exactly as before.
 - Test hooks: `__game.derby` (phase, `you`/`intern` positions and speeds, lane, obstacles, kicks, crashes, winner, margin, chevron, panel rects), `__game.derbyDone`, `__game.debug.startDerby()`, `__game.debug.derbyForce('win' | 'lose')` (mid-race). Playwright: `tools/e2e-derby.py`, shared player in `tools/e2e_derby.py`.
+
+## The team screen and the guide (1 Dec)
+- Flow: title tap -> `TeamScene` (`public/js/team.js`, name `'team'`) -> the bullpen. The title's music carries on (nothing on the team screen touches audio but the flip tick, `stinger('good')`).
+- Team screen: four slots (`COPY.team.title`, `COPY.team.you` on slot one, `COPY.jobs[id].name` under each walking sprite, `ICONS.flipUp`/`flipDown`), a detail box for the selected slot (portrait, `COPY.jobs[id].name` and `.line`, the two `MOVES[id]` names as chips) and one button `COPY.team.go` (button id `'go'`). Opens with `DEFAULT_TEAM` (copywriter, artdirector, strategist, technologist). Top/bottom third of a slot or a vertical swipe on it flips it (previous/next job, skipping jobs held by the other slots); its middle selects it. Keys: left/right select, up/down flip, enter/space go. Go: `state.party` = the slots in order (slot one leads), `state.bench` = the other two in `ART.JOBS` order.
+- Pure rules in `public/js/logic-team.js`: `DEFAULT_TEAM`, `flipSlot`, `validTeam`, `teamFromSlots`, `benchSpots` (the Strategist, if benched, takes the first spot), `goalOf(room, cons)`, `markerRect`, `arrowRect`, `goalRects`, `hitsGoal`, `spriteRect`, `vSwipe`. Tests: `test/team.test.mjs`.
+- Room data: `start` (every room, the bullpen too), `bench: [{x, y, dir}]` (where the two not chosen stand, solid; they say `COPY.bench[job]` with face and name), `arrive: [copy keys]` (played as one dialogue the first time the room is entered in a run, before anyone moves; `game.arrived` holds the rooms done). `recruits` and the in-room gathering are gone.
+- The goal: `COPY.goals[room.con]` until that Con is won, then `COPY.goals.exit`. Drawn as a gold strip directly under the room (hidden during dialogue). The arrow: `ICONS.arrow` at double size (32 view px) over the goal thing (the boss, then the exit), above its marker, on top of people; when there is no room above (the elevators in the top wall) it sits under the thing, flipped to point up.
+- Taps in a room: the goal first (its tiles, its marker, the arrow, or within half a tile of them), then a person or a benched job only on their own sprite (16x24), then the tile.
+- Skips: `?skip=team` (the team screen), `?skip=room` (the bullpen with the default team, after the guide), `?skip=gather` (the bullpen with the default team, the guide playing). Every other skip uses the default team.
+- Test hooks: `__game.team` (slots, selected, rects: title, tab, slots with up/mid/down thirds, detail with chips, btn), `__game.goalText()` (null when no goal line is drawn), `__game.goal()`, `__game.arrowTarget()`, `__game.arrived`, `__game.debug.team(slots)`, room `debugInfo()`: `bench`, `goal`, `arrow`, `autoTarget`, `panel.goal`. `__game.debug.pick` / `recruit` are gone.
