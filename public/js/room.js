@@ -5,7 +5,7 @@ import { COPY } from '../data/copy.js';
 import * as ART from '../data/art.js';
 import { input } from './input.js';
 import { DIRS, approach, bfs, moveStep, tileOf, Trail, seedPath, partyStatus, cycle, copyAt, facingCandidates } from './logic.js';
-import { screen, VIEW_W, C, tileCv, spriteCv, iconCv, cssToView, inView, presentView, text, reducedMotion } from './render.js';
+import { screen, VIEW_W, C, tileCv, spriteCv, iconCv, cssToView, inView, presentView, text, reducedMotion, fitText, font, face } from './render.js';
 import { drawCard, consBlockHeight } from './card.js';
 import { drawCardArt } from './cardview.js';
 import { audio } from './audio.js';
@@ -68,6 +68,13 @@ const JOIN_SPEED = 96;     // a new member walking into the line
 const WANDER_SPEED = 34;   // the wanderer, visibly slower
 const GAP = 16;            // px between party members in the line
 const GRACE = 1.2;         // seconds after picking/talking before a wanderer can catch you
+const SPRITE_H = ART.SPRITE_H || 24;
+const POP = 0.22;          // a slot's pop, starting on the beat after the face drops in
+const SHINE = 0.5;         // the done shine across the four slots
+const DONE_LEN = 1.1;      // from the beat after the team is full until the slots clear
+const SLOT_GAP_Y = 8;
+// A party slot at portrait scale sc: frame b, padding p around the 32*sc face, gap between slots.
+const slotSize = (sc) => { const b = sc === 2 ? 3 : 2, p = b + (sc === 2 ? 1 : 0), w = 32 * sc + p * 2; return { w, h: w, b, p, gap: sc === 2 ? 12 : 8 }; };
 
 export class RoomScene {
   constructor(game, room, { spawn = null } = {}) {
@@ -174,6 +181,7 @@ export class RoomScene {
     this.setLeader(r.job, r.x, r.y, r.dir || 'down');
     this.grace = GRACE;
     this.flourish = { x: r.x * T + 8, y: r.y * T + 8, t: 0 };
+    this.markFilled(0);
     this.game.audio.stinger('good');
     return true;
   }
@@ -183,9 +191,17 @@ export class RoomScene {
     r.status = 'party';
     this.party.push(r.job);
     this.followers.push({ id: r.job, attached: false, x: r.x * T, y: r.y * T, dir: r.dir || 'down', d: 0, dist: 0 });
+    this.markFilled(this.party.length - 1);
     this.game.audio.stinger('chest');
     this.checkFull();
+    if (this.party.length >= this.partySize) { const t = audio.now(); this.fullAt = { t, beat: audio.beats(t).next.t }; }
     return true;
+  }
+  // A face drops into its slot now; the pop lands on the next beat.
+  markFilled(i) {
+    const t = audio.now();
+    if (!this.slotFill) this.slotFill = [];
+    this.slotFill[i] = { t, beat: audio.beats(t).next.t };
   }
 
   checkFull() {
@@ -544,15 +560,9 @@ export class RoomScene {
     ents.sort((a, b) => a.y - b.y || a.z - b.z);
     for (const e of ents) { const cv = spriteCv(e.id, e.dir, e.frame); v.drawImage(cv, Math.round(e.x), Math.round(e.y) - (cv.height - T)); } // anchored by the feet
 
-    // Desktop highlight while picking: a small bobbing arrow over one recruit.
-    // Also over whoever is being asked, so you can see who's talking.
-    const marked = this.asking || (this.picking && this.keyed ? this.pickOrder[this.pickIdx] : null);
-    if (marked) {
-      const r = marked;
-      const ax = r.x * T + 8, ay = r.y * T - 6 + Math.round(Math.sin(now * 6));
-      v.fillStyle = C.yellow;
-      v.fillRect(ax - 3, ay, 7, 2); v.fillRect(ax - 2, ay + 2, 5, 1); v.fillRect(ax - 1, ay + 3, 3, 1); v.fillRect(ax, ay + 4, 1, 1);
-    }
+    // Who can still be picked: a small chevron bobbing on the beat over each head. The one in focus
+    // (keyboard pick, or whoever is being asked) gets the bigger chevron instead, never both.
+    this.markers = this.drawMarkers(v);
     // Pick flourish: a ring opening out from the new leader.
     if (this.flourish) {
       const f = this.flourish, p = f.t / 0.6;
@@ -563,43 +573,153 @@ export class RoomScene {
     }
   }
 
+  // ---- recruit markers -------------------------------------------------------
+  // Everyone who can still be chosen: all six while picking, the idle ones while gathering.
+  pickable() {
+    if (!this.picking && !this.gathering) return [];
+    return this.recruits.filter((r) => r.status === 'idle');
+  }
+  // Returns what it drew, in view px (for tests).
+  drawMarkers(v) {
+    const focus = this.asking || (this.picking && this.keyed ? this.pickOrder[this.pickIdx] : null);
+    const list = this.pickable();
+    if (focus && !list.includes(focus)) list.push(focus);
+    const still = reducedMotion();
+    const bob = still ? 0 : (audio.phase(audio.now()) < 0.45 ? -1 : 0); // hops up on each beat
+    const out = [];
+    for (const r of list) {
+      const cx = r.x * T + 8, head = r.y * T - (SPRITE_H - T);
+      const big = r === focus;
+      // widths of each row, top to bottom; an ink shadow one pixel under for contrast on any floor
+      const rows = big ? [9, 9, 7, 5, 3, 1] : [7, 5, 3, 1];
+      const top = head - rows.length - (big ? 4 : 3) + bob;
+      v.fillStyle = C.ink;
+      rows.forEach((w, k) => v.fillRect(cx - (w >> 1), top + k + 1, w, 1));
+      v.fillStyle = C.yellow;
+      rows.forEach((w, k) => v.fillRect(cx - (w >> 1), top + k, w, 1));
+      out.push({ job: r.job, x: cx - (rows[0] >> 1), y: top, w: rows[0], h: rows.length + 1, big });
+    }
+    return out;
+  }
+
+  // ---- the panel ---------------------------------------------------------------
   draw(now) {
     const { ctx, L } = screen;
     this.drawView(screen.vctx, now);
     presentView();
     const pad = 8, g = this.game;
     const X = L.panelX + pad, W = L.panelW - pad * 2;
+    const at = audio.now();
     // The Cons block sits at the bottom of the panel; dialogue and prompts use the space above.
     const blockH = consBlockHeight(Math.floor(L.panelH * 0.42));
     const blockY = L.panelY + L.panelH - pad - blockH;
-    const topY = L.panelY + pad, room = blockY - pad - topY;
+    const topY = L.panelY + pad, room = blockY - pad - topY, bottom = L.panelY + L.panelH - pad;
+    const done = this.doneBeat(at);
+    const slots = this.picking || this.gathering || done;
+    const small = slotSize(1), big = slotSize(2);
+    const R = { prompt: null, slots: [], slotScale: 0, cons: null, dialogue: null, choices: null };
     // Sized to its text. A choice needs its buttons too; if that won't fit above the Cons,
     // the Cons step aside for the moment rather than peek out from under it.
-    let need = 0, maxH = 0;
+    let need = 0, maxH = 0, showCons = true, slotY = null;
     if (g.dialogue.active) {
-      maxH = g.dialogue.choosing ? Math.min(176, Math.max(room - 88, 136)) : Math.max(room, 136);
+      const reserve = slots ? small.h + SLOT_GAP_Y : 0;
+      maxH = g.dialogue.choosing ? Math.min(176, Math.max(room - 88, 136)) : Math.max(room - reserve, 136);
       need = g.dialogue.measure(ctx, W, maxH) + (g.dialogue.choosing ? 88 : 0);
+      showCons = need <= room;
+      if (slots) {
+        // The count stays on screen while you choose: small slots just under the dialogue.
+        // If they won't fit above the Cons, the Cons step aside (they are still empty while gathering).
+        slotY = topY + need + SLOT_GAP_Y;
+        if (slotY + small.h > blockY - pad) showCons = false;
+        if (slotY + small.h > bottom) slotY = null;
+      }
     }
-    if (need <= room) drawCard(ctx, X, blockY, W, blockH, g.state, now, { current: this.room.con, ready: !g.trans && g.scene === this });
+    if (showCons) {
+      drawCard(ctx, X, blockY, W, blockH, g.state, now, { current: this.room.con, ready: !g.trans && g.scene === this });
+      R.cons = { x: X, y: blockY, w: W, h: blockH };
+    }
     if (g.dialogue.active) {
       const h = g.dialogue.draw(ctx, X, topY, W, maxH, now);
-      if (g.dialogue.choosing) g.dialogue.drawChoices(ctx, X, topY + h + 12, W, 76);
-    } else if (this.picking) {
-      text(ctx, COPY.pickYou, L.panelX + L.panelW / 2, topY + room / 2 - 12, { px: 22, align: 'center' });
-    } else if (this.gathering) {
-      text(ctx, COPY.gather, L.panelX + L.panelW / 2, topY + room / 2 - 28, { px: 22, align: 'center' });
-      this.drawPartyPips(ctx, L.panelX + L.panelW / 2, topY + room / 2 + 10);
+      R.dialogue = { x: X, y: topY, w: W, h };
+      if (g.dialogue.choosing) {
+        g.dialogue.drawChoices(ctx, X, topY + h + 12, W, 76);
+        R.choices = { x: X, y: topY + h + 12, w: W, h: 76 };
+      }
+      if (slotY !== null) { R.slots = this.drawSlots(ctx, L.panelX + L.panelW / 2, slotY, 1, at, done); R.slotScale = 1; }
+    } else if (slots) {
+      // The prompt is the headline, the four slots under it, the pair centred above the Cons.
+      const prompt = this.picking ? COPY.pickYou : this.gathering ? COPY.gather : null;
+      const f = fitText(ctx, prompt || '', W, 44, 30, 20, 1.2, 1);
+      const pH = prompt ? Math.round(f.px * 1.2) : 0, gapP = prompt ? 14 : 0;
+      const sc = pH + gapP + big.h <= room ? 2 : 1, sz = sc === 2 ? big : small;
+      const y0 = Math.round(topY + Math.max(0, (room - (pH + gapP + sz.h)) / 2));
+      if (prompt) {
+        text(ctx, prompt, L.panelX + L.panelW / 2, y0, { px: f.px, align: 'center' });
+        ctx.font = font(f.px);
+        const tw = ctx.measureText(prompt).width;
+        R.prompt = { x: L.panelX + L.panelW / 2 - tw / 2, y: y0, w: tw, h: pH, px: f.px, text: prompt };
+      }
+      R.slots = this.drawSlots(ctx, L.panelX + L.panelW / 2, y0 + pH + gapP, sc, at, done);
+      R.slotScale = sc;
     }
+    this.panelRects = R;
   }
 
-  drawPartyPips(ctx, cx, y) {
-    const n = this.partySize, s = 18, gap = 10, w = n * s + (n - 1) * gap;
+  // The full party lands: a shine across the slots on the next beat, then the panel clears.
+  doneBeat(at) {
+    if (!this.fullAt) return null;
+    const end = reducedMotion() ? this.fullAt.t + 1.2 : this.fullAt.beat + DONE_LEN;
+    if (at > end) { this.fullAt = null; return null; }
+    return this.fullAt;
+  }
+
+  // Four framed slots centred on cx, top at y. Portraits at a whole-number scale (32px x sc).
+  drawSlots(ctx, cx, y, sc, at, done) {
+    const n = this.partySize || 4, sz = slotSize(sc);
+    const w = n * sz.w + (n - 1) * sz.gap, x0 = Math.round(cx - w / 2);
+    const still = reducedMotion();
+    const ph = audio.phase(at);
+    const out = [];
+    const shineK = done && !still ? (at - done.beat) / SHINE : -1;
     for (let i = 0; i < n; i++) {
-      const x = cx - w / 2 + i * (s + gap);
-      const on = i < this.party.length;
-      ctx.fillStyle = on ? C.yellow : C.ink; ctx.fillRect(x, y, s, s);
-      ctx.strokeStyle = on ? C.white : C.mid; ctx.lineWidth = 2; ctx.strokeRect(x + 1, y + 1, s - 2, s - 2);
+      const x = x0 + i * (sz.w + sz.gap);
+      const job = this.party[i] || null;
+      out.push({ x, y, w: sz.w, h: sz.h, job });
+      if (!job) {
+        const next = i === this.party.length;
+        ctx.fillStyle = C.ink; ctx.fillRect(x, y, sz.w, sz.h);
+        ctx.setLineDash(sc === 2 ? [6, 4] : [4, 3]); ctx.lineWidth = 2;
+        if (next) {
+          // the next one to fill breathes on the beat
+          const k = still ? 0.8 : 0.4 + 0.6 * (1 - ph) * (1 - ph);
+          ctx.globalAlpha = k * 0.18; ctx.fillStyle = C.yellow; ctx.fillRect(x + 2, y + 2, sz.w - 4, sz.h - 4);
+          ctx.globalAlpha = k; ctx.strokeStyle = C.yellow;
+        } else { ctx.globalAlpha = 0.7; ctx.strokeStyle = C.slate; }
+        ctx.strokeRect(x + 1, y + 1, sz.w - 2, sz.h - 2);
+        ctx.setLineDash([]); ctx.globalAlpha = 1;
+        continue;
+      }
+      // Filled: the portrait, framed. You (slot 1) in gold; everyone in gold once the team is full.
+      const fill = this.slotFill && this.slotFill[i];
+      const pk = fill && !still ? (at - fill.beat) / POP : -1;
+      const grow = pk >= 0 && pk < 1 ? Math.round(Math.sin(pk * Math.PI) * (sc === 2 ? 4 : 2)) : 0;
+      const gold = i === 0 || !!done;
+      ctx.fillStyle = C.ink; ctx.fillRect(x - grow, y - grow, sz.w + grow * 2, sz.h + grow * 2);
+      ctx.fillStyle = gold ? C.yellow : C.white; ctx.fillRect(x - grow, y - grow, sz.w + grow * 2, sz.h + grow * 2);
+      ctx.fillStyle = '#1f2754'; ctx.fillRect(x + sz.b, y + sz.b, sz.w - sz.b * 2, sz.h - sz.b * 2);
+      face(ctx, job, x + sz.p, y + sz.p, 32 * sc);
+      if (pk >= 0 && pk < 1) { ctx.globalAlpha = (1 - pk) * 0.6; ctx.fillStyle = '#ffffff'; ctx.fillRect(x, y, sz.w, sz.h); ctx.globalAlpha = 1; }
     }
+    // The done beat: a bright band sweeps left to right across all four.
+    if (shineK >= 0 && shineK < 1) {
+      ctx.save();
+      ctx.beginPath(); for (const s of out) ctx.rect(s.x, s.y, s.w, s.h); ctx.clip();
+      const bx = x0 - 40 + shineK * (w + 80);
+      ctx.globalAlpha = 0.55; ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.moveTo(bx, y); ctx.lineTo(bx + 22, y); ctx.lineTo(bx + 22 - sz.h * 0.5, y + sz.h); ctx.lineTo(bx - sz.h * 0.5, y + sz.h); ctx.fill();
+      ctx.restore(); ctx.globalAlpha = 1;
+    }
+    return out;
   }
 
   // For tests.
@@ -612,6 +732,9 @@ export class RoomScene {
       opened: [...this.opened],
       auto: !!this.auto,
       picking: this.picking, gathering: this.gathering,
+      markers: (this.markers || []).map((m) => ({ ...m })),
+      panel: this.panelRects || null,
+      done: !!this.fullAt, doneBeat: this.fullAt ? this.fullAt.beat : null,
     };
   }
   warp(x, y, dir) {

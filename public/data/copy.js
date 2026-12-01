@@ -25,9 +25,9 @@ export const COPY = {
   opening: ['It\'s December.', 'You still owe everyone a card.'],   // approved 30 Nov
 
   // Gathering the team in the room. No menus.
-  pickYou: 'Who are you?',
+  pickYou: 'Which one\'s you?',   // approved 30 Nov
   gather: 'Gather your team',
-  needFour: ['It will take four of you.'],
+  needFour: ['It\'ll take four of you to rein in this brainstorm.'],   // Jason's line, tightened; 30 Nov
   // Tapping a person shows their name and line, then a two-way choice. DRAFT words.
   choose: {
     me: 'THAT\'S ME', notMe: 'NOT ME',        // while picking who you are
@@ -36,7 +36,7 @@ export const COPY = {
 
   // What each job says when left on the bench in the bullpen.
   bench: {
-    copywriter:   'I have forty lines. Thirty-eight are puns.',
+    copywriter:   'Hey, you should check out my freestyle rap improv show.',   // Jason's line, 30 Nov
     artdirector:  'Whatever we make, the snow should be real.',
     suit:         'This client is mysterious, even I don\'t know their name.',   // Jason's line, 30 Nov
     strategist:   'People don\'t read cards. They feel them. I have a slide.',
