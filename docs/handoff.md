@@ -48,6 +48,12 @@ The studio elevator now opens onto a dark hallway (`to: 'derby'`). The Intern as
 - Fix round landed 30 Nov: skill now shows in the margin (careful play wins by a few chair lengths, mashing into everything loses by a few), a big chevron before every obstacle, a crash flashes your face on the track, the result and loot lines can't be tapped past for a moment, and GO stays up for a full beat. Someone tapping off the beat the whole way takes about 50 seconds because the Intern waits for them.
 - Known and accepted for now: at 148 bpm random mashing lands a lot of PERFECTs. Options if Jason minds: a tighter window for the race, or race to the walking tune.
 
+### 3b. Jason's phone notes, evening of 30 Nov (all live on the test address)
+- He killed every idea and didn't understand the taste he got. Killing an idea votes for its opposite; the game now says so. New approved lines: "You killed every idea. So, the opposite of all that." and "You kept all of them. Bold." (`COPY.taste.killedAll` / `keptAll`), said just before the taste line.
+- Two clocks in the studio confused him. The wall clock is gone; the alarm clock on the work table is the only one. The line at the table is his: "The deadline countdown is getting noisy."
+- He saw the card's words stepping down a word at a time and read it as broken. The line and sign-off are now always drawn straight. Off the beat still says A LITTLE CROOKED and still records it; only the picture, border and tape look crooked.
+- `tools/e2e-derby.py` is flaky on its timing checks (the chevron lead time, the steady-play win) and was before these changes. Make those checks tolerant before trusting a red run.
+
 ### 4. After that
 - Link previews in Slack, iMessage and email reading "Happy holidays from Acme". Needs the card's code moved out of the `#` part of the link and a small Vercel function. About half a day.
 - The counter, worded "N cards sent". Needs a server.

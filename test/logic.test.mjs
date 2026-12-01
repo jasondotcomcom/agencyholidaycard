@@ -1,7 +1,7 @@
 // Run: node test/logic.test.mjs
 import {
   judgeTap, beatsAround, Sequencer, buildNoteMap, PERFECT_WINDOW,
-  emptyTaste, recordTaste, tasteWinners, tasteLine, dealIdeas, mulberry32,
+  emptyTaste, recordTaste, tasteWinners, tasteLine, sweepLine, dealIdeas, mulberry32,
   bfs, approach, moveStep, boxHits, Trail, dirFrom, seedPath, partyStatus, cycle, facingCandidates,
   newRun, runAdd, runBlock, basePathOf,
 } from '../public/js/logic.js';
@@ -98,6 +98,14 @@ const near = (a, b, e = 1e-9) => Math.abs(a - b) <= e;
   ok(w.volume === 'quiet' && w.about === 'us', 'winners');
   const line = tasteLine(COPY.taste, { tone: { funny: 2, sincere: 0 }, era: { nostalgic: 0, modern: 1 }, volume: { loud: 1, quiet: 0 }, about: { us: 0, them: 3 } }, AXES);
   ok(line === 'Your card will be funny, modern, loud and about whoever opens it.', 'taste line: ' + line);
+}
+
+// ---- the brainstorm went all one way (said before the taste line) ----
+{
+  ok(sweepLine(COPY.taste, 0, 7) === COPY.taste.killedAll && !!COPY.taste.killedAll, 'sweep: all killed -> killedAll');
+  ok(sweepLine(COPY.taste, 1, 0) === COPY.taste.keptAll && !!COPY.taste.keptAll, 'sweep: all kept -> keptAll');
+  ok(sweepLine(COPY.taste, 3, 1) === null && sweepLine(COPY.taste, 1, 5) === null, 'sweep: mixed -> nothing');
+  ok(sweepLine(COPY.taste, 0, 0) === null, 'sweep: nothing judged -> nothing');
 }
 
 // ---- deck ----
@@ -297,7 +305,8 @@ const near = (a, b, e = 1e-9) => Math.abs(a - b) <= e;
   const solidIn = (R) => (x, y) => x < 0 || y < 0 || x >= R.w || y >= R.h || !!(R.legend[R.map[y][x]] || {}).solid || (R.people || []).some((q) => q.x === x && q.y === y);
   const dl = STUDIO.things.find((t) => t.id === 'deadline');
   ok(dl.kind === 'boss' && dl.scene === 'construct' && dl.marker === 'clock' && JSON.stringify(dl.tiles) === '[[4,7],[5,7],[6,7]]', 'studio: the Deadline is the work table');
-  ok(!STUDIO.things.some((t) => t.tiles.some(([x, y]) => x === 4 && y === 1)), 'studio: the wall clock is not a thing');
+  ok(!STUDIO.things.some((t) => t.tiles.some(([x, y]) => x === 4 && y === 1)), 'studio: the wall tile at (4,1) is not a thing');
+  ok(STUDIO.legend[STUDIO.map[1][4]].tile === 'wall', 'studio: (4,1) is plain wall, no clock tile');
   const p1 = approach(STUDIO.w, STUDIO.h, solidIn(STUDIO), [STUDIO.start.x, STUDIO.start.y], dl.tiles);
   ok(p1 && dl.tiles.some(([x, y]) => Math.abs(x - p1.goal[0]) + Math.abs(y - p1.goal[1]) === 1), 'studio: the table can be reached from the start');
   const cm = BOARD.things.find((t) => t.id === 'committee');

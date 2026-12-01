@@ -290,5 +290,15 @@ ok(eq(fromLink(toLink(createState({ axes: AXES }))), createState({ axes: AXES })
 ok(riseY(160, 20, 0) === 160 && riseY(160, 20, 1) === 20, 'rise starts below, ends in place');
 ok(Math.min(...Array.from({ length: 101 }, (_, i) => riseY(160, 20, i / 100))) >= 17, 'rise overshoots by a pixel or two at most');
 
+// ---- a line placed off the beat is still recorded, but the line and sign-off lay out (and draw) straight ----
+{
+  const s = fullState(); s.card.crooked = ['line', 'pic', 'finish'];
+  ok(readCard(s, ART.ICONS).crooked.includes('line'), "crooked 'line' is still read from the state (and old links)");
+  const t = fullState(); t.card.crooked = ['pic', 'finish'];
+  const a = cardLayout(s).lay, b = cardLayout(t).lay;
+  ok(eq(a.line, b.line) && eq(a.sign, b.sign), "crooked 'line': the line and sign-off are placed exactly as a straight one");
+  ok(a.line.lines.length && a.line.lines.every((l) => Number.isInteger(l.y)), 'every line of the card line has one baseline');
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

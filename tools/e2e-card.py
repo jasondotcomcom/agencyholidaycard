@@ -97,6 +97,7 @@ async () => {
   for (const t of Object.keys(CARD.tweaks)) for (const b of CARD.bg) add(`tweak ${t} on ${b.id}`, { tweaks: [t], bg: b.id, key: longest[0], line: longest[1] });
   for (const c of CARD.steps) add(`crooked ${c}`, { crooked: [c], bg: 'paper', finish: 'ribbon' });
   add('everything crooked', { crooked: CARD.steps.slice(), bg: 'candy', pic: 'tree' });
+  add('crooked line + pic + finish (line and sign-off straight)', { crooked: ['line', 'pic', 'finish'], bg: 'night', finish: 'lights', pic: 'team', key: 'funny/them', line: 1 });
   for (let n = 0; n <= 5; n++) add(`loot x${n}`, { loot: ['snowflake', 'invite', 'ribbon', 'star', 'cup'].slice(0, n), bg: 'night' });
   // Five loot: every chest and the derby's cup. With and without the dog, every bg, the worst cases.
   const FIVE = ['snowflake', 'invite', 'ribbon', 'star', 'cup'];
@@ -183,9 +184,22 @@ async () => {
     if (mean < 120 || weak / chk.pixels.length > 0.1) contrast.push(`${label}: letters too close to what's behind them (mean ${mean.toFixed(0)}, ${weak} weak pixels)`);
   }
 
+  // The line and sign-off are always drawn straight: a card whose crooked list has 'line' is the
+  // same picture, pixel for pixel, as the one without it (old links included).
+  const straight = [];
+  const px = (st) => { const cv = V.cardCanvas(st); return cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; };
+  for (const s of S) {
+    const ck = s.state.card.crooked;
+    if (!ck.includes('line') || s.state.card.line == null) continue;
+    const bare = JSON.parse(JSON.stringify(s.state)); bare.card.crooked = ck.filter((c) => c !== 'line');
+    const a = px(s.state), b = px(bare);
+    let diff = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) diff++;
+    straight.push([s.label, diff]);
+  }
+
   // a 1x thumbnail from the helper, to prove it returns the canvas
   const thumb = V.cardCanvas(S[S.length - 1].state);
-  return { count: S.length, problems, thumb: [thumb.width, thumb.height], contrast, checked };
+  return { count: S.length, problems, thumb: [thumb.width, thumb.height], contrast, checked, straight };
 }
 """
 
@@ -201,6 +215,8 @@ with sync_playwright() as p:
     g.wait_for_timeout(400)
     res = g.evaluate(GALLERY_JS)
     check(res['thumb'] == [160, 112], 'cardCanvas() gives the 160x112 canvas')
+    st = res['straight']
+    check(len(st) >= 3 and all(d == 0 for _, d in st), f"crooked 'line' draws the line and sign-off straight: {len(st)} cards identical to their straight twin {[x for x in st if x[1]]}")
     for c in res['contrast'][:10]:
         print('     contrast: ' + c)
     check(not res['contrast'], f"sign-off drawn and clearly visible on {res['checked']} bg x finish x taste x name cards")

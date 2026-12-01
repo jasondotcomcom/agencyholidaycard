@@ -254,9 +254,9 @@ with sync_playwright() as p:
     mk = d['markerAt'].get('deadline')
     check(mk and mk['icon'] == 'clock' and mk['x'] == 5 * 16 + 8 - 8 and mk['y'] <= 7 * 16 - 8, 'studio: the clock bobs over the middle of the table %s' % mk)
     r.shot('studio-arrival')
-    # The wall clock is only decoration.
+    # No clock on the wall any more: (4,1) is plain wall.
     r.tap_tile(4, 1); page.wait_for_timeout(900)
-    check(not r.ev('__game.dialogue.active') and r.ev('__game.scene') == 'room', 'studio: tapping the wall clock does nothing')
+    check(not r.ev('__game.dialogue.active') and r.ev('__game.scene') == 'room', 'studio: tapping the plain wall at (4,1) does nothing')
 
     def talk(rr, pid, tx, ty, name):
         # Tap them, they say their line with their face and name.

@@ -120,6 +120,9 @@ export const COPY = {
 
   // Built from the taste scores. One word from each pair.
   taste: {
+    // Said just before the lead line when the brainstorm went all one way. Approved 30 Nov.
+    killedAll: 'You killed every idea. So, the opposite of all that.',
+    keptAll: 'You kept all of them. Bold.',
     lead: 'Your card will be',
     tone:   { funny: 'funny',     sincere: 'sincere' },
     era:    { nostalgic: 'nostalgic', modern: 'modern' },
@@ -137,7 +140,7 @@ export const COPY = {
   studioPrinter: ['The printer. PC LOAD LETTER.', 'Nobody knows what that means.'],
   construction: {
     name: 'THE DEADLINE',
-    intro: ['The clock on the wall is very loud.', 'Time to make the thing.'],
+    intro: ['The deadline countdown is getting noisy.', 'Time to make the thing.'],   // first line is Jason's, 30 Nov (the Deadline is the alarm clock on the work table now)
     prompt: 'Drag one onto the card',   // shown once, small, under the tray
     perfect: 'PERFECT',
     crooked: 'A LITTLE CROOKED',

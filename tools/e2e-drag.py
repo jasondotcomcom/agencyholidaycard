@@ -143,10 +143,15 @@ def run_phone(p, W, H, prefix, reduced=False):
     check(run['kept'] == kept and run['killed'] == killed and kept > 0 and killed > 0, f'{prefix}: run counts ideas kept {run["kept"]}/{kept} and killed {run["killed"]}/{killed}')
     check(run['perfects'] == perf, f'{prefix}: run counts PERFECT drops {run["perfects"]}/{perf}')
     time.sleep(0.2); shot('08-break')
+    h0 = ev('__game.dialogue.history.length')
     wait('__game.sceneObj.phase === "talk"', 4); time.sleep(0.6); shot('09-win-dialogue')
     n = 0
     while ev('__game.scene') == 'battle:concept' and n < 40:
         tap(L['cssW'] / 2, L['panelY'] + 80); time.sleep(0.15); n += 1
+    said = ev(f'__game.dialogue.history.slice({h0})')
+    tc = ev('(async () => (await import("/data/copy.js")).COPY.taste)()')
+    check(said and said[-1].startswith(tc['lead']) and tc['killedAll'] not in said and tc['keptAll'] not in said,
+          f'{prefix}: mixed brainstorm: only the taste line after the win, no sweep line {said[-2:]}')
     check(ev('__game.state.cons.concept'), f'{prefix}: cons.concept set')
     wait('__game.scene && __game.scene.startsWith("room") && !__game.transitioning', 4)
     time.sleep(0.8)
@@ -206,6 +211,75 @@ def run_phone(p, W, H, prefix, reduced=False):
     b.close()
 
 
+# Drag every idea one way: the line for that (killedAll / keptAll) comes right before the taste
+# line, and fits the box. Two brainstorms in one page (kill all, then keep all): each counts only
+# its own ideas, so the second is not mixed by the first.
+TASTE_SHOTS = os.environ.get('AHC_TASTE_SHOTS', '/home/claude/shots/taste')
+
+def run_sweep(p, W, H, prefix, shots=False):
+    b = p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'])
+    ctx = b.new_context(viewport={'width': W, 'height': H}, has_touch=True, is_mobile=True, device_scale_factor=2)
+    page = ctx.new_page()
+    page.on('console', lambda m: errors.append(f'{prefix} console: ' + m.text) if m.type == 'error' else None)
+    page.on('pageerror', lambda e: errors.append(f'{prefix} pageerror: ' + str(e)))
+    cdp = ctx.new_cdp_session(page)
+    ev = page.evaluate
+    def touch(kind, x, y):
+        pts = [] if kind == 'touchEnd' else [{'x': x, 'y': y, 'id': 1}]
+        cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': pts})
+    def tap(x, y):
+        touch('touchStart', x, y); time.sleep(0.03); touch('touchEnd', x, y)
+    def wait(js, timeout=10):
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            if ev(js): return True
+            time.sleep(0.04)
+        return False
+    page.goto(URL + '?skip=room')
+    wait('__game.scene && __game.scene.startsWith("room") && !__game.transitioning')
+    L = ev('__game.layout()')
+    tap(L['cssW'] / 2, L['panelY'] + 40); time.sleep(0.2)
+    ev('__game.debug.finishDialogue()')
+    tc = ev('(async () => (await import("/data/copy.js")).COPY.taste)()')
+    for love, key in ((False, 'killedAll'), (True, 'keptAll')):
+        tag = f'{prefix}{key}'
+        wait('__game.scene && __game.scene.startsWith("room") && !__game.transitioning')
+        ev('__game.debug.startFight("concept")')
+        check(wait('__game.scene === "battle:concept" && !__game.transitioning && !!__game.sceneObj.current'), f'{tag}: brainstorm starts')
+        lay = ev('__game.sceneObj.lay()'); rest = lay['rest']; t = lay['board'] if love else lay['shred']
+        tx, ty = t['x'] + t['w'] / 2, t['y'] + t['h'] / 2
+        k = 0
+        while ev('__game.sceneObj.phase') == 'fight' and k < 40:
+            if not wait('!!__game.sceneObj.current && !__game.sceneObj.fly && __game.sceneObj.phase === "fight"', 8): break
+            touch('touchStart', rest['x'], rest['y']); time.sleep(0.04)
+            for i in range(1, 9):
+                touch('touchMove', rest['x'] + (tx - rest['x']) * i / 8, rest['y'] + (ty - rest['y']) * i / 8); time.sleep(0.016)
+            touch('touchEnd', tx, ty); k += 1
+        a = ev('__game.sceneObj.answers')
+        check(ev('__game.sceneObj.phase') != 'fight' and a and all(x['love'] is love for x in a), f'{tag}: every idea dragged one way ({len(a)})')
+        h0 = ev('__game.dialogue.history.length')
+        # Tap through the win line(s) until the sweep line is up, then let it type out.
+        n = 0
+        while n < 40 and ev('__game.scene') == 'battle:concept' and not ev(f'__game.dialogue.active && __game.dialogue.current.text === {tc[key]!r}'):
+            if ev('__game.sceneObj.phase === "talk" && __game.dialogue.active'): tap(L['cssW'] / 2, L['panelY'] + 80)
+            time.sleep(0.15); n += 1
+        check(ev(f'__game.dialogue.active && __game.dialogue.current.text === {tc[key]!r}'), f'{tag}: the {key} line is said')
+        wait('__game.dialogue.shown >= __game.dialogue.current.text.length', 4); time.sleep(0.2)
+        dl = ev('__game.dialogue.drawnLine'); f = dl['fit']; bx = dl['box']
+        check(f['textBottom'] + 16 <= bx['h'] <= f['maxH'] and bx['x'] + bx['w'] <= W, f'{tag}: fits the box at {W} wide ({f["lines"]} lines at {f["px"]}px, text to {f["textBottom"]} of {bx["h"]})')
+        if shots:
+            os.makedirs(TASTE_SHOTS, exist_ok=True)
+            page.screenshot(path=os.path.join(TASTE_SHOTS, f'{key}-{W}x{H}.png'))
+        n = 0
+        while ev('__game.scene') == 'battle:concept' and n < 40:
+            tap(L['cssW'] / 2, L['panelY'] + 80); time.sleep(0.15); n += 1
+        said = ev(f'__game.dialogue.history.slice({h0})')
+        check(len(said) >= 2 and said[-2] == tc[key] and said[-1].startswith(tc['lead']), f'{tag}: {key} then the taste line {said[-2:]}')
+        other = 'keptAll' if key == 'killedAll' else 'killedAll'
+        check(tc[other] not in said, f'{tag}: not the {other} line')
+    b.close()
+
+
 def run_desktop(p):
     b = p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'])
     ctx = b.new_context(viewport={'width': 1280, 'height': 800})
@@ -259,6 +333,8 @@ def run_desktop(p):
 
 with sync_playwright() as p:
     run_phone(p, 390, 740, 'p-')
+    run_sweep(p, 390, 740, 'p-', shots=True)
+    run_sweep(p, 360, 640, 's-')
     if '--quick' not in sys.argv:
         run_phone(p, 375, 667, 'm-')
         run_phone(p, 360, 640, 's-', reduced=True)  # small phone, reduced motion

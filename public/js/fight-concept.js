@@ -5,7 +5,7 @@ import { IDEAS, AXES } from '../data/ideas.js';
 import * as ART from '../data/art.js';
 import { audio } from './audio.js';
 import { Battle } from './battle.js';
-import { dealIdeas, recordTaste, tasteLine, runAdd } from './logic.js';
+import { dealIdeas, recordTaste, tasteLine, sweepLine, runAdd } from './logic.js';
 import { screen, C, pal, windowBox, text, fitText, iconCv, bigCv, presentView, reducedMotion } from './render.js';
 import * as D from './logic-drag.js';
 
@@ -214,7 +214,11 @@ export class ConceptFight extends Battle {
       onDone: () => {
         audio.unlockLayer(ConceptFight.con);
         audio.stinger('unlock');
-        g.dialogue.open(tasteLine(COPY.taste, g.state.taste, AXES), {
+        // Counted from this fight's own answers (a fresh fight starts with none), not game.run.
+        const kept = this.answers.filter((a) => a.love).length;
+        const sweep = sweepLine(COPY.taste, kept, this.answers.length - kept);
+        const taste = tasteLine(COPY.taste, g.state.taste, AXES);
+        g.dialogue.open(sweep ? [sweep, taste] : taste, {
           onDone: () => {
             if (this.exited) return;
             this.exited = true;

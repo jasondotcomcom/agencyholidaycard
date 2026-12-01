@@ -327,16 +327,20 @@ with sync_playwright() as p:
     check(ld['tile'] == [10, 2] and len({(round(f['x']), round(f['y'])) for f in fl} | {(ld['x'], ld['y'])}) == 4, 'party arrives at the start in a line')
     page.wait_for_timeout(300)
     shot('11-studio')
+    os.makedirs('/home/claude/shots/taste', exist_ok=True)
+    page.screenshot(path='/home/claude/shots/taste/studio-arrival-390x740.png')
     x, y = tile_css(10, 1); tap(x, y)
     check(wait('__game.dialogue.active', 8) and ev('__game.dialogue.current.text').startswith("The elevator. It won't"), 'studio elevator refuses before Construction')
     clear_dialogue()
-    # The wall clock is only decoration now: tapping it does nothing.
+    # No clock on the wall any more: (4,1) is plain wall, and tapping it does nothing.
     x, y = tile_css(4, 1); tap(x, y); page.wait_for_timeout(700)
-    check(not ev('__game.dialogue.active') and ev('__game.scene') == 'room', 'the wall clock does nothing')
+    check(not ev('__game.dialogue.active') and ev('__game.scene') == 'room', 'the plain wall at (4,1) does nothing')
     # The Deadline is the work table: dodge the follow-up guy and use it.
     check(wait_safe(ev, 5, 7), 'a clear moment to cross the studio')
     x, y = tile_css(5, 7); tap(x, y)
-    check(wait('__game.dialogue.active', 8) and ev('__game.dialogue.current.text') == 'The clock on the wall is very loud.', 'deadline intro from construction.intro, from the table')
+    check(wait('__game.dialogue.active', 8) and ev('__game.dialogue.current.text') == ev("import('/data/copy.js').then(m => m.COPY.construction.intro[0])"), 'deadline intro from construction.intro, from the table')
+    wait('__game.dialogue.shown >= __game.dialogue.current.text.length', 4); page.wait_for_timeout(200)
+    page.screenshot(path='/home/claude/shots/taste/deadline-intro-390x740.png')
     check(ev('__game.scene') == 'room' and not ev("__game.sides.followup"), 'dodged the follow-up on the way')
     clear_dialogue()
     check(wait("__game.scene === 'construct' && !__game.transitioning", 6), 'construction starts')

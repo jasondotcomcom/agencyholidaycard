@@ -141,6 +141,15 @@ export function tasteLine(tasteCopy, taste, axes) {
   return `${tasteCopy.lead} ${list}.`;
 }
 
+// Said just before the taste line when the brainstorm went all one way: every idea judged in
+// this fight killed (none kept) -> killedAll; every one kept (none killed) -> keptAll. Mixed, or
+// nothing judged (all timed out, or the fight was skipped): null, nothing extra.
+export function sweepLine(tasteCopy, kept, killed) {
+  if (killed > 0 && kept === 0) return tasteCopy.killedAll || null;
+  if (kept > 0 && killed === 0) return tasteCopy.keptAll || null;
+  return null;
+}
+
 // ---- ideas deck --------------------------------------------------------------
 
 export function mulberry32(seed) {

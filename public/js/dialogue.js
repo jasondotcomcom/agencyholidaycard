@@ -125,7 +125,8 @@ export class Dialogue {
     const lay = this.layout(ctx, w, maxH);
     const { pad, h } = lay;
     // What was drawn, for tests: whose face, and the name over the words.
-    this.drawnLine = { face: lay.isFace ? line.who : null, name: lay.name, box: { x, y, w, h } };
+    this.drawnLine = { face: lay.isFace ? line.who : null, name: lay.name, box: { x, y, w, h },
+      fit: { px: lay.fitted.px, lines: lay.lines.length, textBottom: Math.ceil(lay.ty + lay.lines.length * lay.fitted.px * 1.35), maxH } };
     windowBox(ctx, x, y, w, h);
     if (lay.isFace) {
       ctx.fillStyle = '#1f2754'; ctx.fillRect(x + pad - 2, y + pad - 2, 100, 100);

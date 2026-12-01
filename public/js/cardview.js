@@ -161,8 +161,8 @@ const fontFor = (font) => ({
   h: font.h, lh: font.lh,
 });
 
-// Draw a string with fillRect. dyAt(x) lets a crooked line sit lower on one side, a word at a time.
-function drawText(g, font, s, x, y, scale, color, shadow, dyAt = null, record = null) {
+// Draw a string with fillRect, on one level baseline.
+function drawText(g, font, s, x, y, scale, color, shadow, record = null) {
   const str = prep(font, s);
   const words = [];
   let cx = 0, cur = null;
@@ -176,16 +176,13 @@ function drawText(g, font, s, x, y, scale, color, shadow, dyAt = null, record = 
   const pass = (col, ox, oy, rec) => {
     g.fillStyle = col;
     for (const w of words) {
-      const wEnd = w.glyphs[w.glyphs.length - 1];
-      const mid = (w.x0 + wEnd.x + wEnd.gl[0].length) / 2;
-      const dy = dyAt ? dyAt(mid * scale) : 0;
       for (const { gl, x: gx } of w.glyphs) {
         for (let r = 0; r < gl.length; r++) {
           const row = gl[r];
           for (let c = 0; c < row.length; c++) {
             if (row[c] !== '#') continue;
-            g.fillRect(x + (gx + c) * scale + ox, y + r * scale + dy + oy, scale, scale);
-            if (rec) for (let a = 0; a < scale; a++) for (let b2 = 0; b2 < scale; b2++) rec.push([x + (gx + c) * scale + ox + a, y + r * scale + dy + oy + b2]);
+            g.fillRect(x + (gx + c) * scale + ox, y + r * scale + oy, scale, scale);
+            if (rec) for (let a = 0; a < scale; a++) for (let b2 = 0; b2 < scale; b2++) rec.push([x + (gx + c) * scale + ox + a, y + r * scale + oy + b2]);
           }
         }
       }
@@ -502,21 +499,17 @@ function compose(state, opts = {}) {
     }
   }
 
-  // the line and the sign-off
+  // the line and the sign-off: always straight, even when the line was placed off the beat
+  // (state.card.crooked can still say 'line'; only the picture, finish and tape look crooked)
   if (lay.line) {
     const b = lay.line, c = cLine;
     const font = b.font.h === FONTS.tiny.h ? FONTS.tiny : FONTS.main;
-    const L = Math.min(...b.lines.map((l) => l.x)), W = Math.max(...b.lines.map((l) => l.x + l.w)) - L;
-    const ck = crooked('line');
-    for (const l of b.lines) {
-      const dyAt = ck ? (mx) => Math.round(((l.x + mx - L) / Math.max(1, W)) * 2) : null;
-      drawText(g, font, l.text, l.x + (ck ? 2 : 0), l.y, 1, c.main, c.shadow, dyAt);
-    }
+    for (const l of b.lines) drawText(g, font, l.text, l.x, l.y, 1, c.main, c.shadow);
   }
   if (lay.sign && !opts.noSign) {
     const b = lay.sign, c = cSign;
     const font = b.font.h === FONTS.tiny.h ? FONTS.tiny : FONTS.main;
-    for (const l of b.lines) drawText(g, l.font ? FONTS[l.font] : font, l.text, l.x, l.y, l.scale || b.scale, c.accent, c.shadow, null, opts.record);
+    for (const l of b.lines) drawText(g, l.font ? FONTS[l.font] : font, l.text, l.x, l.y, l.scale || b.scale, c.accent, c.shadow, opts.record);
   }
 
   // finish, on top; crooked: 2px off so it doesn't meet the edge
