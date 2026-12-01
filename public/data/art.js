@@ -1,7 +1,7 @@
 // The art. Owned by the designer. The engine reads, never edits.
 // 16-bit set: everything is rows of palette characters. Tiles and icons are 16x16; people are
 // SPRITE_W x SPRITE_H. '.' is transparent. A palette value may be any CSS colour.
-// The engine must only use these exports: TILE, SPRITE_W, SPRITE_H, PORTRAIT, PALETTE, TILES, JOBS, PEOPLE, sprite(), portrait(), BIG, ICONS.
+// The engine must only use these exports: TILE, SPRITE_W, SPRITE_H, PORTRAIT, PALETTE, TILES, JOBS, PEOPLE, sprite(), portrait(), BIG, ICONS, rider(), emptyChair(), RIDER_W, RIDER_H, PROPS.
 
 export const TILE = 16;
 
@@ -491,6 +491,77 @@ export function sprite(id, dir = 'down', frame = 0) {
   cache.set(k, rows);
   return rows;
 }
+
+// ---- the Office Chair Derby (1 Dec) ----
+// A rider on a rolling office chair, seen side-on, facing right. 24 wide by 29 tall, wheels on the bottom row.
+// id: any of JOBS, or 'intern'. frame 0: coasting, legs out in front. frame 1: the kick, one foot down on the floor behind.
+export const RIDER_W = 24, RIDER_H = 29;
+const rcache = new Map();
+export function rider(id, frame = 0) {
+  const k = `${id}/${frame ? 1 : 0}`;
+  if (rcache.has(k)) return rcache.get(k);
+  const C = CAST[id] || CAST.intern, pal = palOf(C);
+  const t = paint(RIDER_W, RIDER_H);
+  const CH = ['#7fa2ff', '#3b6fd6', '#27478f'], MT = ['#b9bccb', '#7d8196', '#4c5068'];
+  const lean = frame ? 1 : 0;   // the kick leans the rider forward a pixel
+  // chair back, behind the rider
+  t.r(3, 11, 5, 20, CH[1]); t.r(3, 11, 3, 20, CH[0]); t.r(5, 12, 5, 20, CH[2]); t.r(3, 11, 5, 11, CH[0]);
+  // the rider's head and body, straight from the walking sprite
+  const up = sprite(id, 'right', 0);
+  for (let y = 0; y < 20; y++) for (let x = 0; x < 16; x++) { const ch = up[y][x]; if (ch !== '.') t.p(x + 4 + lean, y, PALETTE[ch]); }
+  // seat
+  t.r(4, 21, 16, 22, CH[1]); t.r(4, 21, 16, 21, CH[0]); t.r(16, 21, 16, 22, CH[2]); t.r(4, 23, 16, 23, CH[2]);
+  // legs
+  if (!frame) {
+    t.r(10, 18, 20, 20, pal.j); t.r(10, 18, 20, 18, pal.J); t.r(10, 20, 20, 20, pal.q);
+    t.r(20, 16, 22, 20, pal.W); t.r(22, 17, 22, 20, pal.s); t.r(20, 20, 22, 20, pal.s);
+  } else {
+    t.r(10, 18, 19, 20, pal.j); t.r(10, 18, 19, 18, pal.J);
+  }
+  // post, base, wheels
+  t.r(10, 24, 11, 25, MT[1]); t.r(5, 26, 17, 26, MT[2]);
+  for (const x of [5, 10, 16]) { t.r(x, 27, x + 1, 28, INK); t.p(x, 27, MT[1]); }
+  // the kicking leg comes down in front of the chair, foot flat on the floor
+  if (frame) { t.r(17, 19, 19, 26, pal.j); t.r(17, 19, 17, 26, pal.J); t.r(19, 20, 19, 26, pal.q); t.r(17, 27, 22, 28, pal.W); t.r(17, 28, 22, 28, pal.s); }
+  const rows = t.ink().rows();
+  rcache.set(k, rows);
+  return rows;
+}
+// An empty chair, the same size, for the one waiting for you.
+export function emptyChair() {
+  const t = paint(RIDER_W, RIDER_H);
+  const CH = ['#7fa2ff', '#3b6fd6', '#27478f'], MT = ['#b9bccb', '#7d8196', '#4c5068'];
+  t.r(3, 11, 5, 20, CH[1]); t.r(3, 11, 3, 20, CH[0]); t.r(5, 12, 5, 20, CH[2]); t.r(3, 11, 5, 11, CH[0]);
+  t.r(4, 21, 16, 22, CH[1]); t.r(4, 21, 16, 21, CH[0]); t.r(16, 21, 16, 22, CH[2]); t.r(4, 23, 16, 23, CH[2]);
+  t.r(10, 24, 11, 25, MT[1]); t.r(5, 26, 17, 26, MT[2]);
+  for (const x of [5, 10, 16]) { t.r(x, 27, x + 1, 28, INK); t.p(x, 27, MT[1]); }
+  return t.ink().rows();
+}
+// Things in the way. Each is { w, h, rows }, standing on its bottom row.
+function mailCart() {
+  const t = paint(24, 22);
+  const M = ['#e6e8f0', '#b9bccb', '#7d8196', '#4c5068'], P = ['#fbf6ea', '#efe6d2', '#d9ccb2'];
+  t.r(2, 8, 21, 16, M[1]); t.r(2, 8, 21, 8, M[0]); t.r(2, 16, 21, 16, M[3]); t.r(21, 9, 21, 16, M[2]);
+  for (let x = 5; x <= 18; x += 4) t.r(x, 10, x, 15, M[2]);
+  t.r(1, 5, 2, 9, M[2]); t.r(0, 5, 2, 5, M[3]);   // the push handle
+  // the mail, sticking out of the top
+  t.r(4, 4, 9, 8, P[0]); t.r(4, 4, 9, 4, '#ffffff'); t.p(8, 5, '#d8383a').p(8, 6, '#d8383a'); t.r(5, 6, 7, 6, P[2]);
+  t.r(10, 2, 15, 8, '#f2c14e'); t.r(10, 2, 15, 2, '#ffe58a'); t.r(15, 3, 15, 8, '#b8862b'); t.r(11, 4, 13, 4, '#b8862b');
+  t.r(16, 5, 20, 8, P[1]); t.r(16, 5, 20, 5, P[0]); t.r(17, 7, 19, 7, '#3b6fd6');
+  t.r(3, 17, 3, 18, M[2]); t.r(20, 17, 20, 18, M[2]); t.r(3, 18, 20, 18, M[3]);
+  for (const x of [4, 18]) { t.r(x, 19, x + 1, 20, INK); t.p(x, 19, M[1]); }
+  return { w: 24, h: 22, rows: t.ink().rows() };
+}
+function wetFloor() {
+  const t = paint(16, 20);
+  const Y = ['#ffe58a', '#f2c14e', '#b8862b'];
+  for (let y = 2; y <= 17; y++) { const half = 1 + Math.floor((y - 2) * 5 / 15); t.r(8 - half, y, 7 + half, y, Y[1]); t.p(8 - half, y, Y[0]); t.p(7 + half, y, Y[2]); }
+  t.r(6, 1, 9, 2, Y[2]); t.r(7, 0, 8, 0, Y[2]);
+  t.r(7, 6, 8, 12, INK); t.r(7, 14, 8, 15, INK);   // a plain warning mark, no words
+  t.r(2, 18, 3, 18, Y[2]); t.r(12, 18, 13, 18, Y[2]);
+  return { w: 16, h: 20, rows: t.ink().rows() };
+}
+export const PROPS = { mailcart: mailCart(), wetfloor: wetFloor() };
 
 // Portraits: 32x32, shown when someone speaks. Returns PORTRAIT rows of PORTRAIT characters.
 const HAIRS = { artdirector: ['#d6f4fa', '#8fd6e6', '#56a5c0'], suit: ['#b9814f', '#7a4e2d', '#4f3019'], strategist: ['#55506a', '#2d2a3c', '#1a1826'], technologist: ['#c4a5f0', '#8d5bd1', '#5e3a99'], ceo: ['#5a4f80', '#2b2440', '#171228'], gotasec: ['#b9814f', '#7a4e2d', '#4f3019'], copywriter: ['#6b4a36', '#4a3426', '#2e1f16'],
@@ -1052,6 +1123,36 @@ function printerTile(left) {
   return t.ink().shade();
 }
 
+// Hallway wall pieces and the finish line.
+function posterTile() {
+  const t = wallBase();
+  t.box(3, 2, 12, 10, WOOD); t.r(4, 3, 11, 9, NAVYS[0]); t.e(7.5, 5.5, 2, 2, GOLD[1]); t.r(4, 8, 11, 9, LEAF[2]); t.pts([[5, 7], [6, 6], [9, 7], [10, 6]], LEAF[1]);
+  return t;
+}
+function doorTile(part) {
+  const t = wallBase();
+  const x0 = part === 'R' ? 0 : 2, x1 = part === 'L' ? 15 : 13;
+  t.r(x0, 1, x1, 15, WOOD[1]); t.r(x0, 1, x1, 1, WOOD[0]); if (part !== 'R') t.r(x0, 1, x0, 15, WOOD[0]); if (part !== 'L') t.r(x1, 1, x1, 15, WOOD[3]);
+  t.r(x0 + 2, 3, x1 - 2, 8, WOOD[2]); t.r(x0 + 2, 10, x1 - 2, 14, WOOD[2]);
+  if (part === 'L') { t.r(15, 1, 15, 15, WOOD[3]); t.r(12, 8, 13, 9, GOLD[1]); t.p(12, 8, GOLD[0]); }
+  else if (part === 'R') { t.r(2, 8, 3, 9, GOLD[1]); t.p(2, 8, GOLD[0]); }
+  else { t.r(10, 8, 11, 9, GOLD[1]); t.p(10, 8, GOLD[0]); }
+  return t;
+}
+function finishTile() {
+  const t = carpet(7);
+  for (let y = 0; y < 16; y += 4) for (let x = 4; x < 12; x += 4) { const on = ((x + y) / 4) % 2 === 0; t.r(x, y, x + 3, y + 3, on ? WHITE : INK); }
+  return t;
+}
+function cupIcon() {
+  const t = paint();
+  t.r(4, 2, 11, 3, GOLD[0]); t.r(4, 4, 11, 7, GOLD[1]); t.r(5, 8, 10, 8, GOLD[1]); t.r(6, 9, 9, 9, GOLD[2]); t.r(10, 3, 11, 7, GOLD[2]); t.r(5, 3, 5, 6, GOLD[0]);
+  t.pts([[2, 3], [3, 3], [2, 4], [2, 5], [3, 6]], GOLD[1]); t.pts([[12, 3], [13, 3], [13, 4], [13, 5], [12, 6]], GOLD[2]);
+  t.r(7, 10, 8, 11, GOLD[2]); t.r(5, 12, 10, 13, WOOD[2]); t.r(5, 12, 10, 12, WOOD[1]); t.r(4, 14, 11, 14, WOOD[3]);
+  t.p(7, 5, WHITE).p(8, 4, WHITE);
+  return t.ink();
+}
+
 // The catering cart: white cloth, a tray with one sandwich left on it, a coffee urn, two wheels.
 function cartTile() {
   const t = paint();
@@ -1088,6 +1189,7 @@ Object.assign(TILES, {
   lightL: lightTile(true).rows(), lightR: lightTile(false).rows(), paperroll: paperTile().rows(),
   printerL: printerTile(true).rows(), printerR: printerTile(false).rows(),
   cart: cartTile().rows(),
+  poster: posterTile().rows(), door: doorTile('one').rows(), doorL: doorTile('L').rows(), doorR: doorTile('R').rows(), finish: finishTile().rows(),
 });
 
 // ---- icons ----
@@ -1164,7 +1266,7 @@ function cutIcon() { const t = paint(); for (let i = 0; i < 13; i++) { t.p(14 - 
 Object.assign(ICONS, {
   star: starIcon().rows(), ribbon: ribbonIcon().rows(), dog: dogIcon().rows(), pop: popIcon().rows(), eyes: eyesIcon().rows(),
   crystal: crystalIcon().rows(), heart: heartIcon().rows(), note: noteIcon().rows(), snowflake: flakeIcon().rows(), invite: inviteIcon().rows(),
-  storm: stormIcon().rows(), cut: cutIcon().rows(), arrow: arrowIcon().rows(), clock: clockIcon().rows(),
+  storm: stormIcon().rows(), cut: cutIcon().rows(), arrow: arrowIcon().rows(), clock: clockIcon().rows(), cup: cupIcon().rows(),
 });
 
 // ---- bosses ----

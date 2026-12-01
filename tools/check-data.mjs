@@ -72,5 +72,15 @@ for (const i of IDEAS) for (const [a, v] of Object.entries(i.tags)) if (!AXES[a]
 }
 { const hold = BOARD.npcs.find((n) => n.id === 'hold'); const on = new Set(); if (hold) for (let i = 0; i < hold.loop.length; i++) { let [x, y] = hold.loop[i]; const [tx, ty] = hold.loop[(i + 1) % hold.loop.length]; while (x !== tx || y !== ty) { on.add(x + ',' + y); x += Math.sign(tx - x); y += Math.sign(ty - y); } }
   for (const k of ['2,5', '8,5']) if (!on.has(k)) fail('the Hold does not pass the way in at ' + k); }
+{ const { DERBY } = await import('../public/data/derby.js'); const D = COPY.derby;
+  for (const k of ['name', 'ask', 'yes', 'no', 'count', 'win', 'lose']) if (!D || !D[k]) fail('no derby copy ' + k);
+  if (!ART.ICONS.cup || !COPY.loot.cup) fail('no cup');
+  for (const id of [...ART.JOBS, 'intern']) for (const f of [0, 1]) rowsOk(ART.rider(id, f), ART.RIDER_W, ART.RIDER_H, `rider ${id} ${f}`);
+  rowsOk(ART.emptyChair(), ART.RIDER_W, ART.RIDER_H, 'empty chair');
+  for (const [id, p] of Object.entries(ART.PROPS)) rowsOk(p.rows, p.w, p.h, 'prop ' + id);
+  for (const t of [...DERBY.wall, ...DERBY.floor, ...DERBY.finishWall, DERBY.finishTile, DERBY.startWall.tile]) if (!ART.TILES[t]) fail('derby: no tile ' + t);
+  let last = null; for (const o of DERBY.obstacles) { if (!ART.PROPS[o.prop]) fail('derby: no prop ' + o.prop); if (o.lane < 0 || o.lane >= DERBY.lanes) fail('derby: bad lane');
+    if (o.x < DERBY.startX + 160 || o.x > DERBY.length - 120) fail('derby: obstacle too near an end at ' + o.x); if (last !== null && o.x - last < 150) fail('derby: obstacles too close at ' + o.x); last = o.x; }
+  if (STUDIO.things.find((t) => t.kind === 'exit').to !== 'derby') fail('the studio should lead to the derby'); }
 console.log(bad ? `${bad} problems` : `data ok: ${open} walkable tiles, ${IDEAS.length} ideas, ${TOTAL_STEPS} steps`);
 process.exit(bad ? 1 : 0);

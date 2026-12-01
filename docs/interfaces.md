@@ -42,3 +42,12 @@ A scene is an object with `name`, and any of: `enter()`, `exit()`, `update(dt, n
 
 ## Checks everyone runs
 `node --check` on your files, `node tools/check-data.mjs`, your own logic tests, and a Playwright run at 390x740 with touch (serve `public/` on your own port: A 8765, B 8766, C 8767). No page or console errors. Look at your screenshots.
+
+## The Office Chair Derby (1 Dec)
+- Data: `public/data/derby.js` (`DERBY`), words in `COPY.derby`, art `ART.rider()`, `ART.emptyChair()`, `ART.PROPS`, hallway tiles. The studio's elevator has `to: 'derby'`.
+- Scene: `public/js/derby.js`, `new DerbyScene(game, after)`, name `'derby'`. Steps: `arrive` -> `ask` (dialogue with NOT NOW / RACE) -> `sit` -> `name` -> `count` (one `COPY.derby.count` entry per beat, GO on the last) -> `race` -> `finish` -> `result` -> `done`. `after(how)` runs with `'declined' | 'win' | 'lose'`.
+- Rules: `public/js/logic-derby.js`, pure (node-testable): `createRace`, `kick` (judged like a fight's timed hit: nearest beat, `PERFECT_WINDOW`, one kick per beat, nothing within `minGap` beats of the last kick), `changeLane`, `step`, `internPace`, `simulate` (bots for tests and tuning). Positions are hallway px at the toe of each chair. Tests: `test/derby.test.mjs`.
+- main.js: `game.ride('derby')` -> `game.startDerby()`: once per run (`game.derbyDone`); always goes on to `goRoom('boardroom')`. The race plays `DERBY.song`; the scene sets the song back to `'walk'` before the boardroom. `?skip=derby`: party gathered, Concept and Construction done, in the hallway.
+- Input: tap anywhere = kick (judged at touch-down; a touch counts once it lifts or has stayed still 90 ms, so a swipe never kicks), vertical swipe anywhere = lane, space/enter = kick, up/down (W/S) = lane.
+- Win: `'cup'` goes into `state.loot` (the link carries it like any loot). The card places up to five stickers (`MAX_LOOT` in logic-card.js); the fifth goes on the left edge. Four or fewer draw exactly as before.
+- Test hooks: `__game.derby` (phase, `you`/`intern` positions and speeds, lane, obstacles, kicks, crashes, winner, margin, chevron, panel rects), `__game.derbyDone`, `__game.debug.startDerby()`, `__game.debug.derbyForce('win' | 'lose')` (mid-race). Playwright: `tools/e2e-derby.py`, shared player in `tools/e2e_derby.py`.

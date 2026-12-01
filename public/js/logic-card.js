@@ -38,7 +38,7 @@ export function readCard(state, icons = null) {
   const tweaks = Object.keys(CARD.tweaks).filter((t) => arr(c.tweaks).includes(t));
   const crooked = steps.filter((t) => arr(c.crooked).includes(t));
   const seen = new Set();
-  const loot = arr(s.loot).filter((id) => typeof id === 'string' && !seen.has(id) && seen.add(id) && (!icons || icons[id])).slice(0, 4);
+  const loot = arr(s.loot).filter((id) => typeof id === 'string' && !seen.has(id) && seen.add(id) && (!icons || icons[id])).slice(0, MAX_LOOT);
   const party = arr(s.party).filter((j) => typeof j === 'string').slice(0, 4);
   const agency = typeof s.agency === 'string' ? cleanAgency(s.agency) : null;
   return {
@@ -255,6 +255,8 @@ export function textColours(bgRgb, era, pal) {
 // Everything is in card pixels (160 x 112).
 export const M = { side: 8, top: 8, bottom: 6, gapPic: 4, gapText: 4, gapLegal: 2 };
 export const STICKER = 16, DOG = 32;
+// A run can collect five loot (four chests and the derby's cup); every one gets a sticker.
+export const MAX_LOOT = 5;
 
 const overlapsY = (o, y0, y1) => o.y < y1 && o.y + o.h > y0;
 const overlaps = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
@@ -321,8 +323,10 @@ export function placeStickers({ loot = 0, dog = false, tape = false, bottom = CA
     r: dogUp !== null ? { x: CARD_W - STICKER - 3, y: bottom - STICKER } : { x: CARD_W - STICKER - 2, y: bottom - DOG - STICKER - 2 },
   };
   corners.tm = { x: 44, y: 2 }; // top edge, left of centre (when the dog has the top right)
-  const order = !dog ? ['tl', 'tr', 'bl', 'br'] : dogUp === null ? ['tl', 'tr', 'bl', 'r'] : ['tl', 'bl', 'br', 'tm'];
-  for (let i = 0; i < loot; i++) {
+  // a fifth: the left edge, halfway between the top and bottom left corners
+  corners.l = { x: 2, y: Math.round((3 + bottom - STICKER) / 2) };
+  const order = !dog ? ['tl', 'tr', 'bl', 'br', 'l'] : dogUp === null ? ['tl', 'tr', 'bl', 'r', 'l'] : ['tl', 'bl', 'br', 'tm', 'l'];
+  for (let i = 0; i < Math.min(loot, order.length); i++) {
     const c = corners[order[i]];
     out.stickers.push({ kind: 'sticker', slot: order[i], x: c.x, y: c.y, w: STICKER, h: STICKER });
   }

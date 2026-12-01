@@ -427,6 +427,15 @@ with sync_playwright() as p:
         check(wait_safe(r.ev, 10, 1), 'skip run: a clear moment to reach the elevator')
         r.tap_tile(10, 1)
         if to == 'ending': return r.wait("__game.scene === 'ending' && !__game.transitioning", 12)
+        if to == 'boardroom':
+            # the hallway first: the Intern asks for a race; skipping everything optional, NOT NOW
+            check(r.wait("__game.scene === 'derby' && __game.dialogue.choosing && !__game.transitioning", 12), 'skip run: the hallway, the Intern asks')
+            page.wait_for_timeout(300)
+            no = [q for q in r.ev('__game.buttons()') if q['id'] == 'choice:no'][0]
+            r.tap(no['x'] + no['w'] / 2, no['y'] + no['h'] / 2)
+            ok_ = r.wait("__game.roomId === 'boardroom' && __game.scene === 'room' && !__game.transitioning", 12)
+            check(ok_ and 'cup' not in r.ev('__game.state.loot') and r.ev('__game.derbyDone'), 'skip run: NOT NOW, on to the boardroom, no cup')
+            return ok_
         return r.wait("__game.roomId === '%s' && __game.scene === 'room' && !__game.transitioning" % to, 12)
     check(ride('studio'), 'skip run: up to the studio')
     check(wait_safe(r.ev, 5, 7), 'skip run: a clear moment to reach the table')

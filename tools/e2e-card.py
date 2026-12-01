@@ -97,7 +97,15 @@ async () => {
   for (const t of Object.keys(CARD.tweaks)) for (const b of CARD.bg) add(`tweak ${t} on ${b.id}`, { tweaks: [t], bg: b.id, key: longest[0], line: longest[1] });
   for (const c of CARD.steps) add(`crooked ${c}`, { crooked: [c], bg: 'paper', finish: 'ribbon' });
   add('everything crooked', { crooked: CARD.steps.slice(), bg: 'candy', pic: 'tree' });
-  for (let n = 0; n <= 4; n++) add(`loot x${n}`, { loot: ['snowflake', 'invite', 'ribbon', 'star'].slice(0, n), bg: 'night' });
+  for (let n = 0; n <= 5; n++) add(`loot x${n}`, { loot: ['snowflake', 'invite', 'ribbon', 'star', 'cup'].slice(0, n), bg: 'night' });
+  // Five loot: every chest and the derby's cup. With and without the dog, every bg, the worst cases.
+  const FIVE = ['snowflake', 'invite', 'ribbon', 'star', 'cup'];
+  for (const b of CARD.bg) for (const p of CARD.pic) add(`5 loot ${b.id} ${p.id}`, { loot: FIVE, bg: b.id, pic: p.id, key: longest[0], line: longest[1] });
+  for (const b of CARD.bg) for (const p of CARD.pic) add(`5 loot + dog ${b.id} ${p.id}`, { loot: FIVE, tweaks: ['dog'], bg: b.id, pic: p.id, key: longest[0], line: longest[1] });
+  add('5 loot + dog + legal, long name', { loot: FIVE, tweaks: ['dog', 'legal'], agency: 'The Very Long Name Agcy', key: longest[0], line: longest[1] });
+  add('5 loot + crooked bg (tape)', { loot: FIVE, crooked: ['bg'], bg: 'night', finish: 'lights' });
+  for (const p of CARD.pic) add(`WORST ${p.id}: all tweaks, all crooked, 5 loot, long name, longest line`, { tweaks: Object.keys(CARD.tweaks), crooked: CARD.steps.slice(), pic: p.id, bg: 'candy', agency: 'SUPERCALIFRAGILISTICEX', key: longest[0], line: longest[1], loot: FIVE });
+  add('EXTREME 5 loot candy storm ribbon, all tweaks, all crooked, long name (dog climbs)', { tweaks: Object.keys(CARD.tweaks), crooked: CARD.steps.slice(), pic: 'storm', bg: 'candy', finish: 'ribbon', agency: 'The Very Long Name Agcy', key: 'funny/us', line: 2, loot: FIVE });
   add('no agency', { agency: null });
   add('long agency, spaces', { agency: 'The Very Long Name Agcy' });
   add('long agency, one word', { agency: 'SUPERCALIFRAGILISTICEX' });

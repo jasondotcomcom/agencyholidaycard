@@ -4,6 +4,7 @@ import json, os, sys, time
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from e2e_dodge import wait_safe
+from e2e_derby import Player
 
 URL = os.environ.get('AHC_URL', 'http://localhost:8765/')
 SHOTS = os.path.join(os.path.dirname(__file__), '..', 'shots')
@@ -357,10 +358,25 @@ with sync_playwright() as p:
     page.wait_for_timeout(500)
     shot('12-studio-lights-out')
 
-    # Elevator to the boardroom (dodging him again).
+    # Elevator to the hallway (dodging him again): the Office Chair Derby. Race it, by touch.
     check(wait_safe(ev, 10, 1), 'a clear moment to reach the elevator')
     x, y = tile_css(10, 1); tap(x, y)
-    check(wait("__game.roomId === 'boardroom' && __game.scene === 'room' && !__game.transitioning", 10), 'elevator rides to the boardroom')
+    check(wait("__game.scene === 'derby' && __game.dialogue.choosing && !__game.transitioning", 10), 'elevator rides to the hallway: the Intern asks')
+    page.wait_for_timeout(700)
+    shot('12b-derby-ask')
+    yes = [q for q in ev('__game.buttons()') if q['id'] == 'choice:yes'][0]
+    tap(yes['x'] + yes['w'] / 2, yes['y'] + yes['h'] / 2)
+    check(wait("__game.derby && __game.derby.phase === 'count'", 12), 'derby: the name, then the count')
+    Player(page, cdp).race('steady', seed=11, miss=(5,), max_s=50)
+    d = ev('__game.derby')
+    check(d and d['winner'] in ('you', 'intern'), 'derby: the race finishes (%s by %spx)' % (d and d['winner'], d and d['margin'] and round(d['margin'])))
+    derby_won = d and d['winner'] == 'you'
+    check(wait("__game.derby && __game.derby.phase === 'result'", 6), 'derby: the Intern has his say')
+    page.wait_for_timeout(500)
+    shot('12c-derby-result')
+    clear_dialogue()
+    check(wait("__game.roomId === 'boardroom' && __game.scene === 'room' && !__game.transitioning", 10), 'on to the boardroom')
+    check(('cup' in ev('__game.state.loot')) == bool(derby_won), 'the cup only if the race was won (%s)' % ev('__game.state.loot'))
     page.wait_for_timeout(400)
     shot('13-boardroom')
     x, y = tile_css(10, 1); tap(x, y)
@@ -670,7 +686,7 @@ with sync_playwright() as p:
         dctx.close()
 
     # Skips.
-    for q, want in [('?skip=studio', 'room'), ('?skip=boardroom', 'room'), ('?skip=ending', 'ending'), ('?skip=card', 'card')]:
+    for q, want in [('?skip=studio', 'room'), ('?skip=derby', 'derby'), ('?skip=boardroom', 'room'), ('?skip=ending', 'ending'), ('?skip=card', 'card')]:
         pg = newpage(q)
         check(pg.evaluate('__game.scene') == want, '%s -> %s' % (q, want))
         pg.close()
@@ -682,6 +698,24 @@ with sync_playwright() as p:
     check(pg.evaluate("__game.sceneObj.phase") == 'aim' and pg.evaluate('__game.sceneObj.sel') == 1, 'keyboard: right + enter picks the second move')
     pg.keyboard.press('Space'); pg.wait_for_timeout(100)
     check(pg.evaluate("__game.sceneObj.phase") == 'result', 'keyboard: space lands it')
+    pg.close()
+    # Keyboard in the derby: enter takes RACE (focus starts there), up/down change lane, space kicks.
+    pg = newpage('?skip=derby')
+    pwait(pg, '__game.dialogue.choosing', 8); pg.wait_for_timeout(300)
+    check(pg.evaluate('__game.state.cons.construction') and pg.evaluate('__game.derby.phase') == 'ask', '?skip=derby: the hallway, Construction done')
+    pg.keyboard.press('ArrowLeft'); pg.keyboard.press('ArrowRight'); pg.keyboard.press('Enter')
+    check(pwait(pg, "__game.derby.phase === 'race'", 12), 'keyboard: enter races')
+    pg.keyboard.press('ArrowUp'); pg.wait_for_timeout(50)
+    l0 = pg.evaluate('__game.derby.you.lane')
+    pg.keyboard.press('KeyS'); pg.wait_for_timeout(50)
+    check(l0 == 0 and pg.evaluate('__game.derby.you.lane') == 1, 'keyboard: up / S change lane')
+    pg.wait_for_timeout(300); pg.keyboard.press('Space'); pg.wait_for_timeout(100)
+    check(len(pg.evaluate('__game.derby.kicks')) == 1, 'keyboard: space kicks')
+    pg.evaluate("__game.debug.derbyForce('lose')")
+    check(pwait(pg, "__game.derby && __game.derby.phase === 'result'", 8), 'keyboard: forced lose, he speaks')
+    for _ in range(6):
+        pg.keyboard.press('Enter'); pg.wait_for_timeout(200)
+    check(pwait(pg, "__game.roomId === 'boardroom' && __game.scene === 'room'", 6) and 'cup' not in pg.evaluate('__game.state.loot'), 'keyboard: on to the boardroom, no cup')
     pg.close()
     b.close()
 

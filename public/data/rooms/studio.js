@@ -58,7 +58,7 @@ export const ROOM = {
     // A clock icon (ICONS.clock) bobs over it until Construction is done. Using it starts Construction (a scene, not a turn battle).
     // The clock on the wall is only decoration now.
     { id: 'deadline', kind: 'boss', tiles: [[4, 7], [5, 7], [6, 7]], scene: 'construct', intro: 'construction.intro', won: 'construction', marker: 'clock' },
-    { id: 'elevator', kind: 'exit', tiles: [[10, 1]], openTile: 'elevatorOpen', marker: 'arrow', copy: 'elevator2', needs: 'construction', to: 'boardroom' },
+    { id: 'elevator', kind: 'exit', tiles: [[10, 1]], openTile: 'elevatorOpen', marker: 'arrow', copy: 'elevator2', needs: 'construction', to: 'derby' },   // the hallway (data/derby.js), which always leads on to the boardroom
   ],
   // People who stand in one place. Solid. Tap or use one to talk: their portrait (ART.portrait(id)),
   // their name COPY.people[id].name and their lines COPY.people[id].line. They never join and never move.

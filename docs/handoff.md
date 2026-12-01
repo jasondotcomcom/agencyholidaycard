@@ -41,11 +41,12 @@ Jason let "Redline" and "One More Round" land without tapping and the game said 
 ### 2c. Card lines: he asked "are there only three lines the card could be?"
 There are twelve; each run offers the three that match your brainstorm taste. If three feels thin to him, options are more lines per taste or letting him flip through more in Construction. Ask before building.
 
-### 3. The Office Chair Derby (approved: "I want it in")
-Our chocobo race. In the hallway between the studio and the boardroom, the Intern challenges you to a rolling-chair race. Tap on the beat to kick off the floor, swipe to dodge the mail cart and the wet floor sign. About thirty seconds, optional, nobody can lose anything. Winning puts a small trophy sticker on the card. It should feel silly and physical and use the beat like everything else in the game.
-- Needs: a hallway scene (side-on, scrolling), seated-on-a-chair sprites for the leader and the Intern, obstacles, a trophy icon and sticker, a result beat, and a way to skip.
-- Every word in it is new and must be settled with Jason first: the Intern's challenge, the yes/no choice, win and lose lines, the loot line.
-- About a day and a half. A fresh agent should play it at phone size before Jason does.
+### 3. The Office Chair Derby (FIRST PLAYABLE on the test address, 30 Nov; not yet played by Jason)
+The studio elevator now opens onto a dark hallway (`to: 'derby'`). The Intern asks; NOT NOW goes on to the boardroom, RACE runs the race. Design spec and tuning numbers: `public/data/derby.js`. Scene `public/js/derby.js`, rules `public/js/logic-derby.js`, tests `test/derby.test.mjs`, playthrough `tools/e2e-derby.py`. `?skip=derby` lands in the hallway. A win adds `cup` to the loot (HALLWAY CUP) and the card now holds five stickers.
+- Words, all approved 30 Nov: "Nobody's watching the printer. Race you to the boardroom." / RACE / NOT NOW / OFFICE CHAIR DERBY / 3, 2, 1, GO / "You win. Say I let you." / "I win. This goes on my resume." / "Obtained: HALLWAY CUP." Jason agreed to no skip button mid-race and to the Intern being in both the studio and the hallway.
+- What a fresh playtester said: it works and reads well for ten seconds, then feels flat. Every race ends in a near tie, so winning doesn't feel earned and mashing feels about as good as careful play; nothing teaches the swipe beyond one small chevron; fast tapping at the finish can skip the Intern's result line.
+- Fix round in progress when this was written: let skill show in the margin (less rubber band), a chevron for every obstacle, a short tap guard so the result line can't be skipped. If `main` has no commit mentioning those, it didn't land.
+- Known and accepted for now: at 148 bpm random mashing lands a lot of PERFECTs. Options if Jason minds: a tighter window for the race, or race to the walking tune.
 
 ### 4. After that
 - Link previews in Slack, iMessage and email reading "Happy holidays from Acme". Needs the card's code moved out of the `#` part of the link and a small Vercel function. About half a day.

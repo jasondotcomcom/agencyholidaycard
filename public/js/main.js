@@ -21,6 +21,7 @@ import { EndingScene } from './ending.js';
 import { consShown } from './card.js';
 import { ConstructScene } from './construct.js';
 import { CardScene } from './cardscene.js';
+import { DerbyScene } from './derby.js';
 
 const FIGHTS = { concept: ConceptFight, committee: CommitteeFight };
 // Any other ENEMIES id is a side fight (gotasec, followup, hold...).
@@ -75,10 +76,18 @@ const game = {
     this.roomId = id;
     this.transition(() => this.setScene(this.room));
   },
-  // An exit's `to`: the next room, or the ending.
+  // An exit's `to`: the next room, the hallway (the derby), or the ending.
   ride(to) {
     if (to === 'ending') this.startEnding();
+    else if (to === 'derby') this.startDerby();
     else this.goRoom(to);
+  },
+  // The Office Chair Derby, in the hallway. Once per run; from it you always go on to the boardroom.
+  derbyDone: false,
+  startDerby() {
+    if (this.derbyDone) { this.goRoom('boardroom'); return; }
+    this.roomId = 'derby';
+    this.transition(() => this.setScene(new DerbyScene(this, () => this.goRoom('boardroom'))));
   },
   startEnding() { this.transition(() => this.setScene(new EndingScene(this))); },
   returnToRoom() { this.transition(() => this.setScene(this.room)); },
@@ -225,6 +234,8 @@ if (linked) {
   game.startRoom();
 } else if (skip === 'studio') {
   preset(1); game.goRoom('studio');
+} else if (skip === 'derby') {
+  preset(2); game.startDerby();
 } else if (skip === 'boardroom') {
   preset(2); game.goRoom('boardroom');
 } else if (skip === 'ending') {
@@ -252,6 +263,9 @@ window.__game = {
   layout: () => screen.L,
   buttons: () => ui.buttons.map((b) => ({ ...b })),
   get roomId() { return game.roomId; },
+  // The derby, while it's on: phase, both riders, lanes, obstacles, result (see DerbyScene.debugInfo).
+  get derby() { return game.scene && game.scene.name === 'derby' ? game.scene.debugInfo() : null; },
+  get derbyDone() { return game.derbyDone; },
   consShown,
   exitOpen: () => { const r = game.room; const t = r && r.room.things.find((q) => q.kind === 'exit'); return !!(t && r.isOpen(t)); },
   exitAnnounced: () => { const r = game.room; return !!(r && r.announced && r.announced.has('elevator')); },
@@ -261,6 +275,9 @@ window.__game = {
     startFight(id) { game.startFight(id); },
     goRoom(id) { game.goRoom(id); },
     startEnding() { game.startEnding(); },
+    startDerby() { game.startDerby(); },
+    // Mid-race: put the riders a moment from the line so 'win' or 'lose' happens now.
+    derbyForce(kind = 'win') { const s = game.scene; return !!(s && s.name === 'derby' && s.force(kind)); },
     // Win the Concept fight without playing it (whatever shape fight-concept.js is in).
     winConcept() {
       const st = game.state;

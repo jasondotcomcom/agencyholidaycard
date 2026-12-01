@@ -16,6 +16,7 @@ import * as ART from '../public/data/art.js';
 let pass = 0, fail = 0;
 const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL', msg); } };
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const LOOT4 = ['snowflake', 'invite', 'ribbon', 'star'], LOOT5 = [...LOOT4, 'cup'];
 
 const fullState = (o = {}) => {
   const s = createState({ axes: AXES });
@@ -192,6 +193,21 @@ ok(eq(fromLink(toLink(createState({ axes: AXES }))), createState({ axes: AXES })
   const rb = safeBox(null, ribbon);
   ok(rb.l >= 22 && rb.t >= 14, 'safe box keeps clear of a ribbon finish');
   ok(safeBox(null, ribbon, { finDx: 2, finDy: 2 }).l >= 24, 'crooked finish moves the box with it');
+  for (const dog of [false, true]) for (const dogUp of dog ? [null, 3] : [null]) {
+    const five = placeStickers({ loot: 5, dog, tape: true, dogUp });
+    const all = [...five.stickers, ...(five.dog ? [five.dog] : [])];
+    ok(five.stickers.length === 5, `five stickers placed (dog ${dog}, dogUp ${dogUp})`);
+    ok(all.every((a, i) => all.every((b, j) => i === j || !(a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y))), `five stickers and the dog never overlap (dog ${dog}, dogUp ${dogUp})`);
+    ok(all.every((s) => s.x >= 0 && s.y >= 0 && s.x + s.w <= CARD_W && s.y + s.h <= CARD_H), `five stickers stay on the card (dog ${dog}, dogUp ${dogUp})`);
+    // the first four go exactly where they always did (old links draw as before)
+    ok(eq(five.stickers.slice(0, 4), placeStickers({ loot: 4, dog, tape: true, dogUp }).stickers), `the first four stickers don't move when a fifth arrives (dog ${dog}, dogUp ${dogUp})`);
+  }
+  ok(readCard({ loot: [...LOOT5, 'snowflake'] }, ART.ICONS).loot.length === 5, 'readCard keeps five loot');
+  { const s = fullState({ loot: LOOT5.slice() }); ok(eq(fromLink(toLink(s)).loot, LOOT5), 'five loot survive the link'); }
+  // An old link with four or fewer loot lays out exactly as it did (same stickers, same everything).
+  ok(eq(placeStickers({ loot: 4, dog: false }).stickers.map((s) => s.slot), ['tl', 'tr', 'bl', 'br']), 'four loot: the four corners, as before');
+  ok(eq(placeStickers({ loot: 4, dog: true }).stickers.map((s) => s.slot), ['tl', 'tr', 'bl', 'r']), 'four loot + dog: as before');
+  ok(eq(placeStickers({ loot: 4, dog: true, dogUp: 3 }).stickers.map((s) => s.slot), ['tl', 'bl', 'br', 'tm']), 'four loot + dog up: as before');
   const st = placeStickers({ loot: 4, dog: true, tape: true });
   ok(st.stickers.length === 4 && st.dog && st.tape, 'stickers, dog and tape all placed');
   ok([...st.stickers, st.dog].every((s) => s.x >= 0 && s.y >= 0 && s.x + s.w <= CARD_W && s.y + s.h <= CARD_H), 'stuck-on things stay on the card');
@@ -200,10 +216,11 @@ ok(eq(fromLink(toLink(createState({ axes: AXES }))), createState({ axes: AXES })
   let n = 0, bad = [];
   const lineKeys = Object.keys(CARD.lines);
   const tweakSets = [[], ['dog'], ['legal'], ['logo'], ['pop'], Object.keys(CARD.tweaks)];
-  for (const bg of CARD.bg) for (const pic of CARD.pic) for (const fin of CARD.finish) for (const key of lineKeys) for (let li = 0; li < 3; li++) for (const tw of tweakSets) {
+  // Four loot (every chest) and five (every chest and the derby's cup), with and without the dog.
+  for (const bg of CARD.bg) for (const pic of CARD.pic) for (const fin of CARD.finish) for (const key of lineKeys) for (let li = 0; li < 3; li++) for (const tw of tweakSets) for (const loot of [LOOT4, LOOT5]) {
     for (const agency of [null, COPY.card.fromDefault, 'SUPERCALIFRAGILISTICEX', 'The Very Long Name Agcy']) {
       const [tone, about] = key.split('/');
-      const s = fullState({ agency });
+      const s = fullState({ agency, loot: loot.slice() });
       s.taste = { tone: { funny: tone === 'funny' ? 1 : 0, sincere: tone === 'sincere' ? 1 : 0 }, about: { us: about === 'us' ? 1 : 0, them: about === 'them' ? 1 : 0 }, era: { nostalgic: 1, modern: 0 }, volume: { loud: 0, quiet: 1 } };
       s.card = { bg: bg.id, pic: pic.id, finish: fin.id, line: li, crooked: tw.length > 3 ? CARD.steps.slice() : [], tweaks: tw };
       const { lay } = cardLayout(s);
@@ -214,7 +231,8 @@ ok(eq(fromLink(toLink(createState({ axes: AXES }))), createState({ axes: AXES })
         if (at.score >= 10) p.push('starburst has nowhere clear to go (score ' + at.score + ')');
       }
       if (lay.legal && lay.stuck.dog && lay.stuck.dog.y + lay.stuck.dog.h > lay.legal.top - 4) p.push('dog within 4px of the fine print');
-      if (p.length || !lay.pic) bad.push(`${bg.id}/${pic.id}/${fin.id}/${key}#${li}/${tw.join('+')}/${agency}: ${p.join('; ') || 'no picture'}`);
+      if (lay.stuck.stickers.length !== loot.length) p.push(`${lay.stuck.stickers.length} of ${loot.length} stickers placed`);
+      if (p.length || !lay.pic) bad.push(`${bg.id}/${pic.id}/${fin.id}/${key}#${li}/${tw.join('+')}/${agency}/loot${loot.length}: ${p.join('; ') || 'no picture'}`);
     }
   }
   if (bad.length) { console.log(bad.join("\n")); console.log(bad.length + " bad"); const by = {}; for (const b of bad) { const k = b.split("/").slice(0, 3).join("/") + " " + b.split("/")[5]; by[k] = (by[k] || 0) + 1; } console.log(by); }

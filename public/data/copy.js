@@ -57,7 +57,7 @@ export const COPY = {
   elevator2: ['The elevator. It won\'t leave without a card.'],
   elevator3: ['The elevator. Nobody leaves until everyone agrees.'],
   chest: 'Obtained: {loot}.',
-  loot: { snowflake: 'CLIP ART SNOWFLAKE', invite: 'CALENDAR INVITE', ribbon: 'LEFTOVER RIBBON', star: 'GOLD STAR' },
+  loot: { snowflake: 'CLIP ART SNOWFLAKE', invite: 'CALENDAR INVITE', ribbon: 'LEFTOVER RIBBON', star: 'GOLD STAR', cup: 'HALLWAY CUP' },
 
   gotasec: {
     open: 'Got a sec?',
@@ -92,6 +92,16 @@ export const COPY = {
     open: 'HOLD: 30 MIN.',
     win: 'Declined.',
     timeout: 'It ran over. Of course it did.',
+  },
+
+  // ---- the Office Chair Derby, in the hallway between the studio and the boardroom. All approved 30 Nov. ----
+  derby: {
+    name: 'OFFICE CHAIR DERBY',
+    ask: [{ who: 'intern', text: 'Nobody\'s watching the printer. Race you to the boardroom.' }],
+    yes: 'RACE', no: 'NOT NOW',
+    count: ['3', '2', '1', 'GO'],
+    win: [{ who: 'intern', text: 'You win. Say I let you.' }],        // you won
+    lose: [{ who: 'intern', text: 'I win. This goes on my resume.' }],   // he won
   },
 
   boss: {
