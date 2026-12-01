@@ -58,6 +58,7 @@ The game says what to do. When the team walks into the bullpen the Strategist do
 - A room is one screen, 12 tiles wide by 10 tall (192 by 160), no scrolling.
 - Phone first, portrait, 390 wide. The room sits at the top at a whole-number scale with crisp pixels. Everything below it is the panel: dialogue, battle commands, the card taking shape.
 - All art is rows of palette characters in `public/data/art.js`. No image files.
+- Every floor has its own colours, so you know you've gone somewhere: the bullpen is blue-grey carpet and cream walls, the studio sand and mint, the boardroom plum and walnut.
 - After Construction the office lights go down and the holiday lights come on. That is the mid-game moment.
 
 ## Sound

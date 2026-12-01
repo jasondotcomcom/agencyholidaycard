@@ -71,6 +71,8 @@ Jason's wife tried it: she couldn't follow the gathering, tried to pick Got-a-se
 - 1 Dec, Jason: the Three Cons under the room should be written greyed out until earned, filling in as the Strategist names them. Built and live: slots are empty until his line "Concept. Construction. Consensus.", each name writes in grey as its word is typed, and earning one turns it gold.
 - 1 Dec, Jason: END THE BRAINSTORM could read as if you were already in the fight. Now BRAVE THE BRAINSTORM (his word; he also offered BATTLE). The Strategist's "Concept first. Go end that brainstorm." is unchanged; he was asked whether to change it too.
 - Still open from the non-gamer playtest: tapping the wandering Got-a-sec often misses.
+- 1 Dec, Jason: the second floor looked too much like the first. Each floor now has its own colours (`ART.ROOM_SKINS`, tiles named `<tile>@studio` / `<tile>@board` in the room legends): the bullpen keeps blue-grey carpet and cream walls, the studio is sand and mint, the boardroom plum and walnut. The hallway still uses the bullpen's.
+- 1 Dec, Jason: the Technologist's two moves come to the same thing (skip a turn vs block the next move). Proposed: Headphones On makes the party's next two hits PERFECT whatever the timing; its line under the button would change. Waiting on his yes and the wording. If it changes, the "Technologist: Headphones On!" auto-block note in 2b goes away.
 
 ### 4. After that
 - Link previews in Slack, iMessage and email reading "Happy holidays from Acme". Needs the card's code moved out of the `#` part of the link and a small Vercel function. About half a day.

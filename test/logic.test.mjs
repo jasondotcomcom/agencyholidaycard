@@ -303,7 +303,7 @@ const near = (a, b, e = 1e-9) => Math.abs(a - b) <= e;
   const dl = STUDIO.things.find((t) => t.id === 'deadline');
   ok(dl.kind === 'boss' && dl.scene === 'construct' && dl.marker === 'clock' && JSON.stringify(dl.tiles) === '[[4,7],[5,7],[6,7]]', 'studio: the Deadline is the work table');
   ok(!STUDIO.things.some((t) => t.tiles.some(([x, y]) => x === 4 && y === 1)), 'studio: the wall tile at (4,1) is not a thing');
-  ok(STUDIO.legend[STUDIO.map[1][4]].tile === 'wall', 'studio: (4,1) is plain wall, no clock tile');
+  ok(STUDIO.legend[STUDIO.map[1][4]].tile.split('@')[0] === 'wall', 'studio: (4,1) is plain wall, no clock tile');
   const p1 = approach(STUDIO.w, STUDIO.h, solidIn(STUDIO), [STUDIO.start.x, STUDIO.start.y], dl.tiles);
   ok(p1 && dl.tiles.some(([x, y]) => Math.abs(x - p1.goal[0]) + Math.abs(y - p1.goal[1]) === 1), 'studio: the table can be reached from the start');
   const cm = BOARD.things.find((t) => t.id === 'committee');

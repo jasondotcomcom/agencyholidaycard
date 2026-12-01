@@ -1412,3 +1412,33 @@ export function cardFinish(id) {
   }
   const rows = t.rows(); finCache.set(id, rows); return rows;
 }
+
+// ---- every floor has its own colours (1 Dec) ----
+// Jason: the second floor looked too much like the first. Each room can wear a skin: the same tiles with the
+// carpet and the wall paint swapped. A skinned tile is named '<tile>@<skin>' and is used straight from a room's legend.
+// The bullpen keeps the originals (blue-grey carpet, cream walls).
+export const ROOM_SKINS = {
+  // The studio: warm sand floor, mint walls. A making place, lighter and warmer than the bullpen.
+  studio: {
+    carpet: ['#d9b98c', '#c9a678', '#b38f62'],
+    wall: ['#e4f4ec', '#c9e6d8', '#a7cdb9'],
+    top: ['#2f6f66', '#255a53', '#1b443f'],
+  },
+  // The boardroom: plum carpet, walnut panelling. Seen with the lights down.
+  board: {
+    carpet: ['#9a6a8c', '#86577a', '#714766'],
+    wall: ['#c9a27a', '#b08660', '#8f6a48'],
+    top: ['#4a2f3f', '#3b2432', '#2b1a25'],
+  },
+};
+function reskin(rows, S) {
+  const swap = {};
+  CARPET.forEach((c, i) => { swap[c] = S.carpet[i]; });
+  NAVYS.forEach((c, i) => { swap[c] = S.top[i]; });
+  // Wall paint is only swapped on tiles that are wall (their top-left pixel is the wall's top line),
+  // so cream paper, cloth and mugs elsewhere keep their colour.
+  const isWall = PALETTE[rows[0][0]] === CREAM[2];
+  if (isWall) CREAM.forEach((c, i) => { swap[c] = S.wall[i]; });
+  return rows.map((r) => [...r].map((ch) => { const to = swap[PALETTE[ch]]; return to ? key(to) : ch; }).join(''));
+}
+for (const [skin, S] of Object.entries(ROOM_SKINS)) for (const id of Object.keys(TILES).filter((k) => !k.includes('@'))) TILES[`${id}@${skin}`] = reskin(TILES[id], S);
