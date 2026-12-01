@@ -342,6 +342,98 @@ with sync_playwright() as p:
     check(not errs, 'until: no page or console errors %s' % errs[:3])
     ctx.close()
 
+    # ---- the Three Cons' slots: empty until the Strategist names them, then grey, then gold ----
+    CSHOTS = os.environ.get('AHC_CONS_SHOTS', os.path.join(SHOTS, 'cons')); os.makedirs(CSHOTS, exist_ok=True)
+    def slots(r): return [q['state'] for q in (r.ev('__game.consSlots()') or [])]
+    E3, N3 = ['empty'] * 3, ['named'] * 3
+    CC = None
+    for size in ((390, 740), (360, 640)):
+        tag = '%dx%d' % size
+        ctx, page, cdp, errs = rooms_page('?skip=gather', size); r = R(page, cdp)
+        if CC is None: CC = r.ev("import('/data/copy.js').then(m => ({ cons: m.COPY.cons, wb: m.COPY.whiteboard }))")
+        check(r.wait("__game.scene === 'room' && __game.dialogue.active && !__game.transitioning", 8), 'cons %s: the bullpen, the guide playing' % tag)
+        check(slots(r) == E3, 'cons %s: before the Strategist names them, three empty slots %s' % (tag, slots(r)))
+        line = CC['wb'][1]['text']
+        # Through the first line by tapping, then watch the naming line type out.
+        r.wait('__game.dialogue.shown >= __game.dialogue.current.text.length', 4); r.panel_tap()
+        check(r.wait('__game.dialogue.current.text === %r' % line, 4), 'cons %s: the naming line' % tag)
+        order, seen, shot_mid, t0 = [], [], False, time.time()
+        ticks0 = r.ev("__game.audio.stats.stingers.filter(s => s.id === 'good').length")
+        while time.time() - t0 < 6:
+            st = r.ev("({ n: Math.floor(__game.dialogue.shown), text: __game.dialogue.current.text, s: __game.consSlots(), d: __game.room.panelRects.dialogue, c: __game.room.panelRects.cons })")
+            ss = [q['state'] for q in st['s']] if st['s'] else None
+            if not seen or seen[-1][1] != ss: seen.append((st['n'], ss))
+            for i, q in enumerate(st['s'] or []):
+                if q['state'] == 'named' and q['id'] not in order:
+                    order.append(q['id'])
+                    w = CC['cons'][q['id']].lower()
+                    # the typed text at this frame already spells the name out (and the slot was empty a frame before it did)
+                    check(w in st['text'][:st['n']].lower(), 'cons %s: %s fills once "%s" is typed (%d chars)' % (tag, q['id'], CC['cons'][q['id']], st['n']))
+            if ss == ['named', 'empty', 'empty'] and not shot_mid:
+                page.screenshot(path=os.path.join(CSHOTS, 'midline-one-360x640.png' if size[0] == 360 else 'midline-one.png'))
+                check(st['d'] and st['c'] and st['d']['y'] + st['d']['h'] <= st['c']['y'], 'cons %s: the dialogue box sits above the slots, they stay visible %s %s' % (tag, st['d'], st['c']))
+                shot_mid = True
+            if st['n'] >= len(st['text']): break
+            time.sleep(0.008)
+        check(order == ['concept', 'construction', 'consensus'], 'cons %s: they fill in order %s' % (tag, order))
+        check(all(s_[1] is not None for s_ in seen), 'cons %s: the slots are on screen through the line' % tag)
+        check(seen[-1][1] == N3, 'cons %s: line finished, all three grey-named %s' % (tag, seen))
+        page.wait_for_timeout(450)
+        ticks = r.ev("__game.audio.stats.stingers.filter(s => s.id === 'good').length") - ticks0
+        check(ticks == 3, 'cons %s: a soft tick for each name (%d)' % (tag, ticks))
+        if size == (390, 740): page.screenshot(path=os.path.join(CSHOTS, 'line-done.png'))
+        r.clear()
+        check(not r.ev('__game.dialogue.active') and slots(r) == N3, 'cons %s: after the guide, three grey names %s' % (tag, slots(r)))
+        page.wait_for_timeout(300)
+        g_ = r.info()['panel']['goal']; gw = r.ev("import('/data/copy.js').then(m => m.COPY.goals.concept)")
+        check(g_ and g_['text'] == gw and g_['lines'] == 1 and g_['px'] >= 18, 'cons %s: the goal line %s fits the strip on one line at %spx' % (tag, g_ and g_['text'], g_ and g_['px']))
+        page.screenshot(path=os.path.join(CSHOTS, 'bullpen-after-guide.png' if size == (390, 740) else 'bullpen-after-guide-360x640.png'))
+        if size == (390, 740):
+            # The whiteboard read again: no re-animation, no ticks.
+            ticks0 = r.ev("__game.audio.stats.stingers.filter(s => s.id === 'good').length")
+            r.ev('__game.debug.warp(4,2,"up")'); page.wait_for_timeout(200)
+            page.keyboard.press('Space')
+            check(r.wait('__game.dialogue.active', 4) and r.ev('__game.dialogue.current.text') == CC['wb'][0]['text'], 'cons: the whiteboard read again')
+            r.panel_tap(); r.wait('__game.dialogue.current.text === %r && __game.dialogue.shown >= __game.dialogue.current.text.length' % line, 4)
+            check(slots(r) == N3 and r.ev("__game.audio.stats.stingers.filter(s => s.id === 'good').length") == ticks0, 'cons: reading the whiteboard again changes nothing, no ticks %s' % slots(r))
+            r.clear()
+            r.ev('__game.debug.winConcept()'); r.wait("__game.scene === 'room' && !__game.transitioning", 6); page.wait_for_timeout(1600)
+            check(slots(r) == ['earned', 'named', 'named'], 'cons: after Concept, one gold and two grey %s' % slots(r))
+            page.screenshot(path=os.path.join(CSHOTS, 'after-concept.png'))
+        check(not errs, 'cons %s: no page or console errors %s' % (tag, errs[:3]))
+        ctx.close()
+    # Tap to finish the naming line early: all its names at once.
+    ctx, page, cdp, errs = rooms_page('?skip=gather'); r = R(page, cdp)
+    r.wait("__game.scene === 'room' && __game.dialogue.active && !__game.transitioning", 8)
+    r.wait('__game.dialogue.shown >= __game.dialogue.current.text.length', 4); r.panel_tap()
+    r.wait('__game.dialogue.i === 1', 3)
+    early = slots(r)
+    r.panel_tap(); page.wait_for_timeout(120)
+    check(early == E3 and r.ev('__game.dialogue.i') == 1 and slots(r) == N3, 'cons: a tap that finishes the line fills all its names at once (%s -> %s)' % (early, slots(r)))
+    check(not errs, 'cons tap-to-finish: no page or console errors %s' % errs[:3])
+    ctx.close()
+    # The skips: grey names, the Cons already won in gold.
+    for q, want in (('?skip=room', N3), ('?skip=studio', ['earned', 'named', 'named']), ('?skip=boardroom', ['earned', 'earned', 'named'])):
+        ctx, page, cdp, errs = rooms_page(q); r = R(page, cdp)
+        r.wait("__game.scene === 'room' && !__game.transitioning", 8); page.wait_for_timeout(1800)
+        check(slots(r) == want, 'cons %s: %s' % (q, slots(r)))
+        if q == '?skip=boardroom': page.screenshot(path=os.path.join(CSHOTS, 'boardroom.png'))
+        check(not errs, 'cons %s: no page or console errors %s' % (q, errs[:3]))
+        ctx.close()
+    # PLAY AGAIN: a new run starts with the slots empty, and the guide fills them again.
+    ctx, page, cdp, errs = rooms_page('?skip=card'); r = R(page, cdp)
+    r.wait("__game.scene === 'card'", 8)
+    r.ev("__game.sceneObj.onButton('again')")
+    page.wait_for_url(lambda u: '?' not in u, timeout=5000)
+    page.wait_for_function('typeof window.__game !== "undefined" && __game.scene === "title"', timeout=10000); page.wait_for_timeout(300)
+    r.panel_tap(); r.wait("__game.scene === 'team' && !__game.transitioning", 6)
+    r.tap(*r.btn('go'))
+    check(r.wait("__game.scene === 'room' && __game.dialogue.active && !__game.transitioning", 6) and slots(r) == E3, 'cons: PLAY AGAIN, the bullpen: empty again %s' % slots(r))
+    r.clear()
+    check(slots(r) == N3, 'cons: PLAY AGAIN, after the guide: three grey names %s' % slots(r))
+    check(not errs, 'cons play again: no page or console errors %s' % errs[:3])
+    ctx.close()
+
     # ---- skip everything optional, from the title: one tap, one tap on the button, through the guide, then
     # follow the goal line: dodge every wanderer, talk to nobody, open nothing. Every goal is reached by tapping its marker.
     ctx, page, cdp, errs = rooms_page(''); r = R(page, cdp)

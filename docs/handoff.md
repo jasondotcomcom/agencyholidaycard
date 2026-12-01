@@ -64,11 +64,13 @@ Jason's wife tried it: she couldn't follow the gathering, tried to pick Got-a-se
 - **No gathering in the bullpen.** The four arrive at `start`; the two not chosen stand at `bench` spots either side of the whiteboard.
 - **The guide.** `arrive: ['whiteboard', 'guide']` plays on entering the bullpen: the Three Cons bit, then "Concept first. Go end that brainstorm."
 - **Goal line** in every room: `COPY.goals`, a gold strip under the room; the goal thing shows its own small marker. The double-size arrow over the goal was removed 1 Dec (Jason: the goal line is clear enough). A tap near the goal (its tiles or marker) always goes to the goal.
-- Words approved 1 Dec: "Choose your team" (his), YOU, To the bullpen, all six job lines, the guide line, the four goal lines.
+- Words approved 1 Dec: "Choose your team" (his), YOU, To the bullpen, all six job lines, the guide line, the four goal lines (the first later changed to BRAVE THE BRAINSTORM).
 - Fresh non-gamer playtest of this build: title to the brainstorm in about 35 seconds and 10 taps, every step obvious. NEXT PROBLEM it found: in the brainstorm nothing teaches the drag. Tapping KILL IT or LOVE IT is the natural move and does nothing; the tester lost 85 seconds there. Proposed to Jason: a tap on either also sends the note, and the first note nudges toward the targets. Not built; he chose dragging over buttons earlier, so get his yes.
 - 1 Dec, Jason after playing it: "the instructions are clear", remove the big floating arrows. Done; the goal line and each goal's small marker stay.
 - 1 Dec, Jason on the brainstorm: first said no ("I like keeping brainstorm dragging"), then yes to tapping as well once it was clear dragging stays. Built and live: a tap on KILL IT or LOVE IT sends the current note there and is judged on the beat like a drop. The first-note lean that already existed now travels twice as far and isn't cancelled by taps elsewhere (it never played for someone who started tapping).
-- Also from that playtest: the empty Three Cons slots under the room read as broken before you've earned one; tapping the wandering Got-a-sec often misses.
+- 1 Dec, Jason: the Three Cons under the room should be written greyed out until earned, filling in as the Strategist names them. Built and live: slots are empty until his line "Concept. Construction. Consensus.", each name writes in grey as its word is typed, and earning one turns it gold.
+- 1 Dec, Jason: END THE BRAINSTORM could read as if you were already in the fight. Now BRAVE THE BRAINSTORM (his word; he also offered BATTLE). The Strategist's "Concept first. Go end that brainstorm." is unchanged; he was asked whether to change it too.
+- Still open from the non-gamer playtest: tapping the wandering Got-a-sec often misses.
 
 ### 4. After that
 - Link previews in Slack, iMessage and email reading "Happy holidays from Acme". Needs the card's code moved out of the `#` part of the link and a small Vercel function. About half a day.

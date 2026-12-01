@@ -5,12 +5,13 @@
 import { COPY } from '../data/copy.js';
 import * as ART from '../data/art.js';
 import { input } from './input.js';
-import { DIRS, approach, bfs, moveStep, tileOf, Trail, seedPath, copyAt, copyLines, facingCandidates, wandererGone, wandererDone, sideOver } from './logic.js';
+import { DIRS, approach, bfs, moveStep, tileOf, Trail, seedPath, copyAt, copyLines, consNamed, facingCandidates, wandererGone, wandererDone, sideOver } from './logic.js';
 import { benchSpots, goalOf, goalRects, hitsGoal, nearRect, spriteRect, markerRect } from './logic-team.js';
 import { screen, VIEW_W, C, tileCv, spriteCv, iconCv, cssToView, inView, presentView, text, reducedMotion, fitText, blit } from './render.js';
 import { drawCard, consBlockHeight } from './card.js';
 import { drawCardArt } from './cardview.js';
 import { audio } from './audio.js';
+import { CONS } from './state.js';
 
 // ---- shared room drawing (the ending uses these too) ----------------------------
 
@@ -193,13 +194,34 @@ export class RoomScene {
     if (this.room.arrive && g.arrived && !g.arrived.has(this.room.id)) {
       g.arrived.add(this.room.id);
       this.say(copyLines(COPY, this.room.arrive));
+      // The Cons' slots fill with their names as this dialogue types them (see updateConsNames).
+      if (g.consNamed && g.consNamed.size < CONS.length && g.dialogue.active) g.consIntro = { lines: g.dialogue.lines };
     }
+    if (!g.consIntro) this.updateConsNames();
+  }
+  // The Cons' names in their slots. During an arrival dialogue a Con's name goes in (with a pop and
+  // a soft tick) once the typewriter has spelled it out; otherwise, and once that dialogue is over, all of them.
+  updateConsNames(now = null) {
+    const g = this.game;
+    if (!g.consNamed) return;
+    const d = g.dialogue, intro = g.consIntro;
+    const done = !intro || !d.active || d.lines !== intro.lines;
+    const got = consNamed(done ? [] : intro.lines, d.i, d.shown, COPY.cons, { done });
+    let tick = false;
+    for (const c of got) {
+      if (g.consNamed.has(c)) continue;
+      g.consNamed.add(c);
+      if (!done && now !== null) { g.consPop[c] = now; tick = true; }
+    }
+    if (tick) g.audio.stinger('good');
+    if (done) g.consIntro = null;
   }
   get busy() { return this.game.dialogue.active; }
 
-  update(dt) {
+  update(dt, now = 0) {
     const g = this.game;
     g.dialogue.update(dt);
+    if (g.consIntro) this.updateConsNames(now);
     // `until: <con>`: the moment that Con is won, the wanderer is gone (nothing recorded for its fight).
     if (this.npcs.some((n) => wandererDone(n, g.state.cons))) this.npcs = this.npcs.filter((n) => !wandererDone(n, g.state.cons));
     this.announceExits(dt);
@@ -553,7 +575,8 @@ export class RoomScene {
       showCons = need <= room;
     }
     if (showCons) {
-      drawCard(ctx, X, blockY, W, blockH, g.state, now, { current: this.room.con, ready: !g.trans && g.scene === this });
+      if (g.consIntro) this.updateConsNames(now); // a tap may have just finished the line
+      drawCard(ctx, X, blockY, W, blockH, g.state, now, { current: this.room.con, ready: !g.trans && g.scene === this, named: g.consNamed, pops: g.consPop });
       R.cons = { x: X, y: blockY, w: W, h: blockH };
     }
     if (g.dialogue.active) {

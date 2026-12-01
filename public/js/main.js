@@ -20,7 +20,7 @@ import { SideFight } from './fight-gotasec.js';
 import { ENEMIES } from '../data/battles.js';
 import { CommitteeFight } from './fight-committee.js';
 import { EndingScene } from './ending.js';
-import { consShown } from './card.js';
+import { consShown, consSlots } from './card.js';
 import { ConstructScene } from './construct.js';
 import { CardScene } from './cardscene.js';
 import { DerbyScene } from './derby.js';
@@ -50,6 +50,13 @@ const game = {
   trans: null,
   // Rooms whose ROOM.arrive has played this run (it plays once, on first arriving).
   arrived: new Set(),
+  // The Three Cons named this run: their slots show the name in grey until won. Empty until a room's
+  // arrival dialogue names them (the bullpen's Strategist); a room entered without one names them all.
+  consNamed: new Set(),
+  // Con -> when (frame clock) its name popped in, during the arrival dialogue.
+  consPop: {},
+  // While an arrival dialogue may still name Cons: { lines } (that dialogue's own line list).
+  consIntro: null,
 
   setScene(s) {
     if (this.scene && this.scene.exit) this.scene.exit();
@@ -278,6 +285,10 @@ window.__game = {
   get derby() { return game.scene && game.scene.name === 'derby' ? game.scene.debugInfo() : null; },
   get derbyDone() { return game.derbyDone; },
   consShown,
+  // The Cons slots as last drawn in a room's panel: [{ id, state: 'empty' | 'named' | 'earned' }]
+  // (null when the panel isn't showing them this frame).
+  consSlots: () => (game.scene && game.scene === game.room && game.room.panelRects && game.room.panelRects.cons ? consSlots() : null),
+  get consNamed() { return [...game.consNamed]; },
   exitOpen: () => { const r = game.room; const t = r && r.room.things.find((q) => q.kind === 'exit'); return !!(t && r.isOpen(t)); },
   exitAnnounced: () => { const r = game.room; return !!(r && r.announced && r.announced.has('elevator')); },
   toLink: () => toLink(game.state),

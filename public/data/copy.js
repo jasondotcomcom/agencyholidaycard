@@ -62,7 +62,7 @@ export const COPY = {
   guide: [{ who: 'strategist', text: 'Concept first. Go end that brainstorm.' }],
   // The goal line: one short line at the bottom of the screen saying what to do now. Approved 1 Dec.
   goals: {
-    concept: 'END THE BRAINSTORM',
+    concept: 'BRAVE THE BRAINSTORM',   // Jason's, 1 Dec: END read as if you were already in the fight
     construction: 'BEAT THE DEADLINE',
     consensus: 'FACE THE COMMITTEE',
     exit: 'TAKE THE ELEVATOR',

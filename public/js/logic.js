@@ -487,6 +487,28 @@ export function copyAt(copy, path) {
 // A list of COPY paths -> one flat list of lines.
 export const copyLines = (copy, paths) => (paths || []).flatMap((p) => { const v = copyAt(copy, p); return Array.isArray(v) ? v : [v]; });
 
+// The Three Cons named so far by a dialogue that is typing out: a Con counts once its name
+// (names: COPY.cons, { con: NAME }; case-insensitive, a whole word) has been typed in full in any
+// line. lines: strings or { text }; i: the line on screen; shown: characters typed of it (a tap
+// to finish the line makes that its length). done (or i past the last line): every Con, named or not.
+// Returns Con ids in the order of `names`.
+export function consNamed(lines, i, shown, names, { done = false } = {}) {
+  const ids = Object.keys(names || {});
+  const list = lines || [];
+  if (done || i >= list.length) return ids;
+  const texts = list.slice(0, Math.max(0, i) + 1).map((l, k) => {
+    const t = String(l && typeof l === 'object' ? l.text : l ?? '');
+    return k < i ? t : t.slice(0, Math.max(0, Math.floor(shown)));
+  });
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return ids.filter((con) => {
+    const name = String(names[con] || '').trim();
+    if (!name) return false;
+    const re = new RegExp('(?:^|[^\\p{L}\\p{N}])' + esc(name) + '(?![\\p{L}\\p{N}])', 'iu');
+    return texts.some((t) => re.test(t));
+  });
+}
+
 // ---- lenient use ------------------------------------------------------------------
 // The tiles in front of a leader at pixel x,y facing dir. A column (or row) counts if the
 // leader overlaps it by at least half a tile; nearer (bigger overlap) first.

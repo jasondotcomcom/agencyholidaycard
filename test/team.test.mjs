@@ -88,7 +88,7 @@ const noCons = { concept: false, construction: false, consensus: false };
     const other = Object.fromEntries(Object.keys(noCons).map((k) => [k, k !== con]));
     ok(goalOf(R, other).thing === boss, `${R.id}: other Cons won, its own not: still ${boss}`);
   }
-  ok(COPY.goals.concept === 'END THE BRAINSTORM' && COPY.goals.exit === 'TAKE THE ELEVATOR', 'goal words come from COPY.goals');
+  ok(COPY.goals.concept === 'BRAVE THE BRAINSTORM' && COPY.goals.exit === 'TAKE THE ELEVATOR', 'goal words come from COPY.goals');
 }
 {
   // Every goal thing has its own small marker, centred over its tiles, inside the view. No big arrow.

@@ -3,7 +3,7 @@ import {
   judgeTap, beatsAround, Sequencer, buildNoteMap, PERFECT_WINDOW,
   emptyTaste, recordTaste, tasteWinners, tasteLine, sweepLine, dealIdeas, mulberry32,
   bfs, approach, moveStep, boxHits, Trail, dirFrom, seedPath, cycle, facingCandidates,
-  newRun, runAdd, runBlock, basePathOf,
+  newRun, runAdd, runBlock, basePathOf, consNamed, copyLines,
 } from '../public/js/logic.js';
 import { createState, toLink, fromLink } from '../public/js/state.js';
 import { enemyLands as enemyLandsRef } from '../public/js/logic.js';
@@ -315,6 +315,35 @@ const near = (a, b, e = 1e-9) => Math.abs(a - b) <= e;
     ok(pq && solidIn(R)(q.x, q.y), `${R.id}: ${q.id} is solid and can be walked up to`);
     ok(COPY.people[q.id] && COPY.people[q.id].name && COPY.people[q.id].line.length, `${R.id}: ${q.id} has a name and a line`);
   }
+}
+
+// ---- the Cons' names fill in as the Strategist says them ----
+{
+  const N = COPY.cons;
+  const lines = copyLines(COPY, ROOM.arrive);
+  const at = lines.findIndex((l) => /concept\./i.test(l.text) && /consensus\./i.test(l.text));
+  ok(at >= 0, 'the arrival dialogue has the line that names the Three Cons');
+  const t = lines[at].text, pos = (w) => t.toLowerCase().indexOf(w) + w.length;
+  const j = (a) => JSON.stringify(a);
+  ok(j(consNamed(lines, 0, 999, N)) === '[]', 'THE THREE CONS. names none of them');
+  ok(j(consNamed(lines, at, 0, N)) === '[]', 'nothing typed of the line: none');
+  ok(j(consNamed(lines, at, pos('concept') - 1, N)) === '[]', 'Concep: not yet');
+  ok(j(consNamed(lines, at, pos('concept'), N)) === '["concept"]', 'Concept typed: concept');
+  ok(j(consNamed(lines, at, pos('construction') - 1, N)) === '["concept"]', 'Constructio: still only concept');
+  ok(j(consNamed(lines, at, pos('construction'), N)) === '["concept","construction"]', 'Construction typed: two');
+  ok(j(consNamed(lines, at, pos('consensus') - 1, N)) === '["concept","construction"]', 'Consensu: still two');
+  ok(j(consNamed(lines, at, pos('consensus'), N)) === '["concept","construction","consensus"]', 'Consensus typed: all three');
+  ok(j(consNamed(lines, at, t.length, N)) === '["concept","construction","consensus"]', 'tap to finish the line: all its names at once');
+  ok(j(consNamed(lines, at + 1, 0, N)) === '["concept","construction","consensus"]', 'later lines keep earlier names');
+  ok(j(consNamed(['concept construction consensus'], 0, 999, N)) === '["concept","construction","consensus"]', 'case-insensitive, plain strings');
+  ok(j(consNamed(['Conceptual. Consensuses.'], 0, 999, N)) === '[]', 'a whole word only');
+  ok(j(consNamed([{ text: 'Consensus, then Concept.' }], 0, 9, N)) === '["consensus"]', 'in typing order, reported in COPY.cons order');
+  // No line names a Con (data changed): none while it plays, all three once it is over.
+  const plain = [{ text: 'Hello.' }, { text: 'Go.' }];
+  ok(j(consNamed(plain, 1, 3, N)) === '[]', 'no names in the dialogue: none while it plays');
+  ok(j(consNamed(plain, 2, 0, N)) === '["concept","construction","consensus"]', 'no names: all three once it is past its last line');
+  ok(j(consNamed(plain, 0, 0, N, { done: true })) === '["concept","construction","consensus"]', 'done: all three');
+  ok(j(consNamed([], 0, 0, N)) === '["concept","construction","consensus"]', 'an empty dialogue: all three');
 }
 
 console.log(`${pass} passed, ${fail} failed`);
