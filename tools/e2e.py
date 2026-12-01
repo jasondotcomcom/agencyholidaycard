@@ -171,7 +171,7 @@ with sync_playwright() as p:
     # Boss refuses before four.
     x, y = tile_css(8, 4); tap(x, y)
     check(wait('__game.dialogue.active', 8), 'boss talks before four')
-    check(ev('__game.dialogue.current.text') == 'It will take four of you.', 'boss shows needFour')
+    check(ev('__game.dialogue.current.text') == ev("import('/data/copy.js').then(m => m.COPY.needFour[0])"), 'boss shows needFour')
     page.wait_for_timeout(500)
     shot('5-needfour')
     clear_dialogue()

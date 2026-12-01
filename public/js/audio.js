@@ -12,6 +12,11 @@ const VOICE = 0.32;        // peak level of a tone note at track vol 1
 const DUCK = 0.45;         // lead level while a stinger plays
 
 const TOTAL = SONG.stepsPerBar * SONG.bars;
+// A resume asked for inside a gesture that has not got the context running after this long
+// (or that was refused) means the context is stuck (iOS 'interrupted'): build a fresh one.
+const STUCK_S = 1.0;
+
+const pageHidden = () => typeof document !== 'undefined' && !!document.hidden;
 
 class AudioEngine {
   constructor() {
@@ -22,7 +27,14 @@ class AudioEngine {
     this.layers = new Set();
     this.timer = null;
     this.maps = new Map();
-    this.stats = { steps: 0, notes: 0, layerNotes: {}, stingers: [], errors: 0, lastError: null, unlocks: [] };
+    this.stats = {
+      steps: 0, notes: 0, layerNotes: {}, stingers: [], errors: 0, lastError: null, unlocks: [],
+      // Audio recovery: notes actually sent to the context, notes that would have been in the past,
+      // wakes, timer restarts, context rebuilds, last context state seen.
+      sounded: 0, late: 0, wakes: 0, timerStarts: 0, rebuilds: 0, ctxState: null,
+    };
+    this.resumeAskedAt = 0;   // game time of the last in-gesture resume() still waiting
+    this.resumeFailed = false; // the last resume() was refused
     this.t0 = typeof performance !== 'undefined' ? performance.now() : 0;
     this.buildMaps();
   }
@@ -58,30 +70,93 @@ class AudioEngine {
     return true;
   }
   toCtx(t) { return t - (this.off || 0); }
-  // Call on any touch: if the browser put audio to sleep, wake it.
-  poke() { if (this.ctx && this.ctx.state !== 'running') this.ctx.resume().catch(() => {}); }
+  // Call on any touch: if the browser put audio to sleep, wake it (inside the gesture).
+  poke() { if (this.ctx) this.unlock(); }
   // Time of a tap captured right now, latency taken off.
   tapTime() { return this.now() - TAP_LATENCY; }
 
-  // Call from inside a user gesture (first tap). Safe to call again.
+  // Call from inside every user gesture. Safe to call again and again: makes the context,
+  // replaces it if it is stuck, resumes it inside the gesture, and restarts the song's timer.
   unlock() {
-    const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
-    if (!this.ctx && AC) {
-      try {
-        this.ctx = new AC({ latencyHint: 'interactive' });
-        this.buildGraph();
-      } catch (e) { this.fail(e); this.ctx = null; }
-    }
-    if (this.ctx) {
+    if (this.ctx && this.ctx.state !== 'running' && this.stuck()) this.rebuild();
+    if (!this.ctx) this.makeContext();
+    if (this.ctx && this.ctx.state !== 'running') {
       // iOS: resume and push one silent buffer through inside the gesture.
-      if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+      this.askResume(true);
       try {
         const b = this.ctx.createBuffer(1, 1, 22050);
         const s = this.ctx.createBufferSource();
         s.buffer = b; s.connect(this.ctx.destination); s.start(0);
       } catch (e) { /* ignore */ }
     }
+    this.wake();
     return !!this.ctx;
+  }
+
+  makeContext() {
+    const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
+    if (!AC) return;
+    try {
+      const c = new AC({ latencyHint: 'interactive' });
+      this.ctx = c;
+      this.off = undefined;
+      this.resumeAskedAt = 0; this.resumeFailed = false;
+      this.buildGraph();
+      c.onstatechange = () => this.onState(c);
+      this.stats.ctxState = c.state;
+    } catch (e) { this.fail(e); this.ctx = null; }
+  }
+  // A context that will not come back: close it and start a fresh one. Everything that lives on
+  // the graph (buses, compressor, waves, noise, mute level) is made again by buildGraph(); song
+  // position, mode and layers live on the sequencer and the engine, so they carry over.
+  rebuild() {
+    const old = this.ctx;
+    this.ctx = null;
+    if (old) {
+      old.onstatechange = null;
+      try { if (old.state !== 'closed') old.close().catch(() => {}); } catch (e) { /* ignore */ }
+    }
+    this.stats.rebuilds++;
+    this.makeContext();
+  }
+  // In a gesture: has an earlier in-gesture resume failed, or hung for too long?
+  stuck() {
+    const c = this.ctx;
+    if (!c) return false;
+    if (c.state === 'closed') return true;
+    return this.resumeFailed || (this.resumeAskedAt > 0 && this.now() - this.resumeAskedAt > STUCK_S);
+  }
+  askResume(inGesture) {
+    const c = this.ctx;
+    if (!c || c.state === 'running' || c.state === 'closed') return;
+    if (inGesture && !this.resumeAskedAt) this.resumeAskedAt = this.now();
+    let p;
+    try { p = c.resume(); } catch (e) { p = Promise.reject(e); }
+    if (p && p.then) {
+      p.then(() => { if (c === this.ctx) this.onState(c); },
+        () => { if (c === this.ctx && inGesture) this.resumeFailed = true; });
+    }
+  }
+  onState(c) {
+    if (c !== this.ctx) return;
+    this.stats.ctxState = c.state;
+    if (c.state !== 'running') return; // suspended / interrupted: noted; a gesture or wake() brings it back
+    this.resumeAskedAt = 0; this.resumeFailed = false;
+    this.off = undefined; // the audio clock restarted; measure the offset afresh
+    if (this.running && this.seq && !pageHidden()) {
+      this.seq.resync(this.now());
+      if (!this.timer) this.startTimer();
+    }
+  }
+
+  // Bring the song back after the page was hidden, the app switched, or the system took audio.
+  // Idempotent, needs no promise to settle: restarts the timer, asks the context to resume,
+  // and the scheduler resyncs to the game clock on its next tick (and again when the context runs).
+  wake() {
+    if (!this.running || !this.seq || pageHidden()) return;
+    this.stats.wakes++;
+    if (!this.timer) { this.seq.resync(this.now()); this.startTimer(); }
+    if (this.ctx && this.ctx.state !== 'running') this.askResume(false);
   }
 
   buildGraph() {
@@ -113,25 +188,29 @@ class AudioEngine {
     this.seq = new Sequencer(SONG, this.now() + 0.08, mode);
     this.running = true;
     this.startTimer();
-    if (typeof document !== 'undefined' && !this.visBound) {
-      this.visBound = true;
-      document.addEventListener('visibilitychange', () => (document.hidden ? this.pause() : this.resume()));
-    }
+    this.bindPage();
+  }
+  // Page lifecycle. iOS does not always send visibilitychange on an app switch, so pagehide/
+  // pageshow and focus are listened to as well. Hidden: stop sound. Back: wake().
+  bindPage() {
+    if (typeof window === 'undefined' || typeof document === 'undefined' || this.visBound) return;
+    this.visBound = true;
+    document.addEventListener('visibilitychange', () => (document.hidden ? this.pause() : this.wake()));
+    window.addEventListener('pagehide', () => this.pause());
+    window.addEventListener('pageshow', () => this.wake());
+    window.addEventListener('focus', () => this.wake());
   }
   startTimer() {
     clearInterval(this.timer);
     this.timer = setInterval(() => this.tick(), TICK_MS);
+    this.stats.timerStarts++;
     this.tick();
   }
   pause() {
     clearInterval(this.timer); this.timer = null;
     if (this.ctx && this.ctx.state === 'running') this.ctx.suspend().catch(() => {});
   }
-  resume() {
-    if (!this.running) return;
-    const go = () => { this.seq.resync(this.now()); this.startTimer(); };
-    if (this.ctx && this.ctx.state !== 'running') this.ctx.resume().then(go, go); else go();
-  }
+  resume() { this.wake(); }
 
   tick() {
     if (!this.seq) return;
@@ -155,14 +234,19 @@ class AudioEngine {
   playStep(pos, gameTime, mode) {
     const sd = this.seq.stepDur(mode);
     const sound = this.audible;
-    const time = Math.max(this.toCtx(gameTime), sound ? this.ctx.currentTime : 0);
+    const want = this.toCtx(gameTime);
+    const time = Math.max(want, sound ? this.ctx.currentTime : 0);
     for (const { t, layer } of this.activeTracks()) {
       if (t.kind === 'tone') {
         const n = this.maps.get(t)[mode][pos];
         if (!n) continue;
         this.stats.notes++;
         if (layer) this.stats.layerNotes[layer] = (this.stats.layerNotes[layer] || 0) + 1;
-        if (sound) this.tone(t.wave, n[0], time, n[1] * sd * 0.92, t.vol, t.id === 'lead' ? this.leadBus : this.songBus);
+        if (sound) {
+          this.stats.sounded++;
+          if (want < this.ctx.currentTime - 0.005) this.stats.late++;
+          this.tone(t.wave, n[0], time, n[1] * sd * 0.92, t.vol, t.id === 'lead' ? this.leadBus : this.songBus);
+        }
       } else if (t.kind === 'drums') {
         const pat = t.pattern[mode] || t.pattern.walk;
         const s = pos % SONG.stepsPerBar;
@@ -270,6 +354,14 @@ class AudioEngine {
     bus.linearRampToValueAtTime(1, t + len + 0.15);
     if (id === 'victory') this.songSilentUntil = this.now() + len + 0.1;
     return len;
+  }
+  // Test hook: the scheduler and context as they are now.
+  health() {
+    return {
+      running: this.running, timer: !!this.timer, ctx: this.ctx ? this.ctx.state : null,
+      muted: this.muted, master: this.master ? this.master.gain.value : null,
+      mode: this.mode, layers: [...this.layers], ...this.stats,
+    };
   }
   songSilent() { return (this.songSilentUntil || 0) > this.now(); }
 

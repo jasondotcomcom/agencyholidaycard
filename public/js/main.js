@@ -96,14 +96,16 @@ const game = {
 };
 game.dialogue = new Dialogue(() => game.state.agency, () => game.state.party);
 
-// Every user gesture: make sure audio is unlocked (iOS needs this inside the gesture).
+// Every user gesture: make sure audio is unlocked and the song is playing (iOS only lets a
+// suspended context resume inside a gesture). unlock() is cheap when all is well; after an app
+// switch it resumes the context, restarts the scheduler, and rebuilds a context that is stuck.
 const unlockAudio = () => {
   audio.unlock();
   if (!audio.running) audio.start('walk');
 };
 input.firstGesture = unlockAudio;
-for (const ev of ['touchend', 'pointerup', 'keydown']) {
-  window.addEventListener(ev, () => { if (!audio.ctx || audio.ctx.state !== 'running') unlockAudio(); }, { passive: true });
+for (const ev of ['touchstart', 'touchend', 'pointerdown', 'pointerup', 'keydown']) {
+  window.addEventListener(ev, unlockAudio, { passive: true });
 }
 
 // Route input: the speaker toggle first, then the scene.

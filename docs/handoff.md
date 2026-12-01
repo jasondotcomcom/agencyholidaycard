@@ -16,10 +16,8 @@ The whole game, first tap to finished card, plus everything from 30 Nov:
 - Gathering reads at a glance: "Which one's you?", four slots that fill with faces, arrows over everyone you can still pick.
 - The Suit no longer walls off the elevator. `check-data` now fails if anyone standing in a room blocks a thing.
 
-## In flight when this was written
-**The music stops after switching apps and coming back (iPhone).** Cause: on return the phone refuses to restart sound outside a tap, and the game never retried on the next tap because it thought the song was still running. A fix was being built in `public/js/audio.js` and `public/js/main.js` with a new `tools/e2e-audio.py`. If `main` has no commit mentioning the music fix, it didn't land: redo it. Either way Jason has to confirm on his phone; it can't be tested without one.
-
-Also check `tools/e2e.py` around line 174: it must compare the brainstorm-before-four line to `COPY.needFour[0]`, not the old words.
+## Waiting on Jason's phone
+**The music stopping after switching apps and coming back (iPhone).** Cause: on return the phone refuses to restart sound outside a tap, and the game never retried on the next tap because it thought the song was still running. Fixed and pushed on 30 Nov (`public/js/audio.js`, `public/js/main.js`, checks in `tools/e2e-audio.py`): coming back, or the next tap, restarts the music, and a stuck sound engine is rebuilt on a tap. It passes every simulated case but has NOT been tried on a real iPhone. Ask him to switch apps and come back.
 
 ## THE PLAN: what Jason asked for next
 He played all three rooms on his phone on 30 Nov. In his words: the second and third levels "felt empty but otherwise mostly worked", and he wants "one truly fun mini game, like chocobo racing". He said go on all of it. Order of work:
