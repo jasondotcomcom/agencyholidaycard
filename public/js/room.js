@@ -479,7 +479,11 @@ export class RoomScene {
     const g = this.game, st = g.state;
     switch (t.kind) {
       case 'read': this.say(COPY[t.copy]); return true;
-      case 'menorah': this.flare = this.viewNow || 0; g.audio.stinger('chest'); return true;   // no words: the flames leap
+      case 'menorah':
+        // The second poke opens HUNGRY HUNGRY HANUKKAH (only with ?hhh=1, and only until it's won); after a go, one poke.
+        if (g.canHanukkah && g.canHanukkah() && (this.menorahPoked || g.hhhTried)) { this.menorahPoked = false; g.startHanukkah(); return true; }
+        this.menorahPoked = true;
+        this.flare = this.viewNow || 0; g.audio.stinger('chest'); return true;   // no words: the flames leap
       case 'chest': {
         if (this.opened.has(t.id)) return false;
         this.opened.add(t.id);

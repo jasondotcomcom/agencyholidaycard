@@ -310,8 +310,8 @@ export function textColours(bgRgb, era, pal) {
 // Everything is in card pixels (160 x 112).
 export const M = { side: 8, top: 8, bottom: 6, gapPic: 4, gapText: 4, gapLegal: 2 };
 export const STICKER = 16, DOG = 32;
-// A run can collect five loot (four chests and the derby's cup); every one gets a sticker.
-export const MAX_LOOT = 5;
+// A run can collect six loot (four chests, the derby's cup, the Hanukkah game's sufganiyah); every one gets a sticker.
+export const MAX_LOOT = 6;
 
 const overlapsY = (o, y0, y1) => o.y < y1 && o.y + o.h > y0;
 const overlaps = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
@@ -380,7 +380,11 @@ export function placeStickers({ loot = 0, dog = false, tape = false, bottom = CA
   corners.tm = { x: 44, y: 2 }; // top edge, left of centre (when the dog has the top right)
   // a fifth: the left edge, halfway between the top and bottom left corners
   corners.l = { x: 2, y: Math.round((3 + bottom - STICKER) / 2) };
-  const order = !dog ? ['tl', 'tr', 'bl', 'br', 'l'] : dogUp === null ? ['tl', 'tr', 'bl', 'r', 'l'] : ['tl', 'bl', 'br', 'tm', 'l'];
+  // a sixth (2 Dec, the sufganiyah): the right edge facing the fifth; with the dog, along the top
+  corners.rm = { x: CARD_W - STICKER - 2, y: corners.l.y };
+  corners.tm2 = { x: CARD_W - 44 - STICKER, y: 2 };
+  corners.tl2 = { x: 3 + STICKER + 2, y: 3 };   // with the dog low: beside the top-left one (the middle of the card is full)
+  const order = !dog ? ['tl', 'tr', 'bl', 'br', 'l', 'rm'] : dogUp === null ? ['tl', 'tr', 'bl', 'r', 'l', 'tl2'] : ['tl', 'bl', 'br', 'tm', 'l', 'tm2'];
   for (let i = 0; i < Math.min(loot, order.length); i++) {
     const c = corners[order[i]];
     out.stickers.push({ kind: 'sticker', slot: order[i], x: c.x, y: c.y, w: STICKER, h: STICKER });

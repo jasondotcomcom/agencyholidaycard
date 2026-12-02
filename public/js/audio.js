@@ -236,6 +236,14 @@ class AudioEngine {
     const sound = this.audible;
     const want = this.toCtx(gameTime);
     const time = Math.max(want, sound ? this.ctx.currentTime : 0);
+    // The LCD screen (HUNGRY HUNGRY HANUKKAH): only one track is heard, as a buzzer. The song keeps its place.
+    const lcd = this.lcd;
+    if (lcd) {
+      const t = SONG.base.find((x) => x.id === lcd.track);
+      const n = t && this.maps.get(t)[mode][pos];
+      if (n && sound) this.tone(lcd.wave, n[0] + (lcd.up || 0), time, Math.max(0.03, n[1] * sd * lcd.cut), lcd.vol, this.songBus);
+      return;
+    }
     for (const { t, layer } of this.activeTracks()) {
       if (t.kind === 'tone') {
         const n = this.maps.get(t)[mode][pos];
@@ -355,12 +363,30 @@ class AudioEngine {
     if (id === 'victory') this.songSilentUntil = this.now() + len + 0.1;
     return len;
   }
+  // The LCD buzzer: setLcd({ track, wave, up, cut, vol }) plays only that track; setLcd(null) brings the song back.
+  setLcd(spec) { this.lcd = spec || null; }
+  // A short beep (HHH.beeps entry: { bpm, wave, vol, notes: [[midi, steps]] }), moved up `shift` semitones.
+  // Played over everything, no ducking. at: game time to start (default now).
+  beep(def, shift = 0, at = null) {
+    if (!def || !def.notes) return 0;
+    const sd = 60 / def.bpm / 4;
+    const len = def.notes.reduce((a, [, l]) => a + l, 0) * sd;
+    this.stats.beeps = (this.stats.beeps || 0) + 1;
+    if (!this.audioRunning()) return len;
+    this.measure();
+    let t = Math.max(this.ctx.currentTime + 0.005, at === null ? 0 : this.toCtx(at));
+    for (const [m, l] of def.notes) {
+      if (m !== null) this.tone(def.wave, m + shift, t, l * sd * 0.85, def.vol, this.stingBus);
+      t += l * sd;
+    }
+    return len;
+  }
   // Test hook: the scheduler and context as they are now.
   health() {
     return {
       running: this.running, timer: !!this.timer, ctx: this.ctx ? this.ctx.state : null,
       muted: this.muted, master: this.master ? this.master.gain.value : null,
-      mode: this.mode, layers: [...this.layers], ...this.stats,
+      mode: this.mode, layers: [...this.layers], lcd: !!this.lcd, ...this.stats,
     };
   }
   songSilent() { return (this.songSilentUntil || 0) > this.now(); }

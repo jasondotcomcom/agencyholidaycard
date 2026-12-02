@@ -66,7 +66,7 @@ const V1 = {
   finish: ['gold', 'lights', 'ribbon'],
   steps: ['bg', 'finish', 'pic', 'line'],
   tweaks: ['dog', 'legal', 'logo', 'pop', 'exclaim', 'nudge', 'blue'],
-  loot: ['snowflake', 'invite', 'ribbon', 'star', 'cup'],
+  loot: ['snowflake', 'invite', 'ribbon', 'star', 'cup', 'sufganiyah'],
   defaultName: 'jasondotcom.com',   // a skipped signature: one flag instead of fifteen letters
 };
 export const SHORT_TABLES = V1;

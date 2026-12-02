@@ -74,7 +74,7 @@ export const COPY = {
   elevator2: ['The elevator. It won\'t leave without a card.'],
   elevator3: ['The elevator. Nobody leaves until everyone agrees.'],
   chest: 'Obtained: {loot}.',
-  loot: { snowflake: 'CLIP ART SNOWFLAKE', invite: 'CALENDAR INVITE', ribbon: 'LEFTOVER RIBBON', star: 'GOLD STAR', cup: 'HALLWAY CUP' },
+  loot: { snowflake: 'CLIP ART SNOWFLAKE', invite: 'CALENDAR INVITE', ribbon: 'LEFTOVER RIBBON', star: 'GOLD STAR', cup: 'HALLWAY CUP', sufganiyah: 'SUFGANIYAH' },
 
   gotasec: {
     open: 'Got a sec?',

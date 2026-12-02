@@ -13,6 +13,8 @@ const KEYMAP = {
   ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
   Space: 'use', Enter: 'use', NumpadEnter: 'use',
+  // Number keys (the Hanukkah game's plate spots). Never held, never walk.
+  Digit1: 'n1', Digit2: 'n2', Digit3: 'n3', Numpad1: 'n1', Numpad2: 'n2', Numpad3: 'n3',
 };
 
 export const input = {
@@ -86,7 +88,7 @@ export const input = {
       const t = audio.tapTime();
       e.preventDefault();
       gesture();
-      if (k === 'use') { if (!e.repeat) this.call('onKey', 'use', t); return; }
+      if (k === 'use' || k[0] === 'n') { if (!e.repeat) this.call('onKey', k, t); return; }
       if (!this.held.includes(k)) this.held.push(k);
       if (!e.repeat) this.call('onKey', k, t);
     });

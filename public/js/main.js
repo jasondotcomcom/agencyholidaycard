@@ -24,6 +24,8 @@ import { consShown, consSlots } from './card.js';
 import { ConstructScene } from './construct.js';
 import { CardScene } from './cardscene.js';
 import { DerbyScene } from './derby.js';
+import { HanukkahScene } from './hanukkah.js';
+import { HHH } from '../data/hanukkah.js';
 
 const FIGHTS = { concept: ConceptFight, committee: CommitteeFight };
 // Any other ENEMIES id is a side fight (gotasec, followup, hold...).
@@ -97,6 +99,16 @@ const game = {
     if (this.derbyDone) { this.goRoom('boardroom'); return; }
     this.roomId = 'derby';
     this.transition(() => this.setScene(new DerbyScene(this, () => this.goRoom('boardroom'))));
+  },
+  // HUNGRY HUNGRY HANUKKAH, behind the bullpen menorah. Hidden until Jason says go: only with ?hhh=1.
+  hhhAllowed: new URLSearchParams(location.search).get(HHH.flag) === '1',
+  hhhTried: false,   // played at least once this run: one poke opens it again
+  hhhWon: false,     // once won, the menorah only flares
+  canHanukkah() { return this.hhhAllowed && !this.hhhWon; },
+  startHanukkah() {
+    if (!this.canHanukkah()) return false;
+    this.transition(() => this.setScene(new HanukkahScene(this, () => this.returnToRoom())));
+    return true;
   },
   startEnding() { this.transition(() => this.setScene(new EndingScene(this))); },
   returnToRoom() { this.transition(() => this.setScene(this.room)); },
@@ -268,6 +280,11 @@ if (linked) {
   game.startRoom();
 } else if (skip === 'studio') {
   preset(1); game.goRoom('studio');
+} else if (skip === 'hhh' && game.hhhAllowed) {
+  // Straight into the Hanukkah game (?hhh=1&skip=hhh); it goes back to the bullpen when it's over.
+  preset(0);
+  game.room = new RoomScene(game, BULLPEN); game.roomId = 'bullpen';
+  game.setScene(new HanukkahScene(game, () => game.returnToRoom()));
 } else if (skip === 'derby') {
   preset(2); game.startDerby();
 } else if (skip === 'boardroom') {
@@ -306,6 +323,9 @@ window.__game = {
   // The derby, while it's on: phase, both riders, lanes, obstacles, result (see DerbyScene.debugInfo).
   get derby() { return game.scene && game.scene.name === 'derby' ? game.scene.debugInfo() : null; },
   get derbyDone() { return game.derbyDone; },
+  // The Hanukkah game, while it's on (see HanukkahScene.debugInfo), and whether it can open / has been won.
+  get hhh() { return game.scene && game.scene.name === 'hanukkah' ? game.scene.debugInfo() : null; },
+  get hhhState() { return { allowed: game.hhhAllowed, tried: game.hhhTried, won: game.hhhWon }; },
   consShown,
   // The Cons slots as last drawn in a room's panel: [{ id, state: 'empty' | 'named' | 'earned' }]
   // (null when the panel isn't showing them this frame).
@@ -320,6 +340,7 @@ window.__game = {
     goRoom(id) { game.goRoom(id); },
     startEnding() { game.startEnding(); },
     startDerby() { game.startDerby(); },
+    startHanukkah() { return game.startHanukkah(); },
     // Mid-race: put the riders a moment from the line so 'win' or 'lose' happens now.
     derbyForce(kind = 'win') { const s = game.scene; return !!(s && s.name === 'derby' && s.force(kind)); },
     // Win the Concept fight without playing it (whatever shape fight-concept.js is in).

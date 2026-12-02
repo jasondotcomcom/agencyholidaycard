@@ -96,6 +96,7 @@ export const HHH = {
   need: 8,                   // candles to win
   drops: 3,                  // on the carpet and it's over
   step: { latke: 1, sufganiyah: 2 },   // beats between moves. A piece moves on its own beats, counted from when it appeared
+  grace: 0.3,                // beats after a bounce beat that the plate can still arrive and save it (about 0.16 s)
   winBeats: 4,               // every flame blinks together this long before the win line
   // What comes off the shelf, and when: `at` is the beat it appears on the shelf, counted from EAT (beat 0).
   // It is the same every game, like the old ones, so a second go is a better go. A latke is eaten 7 beats after it
