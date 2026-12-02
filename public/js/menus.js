@@ -1,12 +1,13 @@
-// The title screen. "Which one's you?": tap one of the six and they step forward, say their line, and the team
-// screen opens with them in slot one. A tap anywhere else goes on with the default team. Either way the tap starts the song.
+// The title screen. "Which one's you?": tap one of the six to LOOK at them (they step forward and their name and
+// line show); tap another to look at them instead. The THAT'S ME button under the line is what chooses: the team
+// screen then opens with them locked in slot one. A tap anywhere else, with nobody stepped forward, goes on with the
+// default team. Either way the first tap starts the song.
 import { COPY } from '../data/copy.js';
 import * as ART from '../data/art.js';
-import { screen, VIEW_W, VIEW_H, C, text, fitText, font, spriteCv, iconCv, presentView, reducedMotion } from './render.js';
+import { screen, VIEW_W, VIEW_H, C, text, fitText, font, spriteCv, iconCv, presentView, reducedMotion, button } from './render.js';
 import { audio } from './audio.js';
 import { teamWithLeader, lineupAt, lineupX, LINEUP } from './logic-team.js';
 
-const PICK_HOLD = 1.1;   // seconds the chosen one's line stays up before the team screen (a tap skips it)
 
 // ---- the title and its blank: HAPPY HOLIDAYS FROM ____ ----------------------------------
 // The title in yellow, then on the next line the blank: a short yellow bar where a name would
@@ -54,7 +55,7 @@ export function drawTitleBlank(ctx, cx, y, maxW, now, opts = {}) {
   return lay;
 }
 
-// A quiet snowy view with the six jobs in a row. picked: { i, t } once someone has been chosen: they hop
+// A quiet snowy view with the six jobs in a row. picked: { i, t } while someone is being looked at: they hop
 // forward and the others stand back. marked: the one the arrow keys are on (a small arrow over them).
 function snowView(v, now, picked = null, marked = -1) {
   v.fillStyle = C.navy; v.fillRect(0, 0, VIEW_W, VIEW_H);
@@ -81,14 +82,13 @@ function snowView(v, now, picked = null, marked = -1) {
 export class TitleScene {
   constructor(game) {
     this.game = game; this.name = 'title'; this.gone = false;
-    this.picked = null;   // { job, i, t }: who was tapped, and when
+    this.picked = null;   // { job, i, t }: who is stepped forward being looked at, and since when. Not chosen until THAT'S ME.
     this.marked = -1;     // the one the arrow keys are on (none until an arrow key is pressed)
     this.now = 0;
   }
   enter() {}
   update(dt, now) {
     if (typeof now === 'number') this.now = now;
-    if (this.picked && !this.gone && this.now - this.picked.t >= PICK_HOLD) this.go();
   }
   draw(now) {
     this.now = now;
@@ -126,6 +126,10 @@ export class TitleScene {
       const lf = fitText(ctx, info.line || '', Math.min(340, L.panelW - 32), 999, 18, 14, 1.3, 2);
       lf.lines.forEach((ln, i) => text(ctx, ln, cx2, py + 26 + i * lf.px * 1.3, { px: lf.px, color: C.white, align: 'center', weight: 400 }));
       this.said = { name: info.name, line: info.line, px: lf.px, lines: lf.lines.length };
+      // The button that chooses them.
+      const bw = Math.min(300, L.panelW - 48), bh = 64, by = Math.round(Math.min(py + 26 + lf.lines.length * lf.px * 1.3 + 18, L.panelY + L.panelH - bh - 14));
+      this.meBtn = { x: Math.round(cx2 - bw / 2), y: by, w: bw, h: bh };
+      button(ctx, 'me', this.meBtn.x, by, bw, bh, COPY.choose.me, { px: 22 });
     } else if (reducedMotion() || Math.floor(now * 1.6) % 2 === 0) text(ctx, COPY.start, cx2, py, { px: 20, align: 'center' });
   }
   // Which of the six is at this spot on the screen (css px), or -1.
@@ -134,26 +138,36 @@ export class TitleScene {
     if (!p || !L || !L.S) return -1;
     return lineupAt((p.x - L.viewX) / L.S, (p.y - L.viewY) / L.S, ART.JOBS.length);
   }
-  pick(i) {
-    if (this.gone || this.picked || i < 0 || i >= ART.JOBS.length) return;
+  // Look at one of them: they step forward and say who they are. Looking chooses nothing.
+  look(i) {
+    if (this.gone || i < 0 || i >= ART.JOBS.length) return;
+    if (this.picked && this.picked.i === i) return;
     this.picked = { job: ART.JOBS[i], i, t: this.now };
+    this.marked = i;
     audio.stinger('good');
   }
+  // THAT'S ME: the one stepped forward is you, for good. The team screen opens with them locked in slot one.
+  choose() {
+    if (this.gone || !this.picked) return;
+    this.gone = true;
+    this.game.startTeam(teamWithLeader(this.picked.job, ART.JOBS), { locked: true });
+  }
+  // On with the default team (nobody was chosen, so slot one can still be changed).
   go() {
     if (this.gone) return;
     this.gone = true;
-    this.game.startTeam(this.picked ? teamWithLeader(this.picked.job, ART.JOBS) : undefined);
+    this.game.startTeam();
   }
+  onButton(id) { if (id === 'me') this.choose(); }
   onTap(p) {
-    if (this.picked) { this.go(); return; }   // a second tap skips the line
     const i = this.jobAt(p);
-    if (i >= 0) this.pick(i); else this.go();
+    if (i >= 0) { this.look(i); return; }
+    if (!this.picked) this.go();   // with someone stepped forward, only the button (or another person) does anything
   }
   onKey(k) {
-    if (this.picked) { if (k === 'use') this.go(); return; }
     const n = ART.JOBS.length;
-    if (k === 'left') this.marked = this.marked < 0 ? 0 : (this.marked + n - 1) % n;
-    else if (k === 'right') this.marked = this.marked < 0 ? 0 : (this.marked + 1) % n;
-    else if (k === 'use') { if (this.marked >= 0) this.pick(this.marked); else this.go(); }
+    if (k === 'left') this.look(this.marked < 0 ? 0 : (this.marked + n - 1) % n);
+    else if (k === 'right') this.look(this.marked < 0 ? 0 : (this.marked + 1) % n);
+    else if (k === 'use') { if (this.picked) this.choose(); else this.go(); }
   }
 }

@@ -37,7 +37,7 @@ export const COPY = {
   needFour: ['It\'ll take four of you to rein in this brainstorm.'],   // Jason's line, tightened; 30 Nov
   // Tapping a person shows their name and line, then a two-way choice. DRAFT words.
   choose: {
-    me: 'THAT\'S ME', notMe: 'NOT ME',        // while picking who you are
+    me: 'THAT\'S ME', notMe: 'NOT ME',        // me: the button on the title that chooses who you are (approved 1 Dec). notMe is no longer shown.
     join: 'JOIN US', notNow: 'NOT NOW',       // while gathering the team
   },
 

@@ -30,11 +30,14 @@ function squeezed(ctx, str, cx, y, f, opts) {
 }
 
 export class TeamScene {
-  constructor(game, { slots = DEFAULT_TEAM } = {}) {
+  // locked: slot one was chosen on the title (THAT'S ME) and can't be flipped here; this screen is then
+  // only about the other three, and opens on the first of them.
+  constructor(game, { slots = DEFAULT_TEAM, locked = false } = {}) {
     this.game = game;
     this.name = 'team';
     this.slots = slots.slice();
-    this.selected = 0;
+    this.locked = !!locked;
+    this.selected = this.locked ? 1 : 0;
     this.anim = [];     // per slot: { t, dir } of the last flip
     this.fx = [];       // per slot: when its job's flourish started (a small version of one of their moves)
     this.press = null;  // { i, zone, t }: an arrow just pressed, for its flash
@@ -47,6 +50,7 @@ export class TeamScene {
   // ---- rules ----------------------------------------------------------------
   flip(i, step) {
     if (this.gone || i < 0 || i >= this.slots.length) return false;
+    if (this.locked && i === 0) { this.select(0); return false; }   // you already said who you are
     const next = flipSlot(this.slots, i, step, ART.JOBS);
     this.selected = i;
     if (next[i] === this.slots[i]) return false;
@@ -164,7 +168,7 @@ export class TeamScene {
     const as = s.w >= 80 ? 3 : 2;
     for (const [zone, id] of [['up', 'flipUp'], ['down', 'flipDown']]) {
       const z = s[zone], cv = iconCv(id);
-      if (!cv) continue;
+      if (!cv || (this.locked && you)) continue;   // no arrows on a slot that can't be flipped
       const x = Math.round(s.x + s.w / 2 - 8 * as), y = Math.round(z.y + z.h / 2 - 8 * as + (zone === 'up' ? 6 : -6));
       const pr = this.press && this.press.i === i && this.press.zone === zone && at - this.press.t < 0.15;
       blit(ctx, cv, x, y + (pr ? (zone === 'up' ? -2 : 2) : 0), as);
@@ -236,7 +240,7 @@ export class TeamScene {
   onTap(p) {
     const hit = this.slotAt(p);
     if (!hit) return;
-    if (hit.zone === 'mid') { this.select(hit.i); return; }
+    if (hit.zone === 'mid' || (this.locked && hit.i === 0)) { this.select(hit.i); return; }
     this.press = { i: hit.i, zone: hit.zone, t: audio.now() };
     this.flip(hit.i, hit.zone === 'up' ? -1 : 1);
   }
@@ -259,7 +263,7 @@ export class TeamScene {
   debugInfo() {
     const R = this.rects;
     return {
-      slots: this.slots.slice(), selected: this.selected, gone: this.gone,
+      slots: this.slots.slice(), selected: this.selected, gone: this.gone, locked: this.locked,
       rects: R ? { title: R.title, tab: R.tab, slots: R.slots.map((s) => ({ x: s.x, y: s.y, w: s.w, h: s.h, up: s.up, mid: s.mid, down: s.down, nameFit: s.nameFit, fx: s.fx || null })),
         detail: { x: R.detail.x, y: R.detail.y, w: R.detail.w, h: R.detail.h, job: R.detail.job, name: R.detail.name, line: R.detail.line, chips: R.detail.chips,
           linePx: R.detail.lineF.px, lines: R.detail.lineF.lines.length, portrait: 32 * R.detail.ps }, btn: R.btn, sc: R.sc } : null,

@@ -71,7 +71,7 @@ const game = {
   },
 
   // The team screen (after the title tap): choose four, then the bullpen.
-  startTeam(slots) { this.transition(() => this.setScene(new TeamScene(this, slots ? { slots } : {}))); },
+  startTeam(slots, opts = {}) { this.transition(() => this.setScene(new TeamScene(this, slots ? { slots, ...opts } : {}))); },
   // Straight into the bullpen with a team (tests and skips): slot one first.
   startRoom(slots = DEFAULT_TEAM) {
     Object.assign(this.state, teamFromSlots(slots.slice(0, BULLPEN.partySize || 4), ART.JOBS));
