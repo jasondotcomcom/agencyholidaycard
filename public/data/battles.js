@@ -41,7 +41,7 @@ export const MOVES = {
   ],
   technologist: [ // approved
     { id: 'mute', name: 'You\'re On Mute', power: 1, effect: 'skip', desc: 'Light hit. They skip a turn.' },
-    { id: 'headphones', name: 'Headphones On', power: 1, effect: 'focus', desc: 'Light hit. Your next two hits are perfect.' },   // effect and desc approved 1 Dec
+    { id: 'headphones', name: 'Headphones On', power: 1, effect: 'focus', desc: 'Light hit. Next two hits are perfect.' },   // effect and desc approved 1 Dec; Jason cut "Your" the same day so it fits its button at 360 wide
   ],
   ceo: [ // approved
     { id: 'thought', name: 'Has A Thought', power: 6, effect: 'gamble', heal: 3, desc: 'Huge, half the time. Or it backfires.' },
