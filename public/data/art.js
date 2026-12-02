@@ -911,7 +911,7 @@ export const ICONS = {
 //   TILES (16x16), ICONS (16x16)
 //   BIG: brainstorm, deadline (32x32), committee, aligned (48x32), tweak (16x16); each { w, h, frames: [rows, rows] }
 //   cardBg(id)     -> CARD_H rows of CARD_W characters, opaque. ids: night | candy | paper | wrap | sweater | fire | frost | city | tinsel
-//   PICS           -> card pictures drawn only for the card, { w, h, rows }: snowman | cocoa | globe | ginger | gotasec (40 wide)
+//   PICS           -> card pictures drawn only for the card, { w, h, rows }: snowman | menorah (40 wide) | globe | ginger | gotasec (40 wide)
 //   cardFinish(id) -> CARD_H rows of CARD_W characters, mostly transparent, drawn on top. ids: gold | lights | ribbon
 // ===================================================================================
 export const CARD_W = 160;
@@ -1567,16 +1567,30 @@ function snowman() {
   t.pts([[6, 21], [5, 20], [4, 19], [3, 18], [4, 17], [2, 19]], WOOD[2]).pts([[25, 21], [26, 20], [27, 19], [28, 18], [27, 17], [29, 19]], WOOD[2]);
   return t.ink().shade().rows();
 }
-function cocoa() {
-  const t = paint(32, 32);
-  t.pts([[11, 1], [12, 1], [12, 2], [13, 2], [12, 3], [13, 3], [11, 4], [12, 4], [10, 5], [11, 5], [11, 6], [12, 6]], '#eef3fb');
-  t.pts([[18, 0], [19, 0], [19, 1], [20, 1], [19, 2], [20, 2], [18, 3], [19, 3], [17, 4], [18, 4], [18, 5], [19, 5]], '#eef3fb');
-  t.r(5, 11, 22, 27, RED[1]); t.r(6, 28, 21, 28, RED[1]); t.r(7, 29, 20, 29, RED[2]); t.r(5, 11, 6, 27, RED[0]); t.r(20, 11, 22, 28, RED[2]);
-  t.r(23, 14, 26, 15, RED[1]); t.r(26, 15, 28, 23, RED[1]); t.r(23, 23, 26, 24, RED[1]); t.r(28, 16, 28, 22, RED[2]); t.r(23, 16, 25, 22, null);
-  t.r(5, 17, 22, 22, CREAM[0]); t.r(20, 17, 22, 22, CREAM[2]);
-  t.r(11, 19, 16, 20, LEAF[1]); t.r(13, 17, 14, 22, LEAF[1]); t.pts([[11, 17], [16, 17], [11, 22], [16, 22]], LEAF[1]);
-  t.e(13.5, 10.5, 9.2, 3.4, CREAM[0]); t.e(13.5, 10.8, 8, 2.4, '#6e4226'); t.r(7, 10, 9, 10, '#8a5836');
-  t.r(10, 10, 12, 11, WHITE); t.r(15, 9, 17, 10, WHITE); t.p(12, 11, CREAM[2]); t.p(17, 10, CREAM[2]);
+// A Hanukkah menorah, all nine lit (Jason, 1 Dec: it takes the mug of cocoa's place). 40 wide so the nine
+// candles stand apart once inked: four either side, the shamash taller in the middle.
+function menorah() {
+  const W = 40, t = paint(W, 32), cx = 19.5, top = 13;
+  const FLAME = ['#fff6c2', GOLD[0], CLAY[0]];
+  // The arms: four half-rings from each candle down and in to the stem.
+  [[5.5, 3], [9.5, 7], [13.5, 11], [17.5, 15]].forEach(([rx, ry]) => {
+    for (let a = 0; a <= 180; a += 0.5) {
+      const x = cx + rx * Math.cos((a * Math.PI) / 180), y = top + ry * Math.sin((a * Math.PI) / 180);
+      t.p(x, Math.min(27, y), a > 100 ? GOLD[1] : GOLD[2]);
+    }
+  });
+  t.r(19, 11, 20, 28, GOLD[1]); t.r(19, 11, 19, 28, GOLD[0]);                       // the stem
+  t.r(14, 28, 25, 29, GOLD[1]); t.r(14, 28, 25, 28, GOLD[0]); t.r(24, 29, 25, 29, GOLD[2]);   // the foot
+  t.r(11, 30, 28, 31, GOLD[1]); t.r(11, 30, 28, 30, GOLD[0]); t.r(26, 31, 28, 31, GOLD[2]);
+  // Eight candles, blue and white turn about, each in a small gold cup, each with its flame.
+  [2, 6, 10, 14, 25, 29, 33, 37].forEach((x, i) => {
+    t.p(x, top, GOLD[0]);
+    t.r(x, 8, x, top - 1, i % 2 ? CREAM[0] : BLUE[0]);
+    t.p(x, 7, FLAME[2]); t.p(x, 6, FLAME[1]); t.p(x, 5, FLAME[0]);
+  });
+  // The shamash: two wide, a head taller than the rest.
+  t.r(19, 5, 20, 10, CREAM[0]); t.r(20, 5, 20, 10, CREAM[2]);
+  t.r(19, 3, 20, 4, FLAME[1]); t.p(19, 4, FLAME[2]); t.p(20, 4, FLAME[2]); t.p(19, 2, FLAME[0]); t.p(20, 1, FLAME[0]); t.p(20, 2, FLAME[1]);
   return t.ink().shade().rows();
 }
 function globe() {
@@ -1625,7 +1639,7 @@ function gotasecPic() {
 export const PICS = {
   gotasec: { w: 40, h: GOTASEC_H, rows: gotasecPic() },
   snowman: { w: 32, h: 32, rows: snowman() },
-  cocoa: { w: 32, h: 32, rows: cocoa() },
+  menorah: { w: 40, h: 32, rows: menorah() },
   globe: { w: 32, h: 32, rows: globe() },
   ginger: { w: 32, h: 32, rows: ginger() },
 };

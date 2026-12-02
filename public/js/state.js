@@ -57,11 +57,12 @@ export function fromCode(code) {
 //   - a new card piece, job, loot or change must be added here (test/shortcode.test.mjs fails
 //     until it is), or cards using it quietly fall back to the long code;
 //   - anything that can't be done by adding to the end needs a new version beside this one.
+// 1 Dec: 'menorah' took 'cocoa's place in `pic` (same number). Jason's call: nothing was live yet, so no card to keep.
 const V1 = {
   jobs: ['copywriter', 'artdirector', 'suit', 'strategist', 'technologist', 'ceo'],
   axes: [['tone', 'funny', 'sincere'], ['era', 'nostalgic', 'modern'], ['volume', 'loud', 'quiet'], ['about', 'us', 'them']],
   bg: ['night', 'candy', 'paper', 'wrap', 'sweater', 'fire', 'frost', 'city', 'tinsel'],
-  pic: ['team', 'tree', 'storm', 'snowman', 'cocoa', 'deadline', 'globe', 'ginger', 'committee', 'gotasec'],
+  pic: ['team', 'tree', 'storm', 'snowman', 'menorah', 'deadline', 'globe', 'ginger', 'committee', 'gotasec'],
   finish: ['gold', 'lights', 'ribbon'],
   steps: ['bg', 'finish', 'pic', 'line'],
   tweaks: ['dog', 'legal', 'logo', 'pop', 'exclaim', 'nudge', 'blue'],

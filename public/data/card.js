@@ -30,7 +30,7 @@ export const CARD = {
     { id: 'tree', name: 'Festive tree', tags: { tone: 'sincere', about: 'them' } },   // was "The office tree"; Jason's word, 1 Dec
     { id: 'storm', name: 'The brainstorm', tags: { tone: 'funny', about: 'us' } },
     { id: 'snowman', name: 'A snowman', tags: { tone: 'funny', about: 'them' } },
-    { id: 'cocoa', name: 'A mug of cocoa', tags: { tone: 'sincere', about: 'them' } },
+    { id: 'menorah', name: 'A menorah', tags: { tone: 'sincere', about: 'them' } },   // took the mug of cocoa's place; Jason's call and name, 1 Dec
     { id: 'deadline', name: 'The deadline', tags: { tone: 'funny', about: 'us' } },
     { id: 'globe', name: 'A snow globe', tags: { tone: 'sincere', about: 'us' } },
     { id: 'ginger', name: 'A gingerbread person', tags: { tone: 'funny', about: 'them' } },

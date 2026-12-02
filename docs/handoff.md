@@ -128,6 +128,9 @@ Jason pasted a card link into Discord: about 600 characters. A shared link now c
 - `tools/e2e-drag.py` fails three `p-taps-kill` checks (one of seven kill taps is counted as kept) since a commit from the other chat late on 1 Dec; it fails the same way without the fight changes. Jason was told.
 - `tools/e2e-room.py` has one flaky check ("the follow-up stands still while the screen opens"); it fails now and then without these changes too.
 
+### 3g. A menorah on the card (1 Dec, live on the test address)
+Jason: he's Jewish and didn't love that there was no Hanukkah. "A menorah" (his approved name) replaces "A mug of cocoa" outright: same taste slot (sincere, about whoever opens it, so it is offered beside the Festive tree), same number in the short-link table. Cocoa was deleted, not retired, on his word that no real card exists yet; an old test link that had cocoa now shows the menorah. Art: `menorah()` in `art.js`, 40 wide, all nine lit.
+
 ### 4. After that
 - **The counter (BUILT 1 Dec, waiting on a store).** Jason's words: "N holiday cards made" (written "1,204 holiday cards made"; `COPY.card.made`). It sits in gold above the made-by line under every card. Finishing and signing your own card adds one (`POST /api/count`, once per card, one per address every 20 seconds); opening a card someone sent only reads it. `api/count.js` keeps one number in Redis over REST and reads `KV_REST_API_URL` / `KV_REST_API_TOKEN` (or the `UPSTASH_REDIS_REST_*` pair). Until those exist it answers 503 and the game shows no count. No request is made on a local address unless a test sets `window.__countUrl`. Checks: `node test/count.test.mjs`. STILL NEEDED, AT LAUNCH (Jason, 1 Dec: the count starts when the real site opens): a Redis store connected to the Vercel project, which Jason has to add; test it, then set it to zero before the link goes out.
 - `public/soon.html` still says Agency Holiday Card. Jason asked for test address only so far.
