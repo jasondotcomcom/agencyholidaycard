@@ -1,4 +1,4 @@
-// A card link, /test/acme-sons?c=CODE: the game page, with that card's own preview tags.
+// A card link, /acme-sons?c=CODE (or the old /test/acme-sons?c=CODE): the game page, with that card's own preview tags.
 // vercel.json sends a link here only when it carries ?c=; everything else is served as a plain file.
 // The page a browser gets is the same page: only the preview title and picture differ.
 import fs from 'node:fs';

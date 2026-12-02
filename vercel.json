@@ -1,12 +1,5 @@
 {
   "outputDirectory": "public",
-  "redirects": [
-    {
-      "source": "/",
-      "destination": "/soon.html",
-      "permanent": false
-    }
-  ],
   "rewrites": [
     {
       "source": "/test/:from",
@@ -24,6 +17,20 @@
     },
     {
       "source": "/test/:from",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/:from",
+      "has": [
+        {
+          "type": "query",
+          "key": "c"
+        }
+      ],
+      "destination": "/api/card-page"
+    },
+    {
+      "source": "/:from",
       "destination": "/index.html"
     }
   ],
