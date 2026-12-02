@@ -21,7 +21,7 @@ About four minutes for someone who heads straight for each goal. The extras in e
 |---|---|---|---|
 | Concept | The bullpen | A brainstorm throws ideas at you. Drag each one to the pinboard to keep it or to the shredder to kill it. Let go on the beat for a perfect. | Your taste: funny or sincere, nostalgic or modern, loud or quiet, about us or about them. |
 | Construction | The studio | Beat the Deadline by building the card: drag a background, a picture, a line and a finish into place. On the beat it lands straight; off the beat it lands a little crooked, and stays that way. | The look and the line. |
-| Consensus | The big conference room | Final boss in three forms: the Committee, the Committee Aligned, One Small Tweak. Its moves try to change your card: four from the Committee (the CEO's dog, a legal line, a bigger logo, "make it pop", which the Committee asks for as "Add a starburst!") and three petty ones from One Small Tweak (an exclamation mark, the picture two pixels left, a brand blue border). Block on the beat to protect it. The card ships at 5:00 no matter what. | What survives onto the card. |
+| Consensus | The big conference room | Final boss in three forms: the Committee, the Committee Aligned, One Small Tweak. Its moves try to change your card: four from the Committee (the CEO's dog, a legal line, bigger holidays, "make it pop", which the Committee asks for as "Add a starburst!") and three petty ones from One Small Tweak (an exclamation mark, the picture two pixels left, a brand blue border). Block on the beat to protect it. The card ships at 5:00 no matter what. | What survives onto the card. |
 
 "The Three Cons" is a joke inside the game (the Strategist's slide). It never appears on a card.
 

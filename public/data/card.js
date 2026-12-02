@@ -58,7 +58,7 @@ export const CARD = {
   tweaks: {
     dog: { icon: 'dog', note: 'The CEO\'s dog is on it.' },
     legal: { text: '*Holiday cheer subject to approval.', note: 'Legal added a line.' },
-    logo: { note: 'The logo is bigger.' },   // the sign-off is drawn at double size
+    logo: { note: 'The holidays feel bigger.' },   // the sign-off is drawn at double size. Jason's words, 2 Dec
     pop: { icon: 'pop', note: 'It pops.' },
     // One Small Tweak's three. Notes approved 1 Dec.
     exclaim: { note: 'Now it has an exclamation mark.' },   // the line's last full stop becomes "!"

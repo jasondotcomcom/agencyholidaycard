@@ -389,7 +389,7 @@ with sync_playwright() as p:
         page.wait_for_timeout(1000)
         lay = ev('__game.sceneObj.shownLayout()')
         want_run = ev(LC, ['runText', RUN])
-        check(want_run == '4 perfects. 5 ideas kept, 3 killed. Blocked: the dog, the bigger logo.', f'{tag}: run text from COPY.card.run')
+        check(want_run == '4 perfects. 5 ideas kept, 3 killed. Blocked: the dog, the bigger holidays.', f'{tag}: run text from COPY.card.run')
         ns = (lay['run'] or {}).get('score', 0)
         strip, score = (lay['run']['lines'][:-ns], lay['run']['lines'][-ns:]) if lay['run'] and ns else ((lay['run'] or {}).get('lines', []), [])
         check(lay['run'] and ' '.join(strip) == want_run and 1 <= len(strip) <= 2, f"{tag}: run strip under the card, one or two lines ({lay['run'] and lay['run']['lines']})")

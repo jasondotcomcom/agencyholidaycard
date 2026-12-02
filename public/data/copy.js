@@ -217,7 +217,7 @@ export const COPY = {
       ideas: '{kept} ideas kept, {killed} killed.',
       blocked: 'Blocked: {list}.',                // list joined with ', '
       blockedNames: {   // approved (the last three on 1 Dec, as EXCLAMATION MARK / TWO PIXELS LEFT / BRAND BLUE; lower case here to sit in the list)
-        dog: 'the dog', logo: 'the bigger logo', legal: 'the legal line', pop: '"make it pop"',
+        dog: 'the dog', logo: 'the bigger holidays', legal: 'the legal line', pop: '"make it pop"',
         exclaim: 'exclamation mark', nudge: 'two pixels left', blue: 'brand blue',
       },
       // The score: how many of the Committee's seven changes did NOT end up on the card. Its own line, last. Approved 1 Dec.

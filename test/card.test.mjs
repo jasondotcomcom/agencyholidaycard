@@ -105,7 +105,7 @@ ok(eq(fromLink(toLink(createState({ axes: AXES }))), createState({ axes: AXES })
 // ---- how you played ----
 {
   const R = COPY.card.run;
-  ok(runText({ perfects: 4, kept: 5, killed: 3, blocked: ['dog', 'logo'] }) === '4 perfects. 5 ideas kept, 3 killed. Blocked: the dog, the bigger logo.', 'run: the example reads right');
+  ok(runText({ perfects: 4, kept: 5, killed: 3, blocked: ['dog', 'logo'] }) === '4 perfects. 5 ideas kept, 3 killed. Blocked: the dog, the bigger holidays.', 'run: the example reads right');
   ok(runText({ perfects: 1 }) === R.perfects.one, 'run: one perfect');
   ok(runText({ perfects: 2 }) === R.perfects.many.replace('{n}', 2), 'run: many perfects');
   ok(runText({ perfects: 0, kept: 0, killed: 2 }) === R.ideas.replace('{kept}', 0).replace('{killed}', 2), 'run: ideas shown when either count is above 0');
