@@ -84,7 +84,13 @@ export class TeamScene {
     const colX = pad + 32 * ps + 12, colW = W - colX - pad;
     const nameF = fitLine(ctx, info.name || '', colW, 22, 16);
     const lineF = fitText(ctx, info.line || '', colW, 999, tall ? 18 : 16, 14, 1.3, 3);
-    const textH = nameF.px * 1.25 + 6 + lineF.lines.length * lineF.px * 1.3;
+    // The box is as tall as the longest job needs, so it (and the row above it) never moves when you flip.
+    const textH = Math.max(...ART.JOBS.map((id) => {
+      const o = COPY.jobs[id] || {};
+      const nf = fitLine(ctx, o.name || '', colW, 22, 16);
+      const lf = fitText(ctx, o.line || '', colW, 999, tall ? 18 : 16, 14, 1.3, 3);
+      return nf.px * 1.25 + 6 + lf.lines.length * lf.px * 1.3;
+    }));
     const chipH = 40;
     const dh = Math.round(pad + Math.max(32 * ps, textH) + 10 + chipH + pad);
     const dY = btnY - 14 - dh;
