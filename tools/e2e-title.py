@@ -48,6 +48,11 @@ with sync_playwright() as p:
         ta = page.evaluate('__game.sceneObj.titleAt'); L = page.evaluate('__game.layout()')
         check(copy['start'] == "Which one's you?" and copy['title'] == 'HAPPY HOLIDAYS FROM', f'{tag}: the words')
         check(ta and len(ta['lines']) == 1 and ta['px'] >= 20 and ta['y'] + ta['height'] < L['viewY'] + 84 * L['S'], f"{tag}: HAPPY HOLIDAYS FROM and its blank are as big as before, clear of the people ({ta['px']}px)")
+        pa = page.evaluate('__game.sceneObj.promptAt'); sa = page.evaluate('__game.sceneObj.soundAt')
+        feet = L['viewY'] + 122 * L['S']; tap_bottom = L['viewY'] + 142 * L['S']; view_bottom = L['viewY'] + 160 * L['S']
+        check(pa and pa['text'] == copy['start'] and pa['y'] > tap_bottom and pa['y'] + pa['px'] <= view_bottom and pa['px'] >= 15, f"{tag}: 'Which one\'s you?' sits on the floor right under the six, below where a tap picks anyone ({pa})")
+        check(sa and sa['y'] > view_bottom + 40, f'{tag}: the sound line sits lower, in the panel ({sa})')
+        page.screenshot(path=f'shots/t-{tag}-title.png')
         page.close()
 
         def me_btn(page):
@@ -61,6 +66,7 @@ with sync_playwright() as p:
             check(page.evaluate('__game.scene') == 'title' and pk and pk['job'] == job, f'{tag}: a tap on the {job} brings them forward')
             check(said and said['name'] == copy['jobs'][job]['name'] and said['line'] == copy['jobs'][job]['line'] and said['px'] >= 14 and said['lines'] <= 2, f"{tag}: they say their line ({said and said['line']})")
             btn = page.evaluate("(__game.buttons() || []).find((b) => b.id === 'me')"); L = page.evaluate('__game.layout()')
+            check(page.evaluate('__game.sceneObj.promptAt') is None and page.evaluate('__game.sceneObj.soundAt') is None, f'{tag}: with someone forward the prompt and the sound line step aside for their line')
             check(btn and btn['h'] >= 56 and btn['w'] >= 200 and btn['y'] + btn['h'] <= L['cssH'] - 8 and btn['x'] >= 8 and btn['x'] + btn['w'] <= L['cssW'] - 8, f"{tag}: THAT'S ME is under the line, big and on screen ({btn})")
             if i == 5: page.screenshot(path=f'shots/t-{tag}-picked.png')
             if i == 0:

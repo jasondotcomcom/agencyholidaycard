@@ -113,14 +113,18 @@ export class TitleScene {
     drawTitleBlank(ctx, cx, y, L.viewW - 32, now);
     y += tl.height + gap;
     wrapped.forEach((l) => { text(ctx, l, cx, y, { px, color: C.light, align: 'center', weight: 400 }); y += px * 1.3; });
-    // "Turn your sound on...": just under the picture, small, wrapping to two lines if needed.
-    if (COPY.sound) {
-      const sf = fitText(ctx, COPY.sound, Math.min(320, L.panelW - 32), 50, 16, 14, 1.3);
-      sf.lines.forEach((l, i) => text(ctx, l, L.panelX + L.panelW / 2, L.panelY + 26 + i * sf.px * 1.3, { px: sf.px, color: C.cyan, align: 'center', weight: 400 }));
+    // "Which one's you?" sits on the floor right under the six it asks about (Jason, 1 Dec: the question belongs
+    // with the faces), below where a tap picks anyone. It blinks until someone steps forward.
+    this.promptAt = null; this.soundAt = null;
+    if (!this.picked) {
+      const pf = fitText(ctx, COPY.start, L.viewW - 24, 999, 20, 15, 1.2);
+      const ptop = Math.round(L.viewY + 150 * L.S - pf.px / 2);
+      this.promptAt = { y: ptop, px: pf.px, text: COPY.start };
+      if (reducedMotion() || Math.floor(now * 1.6) % 2 === 0) text(ctx, COPY.start, cx, ptop, { px: pf.px, align: 'center' });
     }
     const cx2 = L.panelX + L.panelW / 2, py = L.panelY + L.panelH * 0.35;
     if (this.picked) {
-      // The chosen one's name and line, where the prompt was.
+      // The chosen one's name and line, in the panel.
       const info = COPY.jobs[this.picked.job] || {};
       text(ctx, info.name || '', cx2, py - 6, { px: 22, color: C.yellow, align: 'center' });
       const lf = fitText(ctx, info.line || '', Math.min(340, L.panelW - 32), 999, 18, 14, 1.3, 2);
@@ -130,7 +134,13 @@ export class TitleScene {
       const bw = Math.min(300, L.panelW - 48), bh = 64, by = Math.round(Math.min(py + 26 + lf.lines.length * lf.px * 1.3 + 18, L.panelY + L.panelH - bh - 14));
       this.meBtn = { x: Math.round(cx2 - bw / 2), y: by, w: bw, h: bh };
       button(ctx, 'me', this.meBtn.x, by, bw, bh, COPY.choose.me, { px: 22 });
-    } else if (reducedMotion() || Math.floor(now * 1.6) % 2 === 0) text(ctx, COPY.start, cx2, py, { px: 20, align: 'center' });
+    } else if (COPY.sound) {
+      // "Turn your sound on...": a tip, so it sits lower down the panel, small and quiet. Once someone has been
+      // tapped the sound is already on, and their line takes this space.
+      const sf = fitText(ctx, COPY.sound, Math.min(320, L.panelW - 32), 50, 16, 14, 1.3);
+      this.soundAt = { y: py, lines: sf.lines.length, px: sf.px };
+      sf.lines.forEach((l, i) => text(ctx, l, cx2, py + i * sf.px * 1.3, { px: sf.px, color: C.cyan, align: 'center', weight: 400 }));
+    }
   }
   // Which of the six is at this spot on the screen (css px), or -1.
   jobAt(p) {
