@@ -29,7 +29,7 @@ export const COPY = {
   },
 
   // Shown small on the title screen, under the title.
-  opening: ['It\'s December.', 'You still owe everyone a card.'],   // approved 30 Nov
+  opening: ['It\'s December.', 'You need a holiday card.'],   // Jason's lines, 1 Dec (the second was 'You still owe everyone a card.')
 
   // Gathering the team in the room. No menus.
   pickYou: 'Which one\'s you?',   // approved 30 Nov
