@@ -233,8 +233,8 @@ with sync_playwright() as p:
     fl = ev('__game.room.debugInfo().followers')
     check(len({(round(f['x']), round(f['y'])) for f in fl}) == 3, 'followers not stacked')
 
-    # Drag to walk: from (8,2), row 2 is open to the left
-    ev('__game.debug.warp(8,2,"down")')
+    # Drag to walk: from (8,3), row 3 is open to the left (row 2 has the menorah's sideboard at 6-7 since 2 Dec)
+    ev('__game.debug.warp(8,3,"down")')
     before = leader()
     drag(195, 150, -60, 0, 0.6)
     after = leader()

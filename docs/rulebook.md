@@ -61,6 +61,7 @@ The game says what to do. When the team walks into the bullpen the Strategist do
 - All art is rows of palette characters in `public/data/art.js`. No image files.
 - Every floor has its own colours, so you know you've gone somewhere: the bullpen is blue-grey carpet and cream walls, the studio sand and mint, the boardroom plum and walnut.
 - After Construction the office lights go down and the holiday lights come on. That is the mid-game moment.
+- The bullpen has the office tree and, under the windows, a menorah showing tonight's number of candles (all eight outside Hanukkah). It is never the butt of a joke and the Committee never touches it.
 
 ## Sound
 - All synthesized in the browser with Web Audio. No audio files.

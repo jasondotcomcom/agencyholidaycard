@@ -11,7 +11,7 @@ export const ROOM = {
   map: [
     '############',
     '=w=LR=ww==E=',
-    'P....,...C.T',
+    'P....,MN.C.T',
     '..Dd...,....',
     '..cc....tu..',
     '.,........,.',
@@ -33,6 +33,9 @@ export const ROOM = {
     'P': { floor: 'floor', tile: 'plant', solid: true },
     'C': { floor: 'floor', tile: 'coffee', solid: true },
     'T': { floor: 'floor', tile: 'tree', solid: true },
+    // The office menorah on its side table, under the windows. room.js draws tonight's number of candles.
+    'M': { floor: 'floor', tile: 'menorahL', solid: true },
+    'N': { floor: 'floor', tile: 'menorahR', solid: true },
     'D': { floor: 'floor', tile: 'deskPC', solid: true },
     'd': { floor: 'floor', tile: 'desk', solid: true },
     'c': { floor: 'floor', tile: 'chair', solid: true },
@@ -45,6 +48,8 @@ export const ROOM = {
     { id: 'whiteboard', kind: 'read', tiles: [[3, 1], [4, 1]], copy: 'whiteboard' },
     { id: 'coffee', kind: 'read', tiles: [[9, 2]], copy: 'coffee' },
     { id: 'tree', kind: 'read', tiles: [[11, 2]], copy: 'tree' },
+    // The menorah has no words yet: using it makes the flames leap (kind 'menorah'). A hidden game may open from it later.
+    { id: 'menorah', kind: 'menorah', tiles: [[6, 2], [7, 2]] },
     { id: 'elevator', kind: 'exit', tiles: [[10, 1]], openTile: 'elevatorOpen', marker: 'arrow', copy: 'elevator', needs: 'concept', to: 'studio' },
     { id: 'chest1', kind: 'chest', tiles: [[0, 8]], loot: 'snowflake', openTile: 'chestOpen' },
     // The Brainstorm hovers over the meeting table. Draw ICONS.storm bobbing above these tiles until beaten.

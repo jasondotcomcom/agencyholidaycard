@@ -6,7 +6,7 @@ For a fresh Claude session picking this up. Read `docs/rulebook.md` first, then 
 - Code: GitHub `jasondotcomcom/agencyholidaycard`, branch `main`. Static site in `public/`, no build step.
 - Live test: `https://agencyholidaycard.vercel.app/test` (Vercel project `agencyholidaycard`, team `jason-pickars-projects`). Pushing `main` deploys it. The front page `/` redirects to a holding page, `public/soon.html`, until Jason says "push it".
 - The game is "Happy Holidays From". Planned domain `happyholidaysfrom.com`: available, NOT bought. Do not buy it without asking him.
-- `docs/interfaces.md`: which engine file does what. Checks: `node tools/check-data.mjs`, `node test/{logic,battle,drag,card,preview,shortcode,count}.test.mjs`, and the Playwright playthroughs `tools/e2e.py`, `e2e-drag.py`, `e2e-card.py`, `e2e-room.py` (phone sizes). `e2e.py` and `e2e-drag.py` need a server that sends `/test` and `/test/*` to `index.html` (`node tools/dev-server.mjs 8765` / `8766` does); `e2e-card.py` and `e2e-room.py` start their own.
+- `docs/interfaces.md`: which engine file does what. Checks: `node tools/check-data.mjs`, `node test/{logic,battle,drag,card,preview,shortcode,count,holiday}.test.mjs`, and the Playwright playthroughs `tools/e2e.py`, `e2e-drag.py`, `e2e-card.py`, `e2e-room.py` (phone sizes). `e2e.py` and `e2e-drag.py` need a server that sends `/test` and `/test/*` to `index.html` (`node tools/dev-server.mjs 8765` / `8766` does); `e2e-card.py` and `e2e-room.py` start their own.
 
 ## What's built and live
 The whole game, first tap to finished card, plus everything from 30 Nov:
@@ -107,6 +107,14 @@ Jason asked for a jaded industry journalist's view of the experience. Six weak s
 
 ### 3g-2. The signing blank reads as an input (1 Dec late, live on the test address)
 Jason: the bare blinking line under HAPPY HOLIDAYS FROM didn't tell everyone it was somewhere to type. On the SIGNING screen the blank is now a box (dark fill, light border, drawn on the canvas exactly under the see-through `<input>`) with the ghost text "your name, your company, your family" inside and a blinking cursor at its start. Tapping it lights the border gold, the real cursor takes over and the ghost text steps aside. The underline bar is no longer drawn there. The TITLE screen keeps its plain blinking bar on purpose: nothing can be typed there, so it must not look like a field.
+
+### 3g-3. A menorah in the office (BUILT 1 Dec late, live on the test address)
+Jason asked where a menorah could go in the game itself (another chat put one on the card, `PICS.menorah`; this one was drawn to sit beside it: gold, blue and cream candles turn about, taller shamash).
+- **Where:** the bullpen, on a sideboard under the two windows (tiles 6,2 and 7,2; legend `M`/`N`, tiles `menorahL`/`menorahR`). The ending is played in the bullpen with the lights down, so it is there too, burning in the dark; no bulb of the light string hangs in front of it.
+- **It knows what night it is.** `public/js/logic-holiday.js`: `hanukkahNight(date)` from a table of first evenings (2026: 4 Dec; a night runs from 4pm local to 4pm the next day), `candlesTonight` gives that number during Hanukkah and all eight the rest of the year. `room.js` swaps in `menorahL<n>`/`menorahR<n>`; candles fill in from the right, the shamash always stands. `?night=3` (or `window.__night`) fixes it for tests. Launch day, Monday 7 Dec, is the fourth night.
+- **Flames:** `drawMenorahGlow` in `room.js` flickers them quietly in a lit room and brightly in the dark (steady with reduced motion).
+- **Using it** (`kind: 'menorah'`): no words. The flames leap for a moment with a chime. Jason said it should be pokeable and floated a HIDDEN EASTER-EGG MINI GAME opening from it (eating latkes and sufganiyot, in the spirit of the old handheld LCD games). Not designed or built; see chat. Any game must be our own design, art and names.
+- Checks: `node test/holiday.test.mjs`. `tools/e2e.py`'s drag-walk check moved from row 2 to row 3 because the sideboard now stands in row 2.
 
 ### 3h. Short links (BUILT 1 Dec evening, live on the test address)
 Jason pasted a card link into Discord: about 600 characters. A shared link now carries a short code: `/test/jasondotcom?c=GOAjwkR8IIUQ` (about 60 characters in all; a typed name adds about four characters for every three letters). Still no database: the card's picks are packed into bits (`shortCode` / `fromShortCode` / `cardCode` in `public/js/state.js`).

@@ -1080,6 +1080,40 @@ function coffeeTile() {
   t.r(6, 7, 9, 9, METAL[3]); t.r(7, 8, 8, 9, WHITE); t.p(8, 9, METAL[1]);
   return t.ink().shade();
 }
+// The office menorah, on a sideboard under the bullpen's windows (2 Dec). Two tiles wide (32x16). It keeps
+// the card's menorah (PICS.menorah) in mind: gold, blue and cream candles turn about, the shamash a head
+// taller in the middle. At this size the card's ringed arms run together, so the candles stand on one gold
+// bar that curves in to the stem. n = how many of the eight candles are in it tonight (1..8), set in from
+// the right as you face it; the shamash is always there. MENORAH.flames(n) says where the flames are, so
+// the room can make them flicker and glow.
+const MEN = { xs: [1, 4, 7, 10, 20, 23, 26, 29], w: 32 };   // the left pixel of each two-pixel candle
+function menorahTable(n) {
+  const t = paint(MEN.w, 16);
+  // the sideboard: a wooden top with a blue runner under the menorah
+  t.r(0, 12, 31, 12, WOOD[0]); t.r(0, 13, 31, 14, WOOD[1]); t.r(0, 14, 31, 14, WOOD[2]); t.r(1, 15, 2, 15, WOOD[3]); t.r(29, 15, 30, 15, WOOD[3]);
+  t.r(7, 12, 24, 12, BLUE[1]); t.p(7, 12, BLUE[0]); t.p(24, 12, BLUE[2]);
+  // the bar the candles stand on, curving in to the stem, and the foot
+  t.r(1, 6, 30, 6, GOLD[1]); t.r(1, 6, 15, 6, GOLD[0]);
+  t.r(5, 7, 26, 7, GOLD[1]); t.r(26, 7, 26, 7, GOLD[2]); t.r(10, 8, 21, 8, GOLD[1]); t.r(20, 8, 21, 8, GOLD[2]);
+  t.r(15, 9, 16, 10, GOLD[1]); t.r(15, 9, 15, 10, GOLD[0]);
+  t.r(11, 11, 20, 11, GOLD[1]); t.r(11, 11, 15, 11, GOLD[0]); t.r(19, 11, 20, 11, GOLD[2]);
+  MEN.xs.forEach((x, i) => {
+    if (i < 8 - n) { t.r(x, 5, x + 1, 5, GOLD[1]); t.p(x, 5, GOLD[0]); return; }   // an empty cup: tonight's candles go in from the right
+    const C = i % 2 ? CREAM : BLUE;
+    t.r(x, 3, x + 1, 5, C[0]); t.r(x + 1, 3, x + 1, 5, C === CREAM ? CREAM[2] : BLUE[1]);
+    t.r(x, 2, x + 1, 2, CLAY[0]); t.p(x, 1, GOLD[0]);
+  });
+  t.r(15, 1, 16, 5, CREAM[0]); t.r(16, 1, 16, 5, CREAM[2]);              // the shamash, a head taller
+  t.r(15, 0, 16, 0, CLAY[0]);
+  return t.ink().shade().rows();
+}
+export const MENORAH = {
+  // The flames in the two-tile picture, [x, y] of the top-left of each (two pixels wide): the shamash first,
+  // then tonight's candles.
+  flames: (n) => [[15, 0], ...MEN.xs.filter((_, i) => i >= 8 - n).map((x) => [x, 1])],
+  nights: [1, 2, 3, 4, 5, 6, 7, 8],
+};
+
 function treeTile() {
   const t = paint();
   t.r(7, 12, 8, 13, WOOD[2]); t.r(5, 14, 10, 14, RED[1]); t.r(5, 14, 6, 14, RED[0]); t.r(10, 14, 10, 14, RED[2]);
@@ -1224,6 +1258,8 @@ Object.assign(TILES, {
   backdropL: backdropTile(true).rows(), backdropR: backdropTile(false).rows(),
   scrL: screenTile('L').rows(), scrM: screenTile('M').rows(), scrR: screenTile('R').rows(),
   plant: plantTile().rows(), coffee: coffeeTile().rows(), tree: treeTile().rows(),
+  // menorahL / menorahR are all eight candles; menorahL3 / menorahR3 are the third night's, and so on.
+  ...Object.fromEntries(MENORAH.nights.flatMap((n) => { const rows = menorahTable(n); const L = rows.map((r) => r.slice(0, 16)), R = rows.map((r) => r.slice(16)); return [[`menorahL${n}`, L], [`menorahR${n}`, R], ...(n === 8 ? [['menorahL', L], ['menorahR', R]] : [])]; })),
   deskPC: deskTile('pc').rows(), desk: deskTile('papers').rows(), chair: chairTile().rows(), stool: stoolTile().rows(),
   tableL: tableTile('L').rows(), tableM: tableTile('M').rows(), tableR: tableTile('R').rows(),
   chest: giftTile(false).rows(), chestOpen: giftTile(true).rows(),

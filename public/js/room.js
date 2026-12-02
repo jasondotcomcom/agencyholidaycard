@@ -12,6 +12,7 @@ import { drawCard, consBlockHeight } from './card.js';
 import { drawCardArt } from './cardview.js';
 import { audio } from './audio.js';
 import { CONS } from './state.js';
+import { candlesTonight } from './logic-holiday.js';
 
 // ---- shared room drawing (the ending uses these too) ----------------------------
 
@@ -39,7 +40,9 @@ export function drawLightsOut(v, room, now) {
   // The wire, sagging a little between hooks.
   v.fillStyle = '#0b0d1c';
   for (let x = 0; x < room.w * T; x++) v.fillRect(x, y + Math.round(Math.abs(Math.sin((x / 24) * Math.PI)) * 2), 1, 1);
+  const menorahs = menorahSpots(room);
   for (let i = 0, x = 4; x < room.w * T; i++, x += 8) {
+    if (menorahs.some((m) => x >= m.x - 1 && x <= m.x + 32 && y + 6 >= m.y && y <= m.y + 8)) continue;   // no bulb hangs in front of the candles
     const sag = Math.round(Math.abs(Math.sin((x / 24) * Math.PI)) * 2);
     const col = ART.PALETTE[BULBS[i % BULBS.length]] || '#f2c14e';
     const on = still || (i + beat) % 2 === 0;
@@ -47,6 +50,52 @@ export function drawLightsOut(v, room, now) {
     v.fillStyle = on ? col : '#3a3550';
     v.fillRect(x - 1, y + sag + 1, 3, 3);
     if (on) { v.fillStyle = '#ffffff'; v.fillRect(x - 1, y + sag + 1, 1, 1); }
+  }
+  drawMenorahGlow(v, room, now, 1);   // a menorah in the room burns on in the dark
+}
+
+// ---- the office menorah -------------------------------------------------------------
+// How many candles tonight. A test (or ?night=3) can fix the number.
+export function menorahNight() {
+  try {
+    const w = typeof window !== 'undefined' ? window : null;
+    const forced = w && (w.__night || Number(new URLSearchParams(w.location.search).get('night')));
+    if (forced >= 1 && forced <= 8) return Math.floor(forced);
+  } catch { /* fall through to the calendar */ }
+  return candlesTonight();
+}
+const nightTile = (tile) => (tile === 'menorahL' || tile === 'menorahR' ? tile + menorahNight() : tile);
+// Where a room's menorahs are: the top-left pixel of each (a menorahL tile with a menorahR to its right).
+export function menorahSpots(room) {
+  const out = [];
+  for (let y = 0; y < room.h; y++) for (let x = 0; x < room.w - 1; x++) {
+    const a = room.legend[room.map[y][x]], b = room.legend[room.map[y][x + 1]];
+    if (a && b && a.tile === 'menorahL' && b.tile === 'menorahR') out.push({ x: x * T, y: y * T });
+  }
+  return out;
+}
+// The flames: each a flickering pixel with a soft halo. k is how strong (about 0.5 in a lit room, 1 in the
+// dark, more when someone has just used it). Steady with reduced motion.
+export function drawMenorahGlow(v, room, now, k = 1) {
+  const spots = menorahSpots(room);
+  if (!spots.length) return;
+  const flames = ART.MENORAH.flames(menorahNight());
+  const still = reducedMotion();
+  for (const s of spots) {
+    // the warmth round it: two soft ovals, no hard edge
+    v.fillStyle = '#ffd98a';
+    for (const [rx, ry, a] of [[21, 9, 0.05], [14, 6, 0.06]]) { v.globalAlpha = Math.min(0.16, a * k); v.beginPath(); v.ellipse(s.x + 16, s.y + 3, rx, ry, 0, 0, Math.PI * 2); v.fill(); }
+    v.globalAlpha = 1;
+    flames.forEach(([fx, fy], i) => {
+      const f = still ? 0 : Math.sin(now * 9 + i * 2.3) + Math.sin(now * 5.3 + i);      // -2..2, each flame its own
+      const x = s.x + fx, y = s.y + fy;
+      v.globalAlpha = Math.min(0.45, (0.14 + 0.04 * f) * k); v.fillStyle = '#ffd98a'; v.fillRect(x - 1, y - 2, 4, 5);
+      v.globalAlpha = Math.min(1, 0.5 + 0.5 * k);
+      v.fillStyle = '#ffe58a'; v.fillRect(x, y, 2, 1);                                     // the flame itself, relit over the dark
+      v.fillStyle = '#fff6c2'; v.fillRect(x + (f > 0 ? 1 : 0), y - 1, 1, 1);               // its tip, leaning as it flickers
+      if (f > 1.1 || k > 1.2) v.fillRect(x + (f > 0 ? 0 : 1), y - 2, 1, 1);                // and leaping
+      v.globalAlpha = 1;
+    });
   }
 }
 
@@ -59,7 +108,7 @@ export function roomCanvas(room, swap = null) {
     const L = room.legend[room.map[y][x]];
     if (!L) continue;
     if (L.floor && tileCv(L.floor)) g.drawImage(tileCv(L.floor), x * T, y * T);
-    const tile = swap ? swap(x, y, L.tile) : L.tile;
+    const tile = nightTile(swap ? swap(x, y, L.tile) : L.tile);
     if (tile && tileCv(tile)) g.drawImage(tileCv(tile), x * T, y * T);
   }
   return cv;
@@ -430,6 +479,7 @@ export class RoomScene {
     const g = this.game, st = g.state;
     switch (t.kind) {
       case 'read': this.say(COPY[t.copy]); return true;
+      case 'menorah': this.flare = this.viewNow || 0; g.audio.stinger('chest'); return true;   // no words: the flames leap
       case 'chest': {
         if (this.opened.has(t.id)) return false;
         this.opened.add(t.id);
@@ -583,9 +633,15 @@ export class RoomScene {
   }
 
   drawView(v, now) {
+    this.viewNow = now;
     v.fillStyle = C.ink; v.fillRect(0, 0, VIEW_W, this.room.h * T);
     v.drawImage(this.staticLayer(), 0, 0);
     if (isLightsOut(this.room, this.game.state)) drawLightsOut(v, this.room, now);
+    else {
+      // In a lit room the menorah's flames flicker quietly; for a moment after it is used, they leap.
+      const since = this.flare != null ? now - this.flare : 99;
+      drawMenorahGlow(v, this.room, now, since >= 0 && since < 1.4 ? 0.5 + 1.6 * (1 - since / 1.4) : 0.5);
+    }
     this.drawScreens(v, now);
     this.drawExitLight(v, now);
     const ents = [];
