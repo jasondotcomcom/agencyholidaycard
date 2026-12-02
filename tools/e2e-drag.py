@@ -319,6 +319,14 @@ def run_taps(p, W, H, prefix, shots=False):
         time.sleep(max(0, w + 0.02)); tap(x, y)
     S = '__game.sceneObj'
     def ready(): return wait(f'!!{S}.current && !{S}.fly && !{S}.toss && {S}.phase === "fight" && {S}.t - {S}.current.born > 0.15', 8)
+    def gap_left():
+        # Seconds until the next note can arrive (0 once one is there). The loops that tap "between notes"
+        # used to ask "is there a note?" and then tap: on a busy machine the note arrived in between, the
+        # press landed while it was popping in and the lift after it was tappable, so the game (rightly,
+        # as it is written) sent it: one LOVE IT among the kills. Tap only while the next note is well off.
+        return ev(f"""(() => {{ const s = {S}, a = __game.audio; if (s.phase !== 'fight' || s.current || s.nextIdx == null) return 0;
+          const n = a.now(), b = a.beats(n); return b.next.t + (s.nextIdx - b.next.i) * a.beatDur() - n; }})()""")
+    SAFE = 0.2
     def spy():
         # every pin records how many beats its note had had (must be >= IDEA_BEATS)
         ev(f"""(() => {{ const s = {S}; window.__pinAt = []; const o = s.pin.bind(s);
@@ -342,7 +350,7 @@ def run_taps(p, W, H, prefix, shots=False):
     slabel = (sc[0], shred['y'] + 10)
     # before the first note: taps on the targets do nothing
     n = 0
-    while not ev(f'!!{S}.current') and n < 12:
+    while gap_left() > SAFE and n < 12:
         tap(*(sc if n % 2 else bc)); time.sleep(0.05); n += 1
     check(ev(f'{S}.answers.length') == 0 and ev(f'{S}.hits.length') == 0 and ev(f'{S}.pins') == 0 and not ev(f'!!{S}.toss'),
           f'{tag}: {n} taps on the targets before any note: nothing happens')
@@ -386,7 +394,7 @@ def run_taps(p, W, H, prefix, shots=False):
             # between notes: taps on both targets do nothing
             a0, h0b = ev(f'{S}.answers.length'), ev(f'{S}.hits.length')
             m = 0
-            while not ev(f'!!{S}.current && {S}.t - {S}.current.born > 0.13') and m < 10 and ev(f'{S}.phase') == 'fight':
+            while gap_left() > SAFE and m < 10:
                 tap(*(bc if m % 2 else sc)); time.sleep(0.04); m += 1
             check(m > 0 and ev(f'{S}.answers.length') == a0 and ev(f'{S}.hits.length') == h0b, f'{tag}: {m} taps between notes do nothing')
         if k == 2:
@@ -395,7 +403,7 @@ def run_taps(p, W, H, prefix, shots=False):
             check(wait(f'{S}.pins > {p0}', 10), f'{tag}: an untouched note is pinned')
             a0, h0b = ev(f'{S}.answers.length'), ev(f'{S}.hits.length')
             m = 0
-            while not ev(f'!!{S}.current') and m < 10:
+            while gap_left() > SAFE and m < 10:
                 tap(*(bc if m % 2 else sc)); time.sleep(0.03); m += 1
             check(m > 0 and ev(f'{S}.answers.length') == a0 and ev(f'{S}.hits.length') == h0b and ev(f'{S}.pinToast') > 0,
                   f'{tag}: {m} taps during the pin line do nothing')
