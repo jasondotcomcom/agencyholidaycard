@@ -115,6 +115,15 @@ ok(eq(fromLink(toLink(createState({ axes: AXES }))), createState({ axes: AXES })
   ok(eq(runSentences({ perfects: 3, blocked: ['legal'] }), [R.perfects.many.replace('{n}', 3), R.blocked.replace('{list}', R.blockedNames.legal)]), 'run: sentences in order, zeros left out');
   // the three petty changes, on the strip and on the card
   ok(runText({ blocked: ['exclaim', 'nudge', 'blue'] }) === 'Blocked: exclamation mark, two pixels left, brand blue.', 'run: One Small Tweak\'s three have names');
+  // the Got-a-sec guy opens whichever line is chosen
+  {
+    const st = (pic, tweaks = []) => { const s = createState({ agency: 'Acme', party: ['copywriter', 'artdirector', 'suit', 'ceo'], axes: AXES }); s.taste.tone.funny = 2; s.taste.about.them = 2; s.card = { bg: 'night', pic, line: 0, finish: 'gold', crooked: [], tweaks }; return s; };
+    ok(readCard(st('gotasec')).lineText === 'Got a sec? You\'re worth three boss fights.', 'gotasec: the line opens "Got a sec?"');
+    ok(readCard(st('gotasec', ['exclaim'])).lineText === 'Got a sec? You\'re worth three boss fights!', 'gotasec: the exclamation mark still lands on the end');
+    ok(readCard(st('snowman')).lineText === 'You\'re worth three boss fights.', 'any other picture: the line as written');
+    ok(readCard(st('gotasec')).longestLine.startsWith('Got a sec? '), 'gotasec: room is kept for the opened line');
+    ok(CARD.pic.filter((p) => p.opens).length === 1 && !CARD.pic.find((p) => p.id === 'gotasec').retired, 'only the Got-a-sec guy opens the line, and he is on offer');
+  }
   ok(exclaimed('You\'re worth three boss fights.') === 'You\'re worth three boss fights!' && exclaimed('This card survived a committee. Barely.') === 'This card survived a committee. Barely!' && exclaimed('No stop') === 'No stop!' && exclaimed('') === '', 'exclaim: the last full stop becomes an exclamation mark');
   for (const key of Object.keys(CARD.lines)) CARD.lines[key].forEach((ln, li) => {
     const [tone, about] = key.split('/');

@@ -161,7 +161,7 @@ for (const [w, h] of [[390, 740], [360, 640], [414, 896], [375, 667], [1280, 800
   ok(CARD.steps.length === 4 && ['bg', 'pic', 'line', 'finish'].every((k) => CARD.steps.includes(k)), 'four steps, each once');
   ok(CARD.finish.length === 3, 'three finish options');
   for (const s of ['bg', 'pic']) {
-    ok(CARD[s].length === 9 && new Set(CARD[s].map((o) => o.id)).size === 9 && CARD[s].every((o) => o.name && o.tags), `nine ${s} options, each named and tagged`);
+    ok(CARD[s].filter((o) => !o.retired).length === 9 && new Set(CARD[s].map((o) => o.id)).size === CARD[s].length && CARD[s].every((o) => o.name && o.tags), `nine ${s} options on offer, each named and tagged`);
     // every taste is offered three, the best two fit it, and over many games every piece turns up
     const seen = new Set();
     for (const era of ['nostalgic', 'modern']) for (const volume of ['loud', 'quiet']) for (const tone of ['funny', 'sincere']) for (const about of ['us', 'them']) {

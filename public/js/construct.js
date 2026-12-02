@@ -11,7 +11,7 @@ import * as CV from './cardview.js';
 import { screen, C, text, fitText, gridCanvas, spriteCv, tileCv, bigCv, presentView, reducedMotion, viewToCss } from './render.js';
 import * as D from './logic-drag.js';
 import { runAdd } from './logic.js';
-import { offerFor } from './logic-card.js';
+import { offerFor, linesFor } from './logic-card.js';
 
 const BOSS = 'deadline';
 const LATE_BEATS = 8;
@@ -56,7 +56,7 @@ export class ConstructScene extends Battle {
 
   get stepId() { return CARD.steps[this.step]; }
   options(step = this.stepId) {
-    if (step === 'line') return (CARD.lines[lineKey(this.game.state.taste)] || []).map((t, i) => ({ id: i, text: t }));
+    if (step === 'line') return linesFor(lineKey(this.game.state.taste), (this.game.state.card || {}).pic).map((t, i) => ({ id: i, text: t }));
     // Backgrounds and pictures: three of the nine, picked once per game by the brainstorm's taste.
     if (!this.offer) this.offer = {};
     if (!this.offer[step]) this.offer[step] = offerFor(CARD[step] || [], this.game.state.taste);

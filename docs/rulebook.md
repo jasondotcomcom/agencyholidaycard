@@ -75,6 +75,7 @@ The game says what to do. When the team walks into the bullpen the Strategist do
 
 ## The card
 - 160 by 112 pixels of pixel art, scaled up crisp. Made of: a background, a picture, a line, a finish, any loot you found as stickers, and whatever the Committee managed to change.
+- One picture changes the words: with the Got-a-sec guy on the card, the line opens "Got a sec?" (Jason's idea, 1 Dec).
 - Card lines come from a bank written by Fable and approved by Jason, chosen by taste, in the maker's own voice (always "I"), with the signature in the sign-off. A skipped signature signs as jasondotcom.com. Nothing is written live by a model.
 - The whole card is stored in its link. No accounts, no database. The link says who it's from (`/acme?c=...`; links made before 1 Dec have `#c=` and still open). A card link previews as itself in Slack, iMessage and email: its title is the envelope line and its picture is the card, drawn on the server by the same card code. Opening one shows an envelope reading "Happy holidays from ACME", then the card, then offers "make your own". Under every card: "Made by playing happyholidaysfrom.com" and "another toy by jasondotcom.com". Under the maker's own card, a short strip says how they played.
 - Under every card, above the made-by line: "N holiday cards made" (Jason's words). One number on a small server (`api/count.js`); a finished, signed card adds one. The cards themselves are still never stored.

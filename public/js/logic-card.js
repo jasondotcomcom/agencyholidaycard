@@ -45,6 +45,14 @@ export function offerFor(list, taste, rng = Math.random, n = 3) {
   return all.filter((o) => picked.has(o));
 }
 
+// The lines a card can carry: the taste's three, each opened by the picture's own words if it has any
+// (the Got-a-sec guy: "Got a sec? ..."). Everything that shows or measures a line goes through here.
+export function linesFor(key, picId) {
+  const p = arr(CARD.pic).find((o) => o && o.id === picId);
+  const opens = p && typeof p.opens === 'string' ? p.opens.trim() : '';
+  return (CARD.lines[key] || []).map((t) => (opens ? opens + ' ' + t : t));
+}
+
 // The 'exclaim' tweak: the line's last full stop becomes an exclamation mark (one is added if it had none).
 export const exclaimed = (line) => { const t = String(line || '').replace(/[.!\s]+$/, ''); return t ? t + '!' : ''; };
 
@@ -54,7 +62,8 @@ export function readCard(state, icons = null) {
   const s = state && typeof state === 'object' ? state : {};
   const c = s.card && typeof s.card === 'object' ? s.card : {};
   const key = lineKey(s.taste);
-  const lines = CARD.lines[key] || [];
+  const pic = has(CARD.pic, c.pic) ? c.pic : null;
+  const lines = linesFor(key, pic);
   const li = Number.isInteger(c.line) && c.line >= 0 && c.line < lines.length ? c.line : null;
   const steps = CARD.steps;
   const tweaks = Object.keys(CARD.tweaks).filter((t) => arr(c.tweaks).includes(t));
@@ -65,7 +74,7 @@ export function readCard(state, icons = null) {
   const agency = typeof s.agency === 'string' ? cleanAgency(s.agency) : null;
   return {
     bg: has(CARD.bg, c.bg) ? c.bg : null,
-    pic: has(CARD.pic, c.pic) ? c.pic : null,
+    pic,
     finish: has(CARD.finish, c.finish) ? c.finish : null,
     lineKey: key,
     line: li,

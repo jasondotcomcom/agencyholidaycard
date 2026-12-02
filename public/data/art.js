@@ -911,7 +911,7 @@ export const ICONS = {
 //   TILES (16x16), ICONS (16x16)
 //   BIG: brainstorm, deadline (32x32), committee, aligned (48x32), tweak (16x16); each { w, h, frames: [rows, rows] }
 //   cardBg(id)     -> CARD_H rows of CARD_W characters, opaque. ids: night | candy | paper | wrap | sweater | fire | frost | city | tinsel
-//   PICS           -> card pictures drawn only for the card, { w, h, rows }: snowman | cocoa | globe | ginger
+//   PICS           -> card pictures drawn only for the card, { w, h, rows }: snowman | cocoa | globe | ginger | gotasec (40 wide)
 //   cardFinish(id) -> CARD_H rows of CARD_W characters, mostly transparent, drawn on top. ids: gold | lights | ribbon
 // ===================================================================================
 export const CARD_W = 160;
@@ -1607,7 +1607,23 @@ function ginger() {
   t.r(15, 15, 16, 16, RED[1]); t.p(15, 15, RED[0]); t.r(15, 19, 16, 20, LEAF[1]); t.p(15, 19, LEAF[0]); t.r(15, 22, 16, 23, RED[1]); t.p(15, 22, RED[0]);
   return t.ink().shade().rows();
 }
+// The Got-a-sec guy, for the card (1 Dec): his portrait, mouth already open, one hand up. 40x28.
+// 28 rows, not 32: with "Got a sec?" in front, the longest line needs the four rows on the fullest cards (test/card.test.mjs).
+const GOTASEC_H = 28;
+function gotasecPic() {
+  const S = SKINS.light, t = paint(40, 32);
+  t.r(32, 28, 35, 31, S.b); t.r(35, 28, 35, 31, S.c);                       // wrist, off the bottom
+  t.r(30, 20, 36, 27, S.b); t.r(30, 27, 36, 27, S.c); t.r(36, 21, 36, 27, S.c);   // palm
+  for (const [x, top] of [[30, 16], [32, 13], [34, 14], [36, 17]]) { t.r(x, top, x, 20, S.b); t.p(x, top, S.a); }   // four fingers, apart
+  t.r(31, 17, 31, 19, INK); t.r(33, 15, 33, 19, INK); t.r(35, 17, 35, 19, INK);
+  t.r(37, 22, 38, 23, S.b); t.p(38, 23, S.c); t.p(37, 24, S.c);             // thumb
+  t.pts([[31, 22], [32, 22], [31, 23]], S.a); t.pts([[32, 25], [33, 25], [34, 25]], S.c);
+  t.ink();
+  const face = portrait('gotasec');
+  return t.rows().map((row, y) => [...row].map((ch, x) => (x < 32 && face[y][x] !== '.' ? face[y][x] : ch)).join('')).slice(32 - GOTASEC_H);   // the empty rows above his head go, the shoulders stay
+}
 export const PICS = {
+  gotasec: { w: 40, h: GOTASEC_H, rows: gotasecPic() },
   snowman: { w: 32, h: 32, rows: snowman() },
   cocoa: { w: 32, h: 32, rows: cocoa() },
   globe: { w: 32, h: 32, rows: globe() },

@@ -7,6 +7,7 @@ import * as ART from '../data/art.js';
 import { CARD } from '../data/card.js';
 import { gridCanvas } from './render.js';
 import {
+  linesFor,
   CARD_W, CARD_H, readCard, cardKey, signoffText, signoffParts, signoffLead, legalText, layoutCard, textColours, hexToRgb, safeBox,
 } from './logic-card.js';
 
@@ -459,7 +460,7 @@ export function cardLayout(state) {
       looseBottom: box.looseBottom,
       pic: picSize(r),
       line: r.lineText,
-      lineRoom: started ? (CARD.lines[r.lineKey] || []) : [],
+      lineRoom: started ? linesFor(r.lineKey, r.pic) : [],
       signoff: started ? signoffText(r.agency) : null,
       // the words around the blank: the card is laid out around them, then the name lands
       signoffBase: started ? signoffLead() : undefined,

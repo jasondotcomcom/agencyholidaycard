@@ -61,7 +61,7 @@ const V1 = {
   jobs: ['copywriter', 'artdirector', 'suit', 'strategist', 'technologist', 'ceo'],
   axes: [['tone', 'funny', 'sincere'], ['era', 'nostalgic', 'modern'], ['volume', 'loud', 'quiet'], ['about', 'us', 'them']],
   bg: ['night', 'candy', 'paper', 'wrap', 'sweater', 'fire', 'frost', 'city', 'tinsel'],
-  pic: ['team', 'tree', 'storm', 'snowman', 'cocoa', 'deadline', 'globe', 'ginger', 'committee'],
+  pic: ['team', 'tree', 'storm', 'snowman', 'cocoa', 'deadline', 'globe', 'ginger', 'committee', 'gotasec'],
   finish: ['gold', 'lights', 'ribbon'],
   steps: ['bg', 'finish', 'pic', 'line'],
   tweaks: ['dog', 'legal', 'logo', 'pop', 'exclaim', 'nudge', 'blue'],
