@@ -702,7 +702,7 @@ with sync_playwright() as p:
     html = body.decode()
     check(status == 200 and tag_of(html, 'property', 'og:title') == general_title == 'Happy Holidays From', f"preview old: a bot is given the general title ({tag_of(html, 'property', 'og:title')})")
     gimg = tag_of(html, 'property', 'og:image')
-    check(gimg and gimg.endswith('/preview.png?v=2') and tag_of(html, 'property', 'og:description') == DESC, f'preview old: the general picture and description ({gimg})')
+    check(gimg and gimg.endswith('/preview.png?v=3') and tag_of(html, 'property', 'og:description') == DESC, f'preview old: the general picture and description ({gimg})')
     gs, gt, gb = fetch(base + '/preview.png')
     check(gs == 200 and gt == 'image/png' and read_png(gb)[:2] == (1200, 630), f'preview old: the general picture is there, 1200x630 ({gs} {gt})')
     pp.goto('about:blank'); pp.goto(old); pp.wait_for_timeout(700)

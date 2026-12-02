@@ -129,7 +129,7 @@ function readPng(buf) {
 // ---- an old #c= link, and anything that isn't a card ---------------------------------
 {
   ok(cardPage(INDEX, '', 'https://x.com') === INDEX, 'old #c= link (no code reaches the server): the page as it is, general preview');
-  ok(meta(INDEX, 'property', 'og:title') === 'Happy Holidays From' && meta(INDEX, 'property', 'og:image').endsWith('/preview.png?v=2') && meta(INDEX, 'property', 'og:description') === DESC, 'general preview: title, picture and description as approved');
+  ok(meta(INDEX, 'property', 'og:title') === 'Happy Holidays From' && meta(INDEX, 'property', 'og:image').endsWith('/preview.png?v=3') && meta(INDEX, 'property', 'og:description') === DESC, 'general preview: title, picture and description as approved');
   for (const junk of ['zzz', '!!!', 'e30', linkCode(['a']), 'A'.repeat(MAX_CODE + 1), linkCode('hello')]) {
     ok(junk === 'e30' ? cardPage(INDEX, junk, 'https://x.com') !== undefined : cardPage(INDEX, junk, 'https://x.com') === INDEX, `not a card (${junk.slice(0, 12)}): never breaks the page`);
   }
@@ -156,7 +156,7 @@ function readPng(buf) {
   ok(img.statusCode === 200 && img.headers['content-type'] === 'image/png' && Buffer.isBuffer(img.body) && readPng(img.body).width === 1200, 'card image: 200, a 1200-wide PNG');
   ok(Number(img.headers['content-length']) === img.body.length && /max-age/.test(img.headers['cache-control']), 'card image: length and caching set');
   const none = call(cardImageFn, { c: 'zzz' });
-  ok(none.statusCode === 302 && none.headers.location === '/preview.png?v=2', 'card image: not a card -> the general picture');
+  ok(none.statusCode === 302 && none.headers.location === '/preview.png?v=3', 'card image: not a card -> the general picture');
   ok(originOf({ host: 'localhost:8767' }) === 'http://localhost:8767' && originOf({ 'x-forwarded-host': 'a.com', 'x-forwarded-proto': 'https', host: 'internal' }) === 'https://a.com', 'origin: from the host headers');
 }
 

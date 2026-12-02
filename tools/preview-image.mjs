@@ -18,13 +18,14 @@ import { COPY } from '../public/data/copy.js';
 import { FONTS, measure } from '../public/js/cardview.js';
 
 const W = 240, H = 126, SCALE = 5;          // 1200 x 630
-const HORIZON = 98;                         // the snow starts here
+const HORIZON = 110;                         // the snow starts here
 const P = (k, fb) => ART.PALETTE[k] || fb;
 const COL = { ink: P('k', '#14121f'), navy: P('n', '#1f2a56'), slate: P('h', '#3d4466'), yellow: P('y', '#f2c14e'), light: P('l', '#c9cbd6') };
 // When this picture changes, bump the ?v= in public/index.html and server/preview.js GENERAL_IMAGE: LinkedIn keeps
 // a picture by its address, even after Post Inspector re-reads the page.
 // Jason's line, on the picture itself (2 Dec): LinkedIn and iMessage show the picture and title but not the description.
-const LINE = 'The holiday card RPG nobody asked for';
+// At double size, on two lines (2 Dec): LinkedIn shrinks the picture to ~520 wide and one-block letters went to mush.
+const LINE = ['The holiday card RPG', 'nobody asked for'];
 
 const rgb = (c) => {
   const m = /^rgba?\(([^)]+)\)$/.exec(c);
@@ -61,15 +62,15 @@ function words(str, cx, y, s, c) {
 rect(0, HORIZON, W, H - HORIZON, COL.slate);
 // snow, where the title screen has it drifting (fixed here, and kept clear of the words)
 const flake = ART.ICONS.snowflake;
-for (const [x, y] of [[8, 38], [216, 42], [14, 56], [212, 58], [2, 76], [222, 74], [28, 106], [118, 108], [198, 104]]) rows(flake, x, y, 1, 0.5);
+for (const [x, y] of [[6, 30], [224, 34], [8, 62], [222, 66], [16, 92], [212, 94], [40, 115], [118, 116], [190, 114]]) rows(flake, x, y, 1, 0.5);
 // the title, then the blank a line below it
-const TITLE_S = 2, titleY = 16, capH = 7 * TITLE_S;
+const TITLE_S = 2, titleY = 9, capH = 7 * TITLE_S;
 words(COPY.title, W / 2, titleY, TITLE_S, COL.yellow);
-const barW = 46, barH = 3, barY = titleY + capH + 14;
+const barW = 46, barH = 3, barY = titleY + capH + 7;
 rect(Math.round(W / 2 - barW / 2) + 1, barY + 1, barW, barH, COL.ink);
 rect(Math.round(W / 2 - barW / 2), barY, barW, barH, COL.yellow);
 // the line, between the blank and the team
-words(LINE, W / 2, barY + barH + 10, 1, COL.light);
+LINE.forEach((ln, i) => words(ln, W / 2, barY + barH + 9 + i * 19, 2, COL.light));
 // the six, lined up as on the title: the same order, the same spacing, standing on the horizon
 const STEP = 28, x0 = Math.round((W - (5 * STEP + ART.SPRITE_W)) / 2);
 ART.JOBS.forEach((job, i) => rows(ART.sprite(job, 'down', 0), x0 + i * STEP, HORIZON + 2 - ART.SPRITE_H, 1));

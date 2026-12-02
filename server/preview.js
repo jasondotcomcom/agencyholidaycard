@@ -20,7 +20,7 @@ export const PREVIEW_W = 1200, PREVIEW_H = 630;   // what Slack, iMessage and th
 export const CARD_SCALE = 5;                      // the 160x112 card at 800x560, crisp, centred
 export const MAX_CODE = 6000;                     // a real card's code is a few hundred characters
 export const IMAGE_PATH = '/api/card-image';
-export const GENERAL_IMAGE = '/preview.png?v=2';      // the one designed preview (tools/preview-image.mjs)
+export const GENERAL_IMAGE = '/preview.png?v=3';      // the one designed preview (tools/preview-image.mjs)
 
 // A card's code -> the state the game would show for it, or null when it isn't a card.
 // The same merge main.js does when a link is opened.
