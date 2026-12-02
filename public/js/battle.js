@@ -3,7 +3,37 @@
 import * as ART from '../data/art.js';
 import { audio } from './audio.js';
 import { judgeTap } from './logic.js';
-import { screen, VIEW_W, VIEW_H, C, spriteCv, whiteOf, text, reducedMotion, viewToCss } from './render.js';
+import { screen, VIEW_W, VIEW_H, C, spriteCv, whiteOf, text, reducedMotion, viewToCss, tileCv } from './render.js';
+import { wallRow, isLightsOut, drawLightsOut } from './room.js';
+
+const T = ART.TILE || 16;
+// Where the party stands in a fight (view px): nothing is left standing on the floor there.
+const PARTY_COLS = [8, 9, 10];
+const stages = new Map();
+
+// The room you're in, cleared for a fight: its walls and everything hung on them, its own carpet, and what
+// stands along the back wall (clear of the party's column). The rest of the furniture is pushed out of the way.
+export function stageCanvas(room) {
+  if (stages.has(room.id)) return stages.get(room.id);
+  const cv = document.createElement('canvas');
+  cv.width = room.w * T; cv.height = room.h * T;
+  const g = cv.getContext('2d');
+  const back = wallRow(room) + 1;
+  const plain = Object.values(room.legend).find((L) => L.floor && !L.tile) || { floor: 'floor' };
+  const base = (id) => id.split('@')[0];
+  const draw = (id, x, y) => { const t = id && tileCv(id); if (t) g.drawImage(t, x * T, y * T); };
+  for (let y = 0; y < room.h; y++) for (let x = 0; x < room.w; x++) {
+    const L = room.legend[room.map[y][x]];
+    if (!L) continue;
+    if (y < back) { draw(L.floor, x, y); draw(L.tile, x, y); continue; }
+    // Floor: the room's own carpet (its speckled tiles kept, rugs and whatever is under furniture made plain).
+    const carpet = L.floor && !L.tile && !L.solid && base(L.floor).startsWith(base(plain.floor));
+    draw(carpet ? L.floor : plain.floor, x, y);
+    if (y === back && L.tile && !PARTY_COLS.includes(x)) draw(L.tile, x, y);
+  }
+  stages.set(room.id, cv);
+  return cv;
+}
 
 export const PARTY_X = 156;
 export const partyY = (i) => 24 + i * 32;
@@ -60,7 +90,16 @@ export class Battle {
   }
 
   // ---- drawing -------------------------------------------------------------
-  drawBackdrop(v) {
+  // The fight happens where you were standing: the room, cleared. `plain: true` (or no room, as in some
+  // test skips) gives the old flat backdrop.
+  drawBackdrop(v, { plain = false } = {}) {
+    const rs = this.game.room, room = rs && rs.room;
+    if (plain || !room || this.id === 'construct') return this.drawPlainBackdrop(v);   // Construction is a work table, not a fight
+    v.drawImage(stageCanvas(room), 0, 0);
+    if (isLightsOut(room, this.game.state)) drawLightsOut(v, room, audio.now());
+    this.staged = room.id;
+  }
+  drawPlainBackdrop(v) {
     v.fillStyle = C.navy; v.fillRect(0, 0, VIEW_W, VIEW_H);
     v.fillStyle = C.slate; v.fillRect(0, 118, VIEW_W, VIEW_H - 118);
     v.fillStyle = C.ink; v.fillRect(0, 117, VIEW_W, 1);

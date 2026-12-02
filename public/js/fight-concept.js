@@ -338,7 +338,7 @@ export class ConceptFight extends Battle {
       const note = iconCv('note');
       for (const p of this.particles) if (note) v.drawImage(note, Math.round(p.x), Math.round(p.y));
     }
-    this.drawHp(v, 8, 20, 92, this.hp, this.max);
+    this.drawHp(v, 76, 7, 92, this.hp, this.max);   // beside the name, up on the wall's dark top, clear of the whiteboard
     this.drawParty(v, now, this.fly ? this.fly.who : -1);
     this.drawFlash(v);
   }
