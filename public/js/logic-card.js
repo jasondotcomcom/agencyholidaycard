@@ -186,9 +186,10 @@ export function countText(n, words = COPY.card) {
 }
 
 // The score under the maker's card: how many of the Committee's changes are NOT on the card.
-// null until Consensus is decided. total counts every tweak in CARD.tweaks.
+// Shown under a finished card, the maker's and a received one alike (the card shipped whether the clock ran
+// out or not). null when there is no card. total counts every tweak in CARD.tweaks.
 export function committeeScore(state) {
-  if (!state || !state.cons || !state.cons.consensus) return null;
+  if (!state || !state.card) return null;
   const total = Object.keys(CARD.tweaks).length;
   return { n: total - readCard(state).tweaks.length, total };
 }

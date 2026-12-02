@@ -120,7 +120,8 @@ ok(eq(fromLink(toLink(createState({ axes: AXES }))), createState({ axes: AXES })
   });
   // the score
   const done = (tweaks, consensus = true) => ({ cons: { consensus }, card: { bg: 'night', pic: 'team', line: 0, finish: 'gold', crooked: [], tweaks } });
-  ok(committeeScore(done([], false)) === null && committeeScore(null) === null && scoreText(null) === '', 'score: nothing until Consensus is decided');
+  ok(committeeScore(null) === null && committeeScore({}) === null && scoreText(null) === '', 'score: nothing without a card');
+  ok(eq(committeeScore(done(['dog'], false)), { n: 6, total: 7 }), 'score: the card shipped even if the clock ran out');
   ok(eq(committeeScore(done(['dog', 'legal', 'blue'])), { n: 4, total: 7 }) && scoreText({ n: 4, total: 7 }) === 'Survived the Committee: 4 of 7', 'score: 4 of 7');
   ok(eq(committeeScore(done(['dog', 'dog', 'nope'])), { n: 6, total: 7 }), 'score: repeats and unknown changes are not counted');
   ok(scoreText(committeeScore(done([]))) === 'Survived the Committee: 7 of 7. Not a pixel moved.', 'score: a clean card');

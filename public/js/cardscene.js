@@ -13,7 +13,7 @@ import { drawCardArt, signoffBox } from './cardview.js';
 import { titleBlankLayout, TITLE_BLANK } from './menus.js';
 import {
   CARD_W, CARD_H, MAX_AGENCY, cleanAgency, shareUrl, homeUrl, basePathFrom, earnedLayers, riseY, clamp01, easeOutCubic,
-  envelopeText, envelopeParts, signedByDefault, runText, parseRunParam, committeeScore, scoreText, countText,
+  envelopeText, envelopeParts, signedByDefault, slugFor, runText, parseRunParam, committeeScore, scoreText, countText,
 } from './logic-card.js';
 
 const CARD_X = (VIEW_W - CARD_W) / 2; // 16: where the card rests in the view
@@ -25,6 +25,7 @@ const COPIED_FOR = 2.2;
 const TITLE_IN = 0.55;     // the title coming back on the signing screen
 const BLINK = 1.6;         // "tap to open", as the title screen's "tap to start"
 const ROW = 32;            // tap height of each footer link line
+const SAVE_SCALE = 8;      // the saved picture: 160x112 card pixels, each eight across
 const COUNT_H = 20;       // the "N holiday cards made" line above the footer, when the count is known
 // Where the count lives. Nothing is asked on a local address (the playthroughs have no server behind them)
 // unless a test sets window.__countUrl.
@@ -362,8 +363,9 @@ export class CardScene {
       const f = fitText(ctx, runStr, w, 999, 15, 14, 1.3);
       run = { x, w, px: f.px, lines: f.lines, h: Math.round(f.lines.length * f.px * 1.3) };
     }
-    // The score, on its own line under the strip, in gold (the maker's view only, never a received card).
-    const scoreStr = this.received ? '' : scoreText(committeeScore(this.game.state));
+    // The score, on its own line under the strip, in gold. The person who opens a card sees it too (2 Dec):
+    // it tells them what the dog and the legal line are doing there, and dares them to do better.
+    const scoreStr = scoreText(committeeScore(this.game.state));
     if (scoreStr) {
       const f = fitText(ctx, scoreStr, w, 999, 15, 14, 1.3);
       // Too long for one line (the "Not a pixel moved." / "It shipped anyway." endings): break between the two sentences.
@@ -389,7 +391,12 @@ export class CardScene {
       } else {
         o.share = { x, y, w, h: z.share }; y += z.share;
         o.msg = { y: y + Math.round((z.msg - 16) / 2) }; y += z.msg;
-        o.again = { x: x + Math.round(w * 0.15), y, w: Math.round(w * 0.7), h: z.again }; y += z.again + z.gapLink;
+        // Two half-width buttons on one row: save the card as a picture, play again.
+        // (Until the save button has its words, PLAY AGAIN sits alone in the middle as before.)
+        const half = Math.floor((w - 10) / 2);
+        if (COPY.card.save) { o.save = { x, y, w: half, h: z.again }; o.again = { x: x + w - half, y, w: half, h: z.again }; }
+        else o.again = { x: x + Math.round(w * 0.15), y, w: Math.round(w * 0.7), h: z.again };
+        y += z.again + z.gapLink;
         o.link = { x, y, w, h: z.link }; y += z.link;
       }
       const countH = this.countStr ? COUNT_H : 0;
@@ -459,7 +466,7 @@ export class CardScene {
     if (this.phase === 'name') return ['field', 'done'];
     if (this.phase === 'shown' && this.buttonsUp()) {
       const dom = ['sig', 'made', ...Object.keys(this.anchors).filter((k) => k.startsWith('credit'))].filter((k) => this.anchors[k]);
-      return [...(this.received ? ['make'] : ['share', 'again']), ...dom];
+      return [...(this.received ? ['make'] : (COPY.card.save ? ['share', 'save', 'again'] : ['share', 'again'])), ...dom];
     }
     return [];
   }
@@ -527,6 +534,7 @@ export class CardScene {
     this.link = this.shareLink();
     this.buildShownDom();
     this.askCount();
+    if (!this.received && COPY.card.save) this.prepareImage();
     if (!this.received) {
       const el = document.createElement('input');
       el.type = 'text'; el.readOnly = true; el.className = 'ahc-card-link'; el.value = this.link;
@@ -545,6 +553,7 @@ export class CardScene {
   activate(id) {
     if (id === 'done' || id === 'field') { if (id === 'field' && this.field) this.field.focus(); else this.seal(); return; }
     if (id === 'share') { this.share(); return; }
+    if (id === 'save') { this.save(); return; }
     if (id === 'again' || id === 'make') { location.assign(this.home()); return; }
     if (this.anchors[id]) this.anchors[id].click();
   }
@@ -571,6 +580,43 @@ export class CardScene {
     }
     return copy();
   }
+  // The card as a picture to post: the card alone, every pixel eight across (1280 by 896), made the
+  // moment the card lands so that saving can happen inside the tap.
+  prepareImage() {
+    try {
+      const cv = document.createElement('canvas');
+      cv.width = CARD_W * SAVE_SCALE; cv.height = CARD_H * SAVE_SCALE;
+      drawCardArt(cv.getContext('2d'), this.game.state, 0, 0, SAVE_SCALE, 0);
+      cv.toBlob((b) => { if (b) this.imageBlob = b; }, 'image/png');
+    } catch { /* no picture: the button does nothing */ }
+  }
+  imageName() { return 'happy-holidays-from-' + slugFor(this.game.state.agency) + '.png'; }
+  // On a phone: the share sheet with the picture in it (Save Image, Messages, LinkedIn...). Anywhere else, or if the
+  // phone refuses: a plain download.
+  save() {
+    const blob = this.imageBlob;
+    if (!blob) return null;
+    const name = this.imageName();
+    const download = () => {
+      const a = document.createElement('a');
+      const u = URL.createObjectURL(blob);
+      a.href = u; a.download = name; a.style.display = 'none';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(u), 5000);
+      this.saved = 'download';
+      return null;
+    };
+    let framed = true;
+    try { framed = window.top !== window.self; } catch { framed = true; }
+    try {
+      const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+      const file = new File([blob], name, { type: 'image/png' });
+      if (touch && !framed && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+        return navigator.share({ files: [file] }).then(() => { this.saved = 'share'; }, (e) => (e && e.name === 'AbortError' ? null : download()));
+      }
+    } catch { /* fall through to the download */ }
+    return download();
+  }
   selectLink() {
     this.shared = 'manual';
     this.copiedAt = -99;
@@ -583,6 +629,7 @@ export class CardScene {
   // ---- input ----------------------------------------------------------------------
   onButton(id) {
     if (id === 'share') { this.armed = 'share'; this.focus = 0; return; }
+    if (id === 'save') { this.armed = 'save'; this.focus = 1; return; }
     this.activate(id);
   }
   onTap() { if (this.phase === 'envelope') this.open(); }
@@ -728,12 +775,13 @@ export class CardScene {
       button(ctx, 'make', lay.make.x, lay.make.y, lay.make.w, lay.make.h, COPY.card.makeYours, { px: 22, focus: ids[this.focus] === 'make' });
       return;
     }
-    this.rects.share = lay.share; this.rects.again = lay.again;
+    this.rects.share = lay.share; this.rects.save = lay.save; this.rects.again = lay.again;
     button(ctx, 'share', lay.share.x, lay.share.y, lay.share.w, lay.share.h, COPY.card.share, { px: 22, focus: ids[this.focus] === 'share' });
     // one slot between the buttons: "Link copied", or the hint when the phone wouldn't copy
     if (this.now - this.copiedAt < COPIED_FOR) text(ctx, COPY.card.copied, L.cssW / 2, lay.msg.y, { px: 16, color: C.yellow, align: 'center' });
     else if (this.shared === 'manual' && COPY.card.copyHint) text(ctx, COPY.card.copyHint, L.cssW / 2, lay.msg.y, { px: 15, color: C.yellow, align: 'center' });
-    button(ctx, 'again', lay.again.x, lay.again.y, lay.again.w, lay.again.h, COPY.card.again, { px: 18, focus: ids[this.focus] === 'again' });
+    if (lay.save) button(ctx, 'save', lay.save.x, lay.save.y, lay.save.w, lay.save.h, COPY.card.save, { px: 16, focus: ids[this.focus] === 'save' });
+    button(ctx, 'again', lay.again.x, lay.again.y, lay.again.w, lay.again.h, COPY.card.again, { px: lay.save ? 16 : 18, focus: ids[this.focus] === 'again' });
   }
 }
 

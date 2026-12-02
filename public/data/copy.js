@@ -193,6 +193,9 @@ export const COPY = {
     share: 'SEND YOUR CARD',
     copied: 'Link copied',
     copyHint: 'Copy this link to send it',   // shown when the phone won't copy for us
+    // Saves the card as a picture to post (1280x896 PNG), on a row with PLAY AGAIN. The button is built and stays
+    // hidden while this is empty. PROPOSED to Jason 1 Dec: 'SAVE AS IMAGE'. Put his approved words here to turn it on.
+    save: '',
     again: 'PLAY AGAIN',
     // For someone opening a card they were sent:
     envelope: 'Happy holidays from {from}',   // approved. On the envelope before it's opened; {from} in capitals.

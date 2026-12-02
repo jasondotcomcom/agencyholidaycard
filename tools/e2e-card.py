@@ -256,7 +256,7 @@ with sync_playwright() as p:
       const s = __game.sceneObj, L = __game.layout(), lay = s.shownLayout();
       const out = [{ what: 'card', x: L.viewX + 16 * L.S, y: L.viewY + 20 * L.S, w: 163 * L.S, h: 115 * L.S }];
       if (lay.run) out.push({ what: 'run', x: lay.run.x, y: lay.run.y, w: lay.run.w, h: lay.run.h });
-      for (const k of ['share', 'again', 'make']) if (lay[k]) out.push({ what: k, ...lay[k] });
+      for (const k of ['share', 'save', 'again', 'make']) if (lay[k]) out.push({ what: k, ...lay[k] });
       if (lay.msg) out.push({ what: 'msg', x: lay.share.x, y: lay.msg.y, w: lay.share.w, h: 18 });
       const dom = (sel, what) => { for (const e of document.querySelectorAll(sel)) { const r = e.getBoundingClientRect(); out.push({ what, x: r.x, y: r.y, w: r.width, h: r.height, vis: getComputedStyle(e).visibility }); } };
       dom('.ahc-card-link', 'link'); dom('.ahc-foot', 'foot');
@@ -389,7 +389,10 @@ with sync_playwright() as p:
         want_score = ev("Promise.all([import('/js/logic-card.js')]).then(([m]) => m.scoreText(m.committeeScore(__game.state)))")
         check(want_score.startswith('Survived the Committee: ') and ' '.join(score) == want_score and len(score) == 1, f"{tag}: the score on its own line under the strip ({score})")
         check(lay['run'] and lay['run']['y'] < lay['share']['y'], f'{tag}: run strip above the buttons')
-        btns = {k: lay[k] for k in ('share', 'again')}
+        has_save = bool(copy.get('save'))   # the save button is hidden until its words are approved
+        btns = {k: lay[k] for k in (('share', 'save', 'again') if has_save else ('share', 'again'))}
+        if has_save: check(lay['save']['y'] == lay['again']['y'] and lay['save']['x'] + lay['save']['w'] < lay['again']['x'] and lay['save']['w'] == lay['again']['w'], f'{tag}: save and play again share a row')
+        else: check(lay.get('save') is None, f'{tag}: no save button until it has words')
         check(all(v['h'] >= 48 for v in btns.values()) and btns['share']['h'] >= 56, f'{tag}: buttons big enough ({[v["h"] for v in btns.values()]})')
         link_el = ev("(() => { const e = document.querySelector('.ahc-card-link'); if (!e) return null; const r = e.getBoundingClientRect(); return { v: e.value, vis: getComputedStyle(e).visibility, h: r.height, ro: e.readOnly }; })()")
         check(link_el and link_el['vis'] == 'visible' and link_el['ro'] and link_el['h'] >= 40, f'{tag}: link shown in a read-only field')
@@ -433,6 +436,22 @@ with sync_playwright() as p:
         page.wait_for_timeout(200)
         sw = ev('window.__sharedWith')
         check(sw and sw['title'] == 'Happy holidays from ACME & SONS' and sw['url'] == link_el['v'], f"{tag}: Web Share title is the envelope sentence ({sw and sw['title']})")
+        if has_save:
+            # save the card as a picture: the share sheet with a PNG in it on a phone, a plain download otherwise
+            check(wait('!!__game.sceneObj.imageBlob', 3), f'{tag}: the picture is ready before anyone taps')
+            ev("""() => { window.__savedWith = null; navigator.canShare = (d) => !!(d && d.files && d.files.length);
+              navigator.share = async (d) => { const f = d.files[0]; const bm = await createImageBitmap(f); window.__savedWith = { name: f.name, type: f.type, w: bm.width, h: bm.height, url: d.url || null }; }; }""")
+            coarse = ev("matchMedia('(pointer: coarse)').matches")
+            if coarse:
+                tap_rect(btns['save'])
+                check(wait('!!window.__savedWith', 3), f'{tag}: SAVE opens the share sheet')
+                sv = ev('window.__savedWith')
+                check(sv and sv['name'] == 'happy-holidays-from-acme-sons.png' and sv['type'] == 'image/png' and (sv['w'], sv['h']) == (1280, 896) and sv['url'] is None, f'{tag}: the picture is the card alone, 1280x896 PNG, named for the sender ({sv})')
+            ev("() => { navigator.canShare = () => false; }")
+            with page.expect_download(timeout=5000) as dl:
+                tap_rect(btns['save'])
+            check(dl.value.suggested_filename == 'happy-holidays-from-acme-sons.png', f'{tag}: where the phone will not share a file, SAVE downloads it ({dl.value.suggested_filename})')
+            check(ev("__game.scene") == 'card' and ev("__game.sceneObj.phase") == 'shown', f'{tag}: still on the card after saving')
         if full:
             tap_rect(btns['again'])
             page.wait_for_url(lambda u: u == home, timeout=5000)
@@ -512,7 +531,7 @@ with sync_playwright() as p:
         check(ev("!document.querySelector('.ahc-card-link')"), f'{tag}: received: no link field, just the one button')
         page.wait_for_timeout(900)
         lay = ev('__game.sceneObj.shownLayout()')
-        check(lay['run'] is None, f'{tag}: received: no run strip')
+        check(lay['run'] and lay['run'].get('score') == len(lay['run']['lines']) and lay['run']['lines'][0].startswith('Survived the Committee: ') and lay['run']['y'] < lay['make']['y'], f"{tag}: received: no run strip, but the score is there above the button ({lay['run'] and lay['run']['lines']})")
         foot = ev("[...document.querySelectorAll('.ahc-foot')].map((d) => ({ text: d.textContent, vis: getComputedStyle(d).visibility, href: (d.querySelector('a') || {}).href }))")
         check(len(foot) == 2 and foot[0]['vis'] == 'visible' and foot[0]['href'] == URL.rstrip('/') + '/test', f'{tag}: received: footer under the card, made-by goes to /test')
         no_overlaps(tag + ' received', ev(BOXES))
@@ -564,10 +583,17 @@ with sync_playwright() as p:
     check(d.evaluate('__game.state.agency') == 'Acme', 'enter signs the card')
     d.wait_for_function("__game.sceneObj.phase === 'shown' && __game.sceneObj.buttonsUp()", timeout=15000)
     d.keyboard.press('ArrowRight')
-    check(d.evaluate('__game.sceneObj.focus') == 1, 'right moves focus to PLAY AGAIN')
+    d_save = d.evaluate('__game.sceneObj.focusables()[1]') == 'save'
+    if d_save:
+        check(d.evaluate('__game.sceneObj.focus') == 1, 'right moves focus to the save button')
+        with d.expect_download(timeout=5000) as ddl:
+            d.keyboard.press('Enter')
+        check(ddl.value.suggested_filename == 'happy-holidays-from-acme.png', f'desktop: enter on it downloads the picture ({ddl.value.suggested_filename})')
+        d.keyboard.press('ArrowRight')
+    check(d.evaluate("__game.sceneObj.focusables()[__game.sceneObj.focus]") == 'again', 'right moves focus to PLAY AGAIN')
     d.keyboard.press('ArrowRight')
     check(d.evaluate("document.activeElement && document.activeElement.textContent") == d.evaluate(COPYJS)['madeBy'], 'right again reaches the made-by link')
-    d.keyboard.press('ArrowLeft'); d.keyboard.press('ArrowLeft')
+    for _ in range(3 if d_save else 2): d.keyboard.press('ArrowLeft')
     d.keyboard.press('Enter')
     d.wait_for_timeout(300)
     check(d.evaluate('navigator.clipboard.readText()') == d.evaluate('__game.sceneObj.link'), 'enter on SEND YOUR CARD copies the link')
