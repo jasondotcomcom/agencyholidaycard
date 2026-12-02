@@ -70,6 +70,7 @@ const SPEED = 64;          // px per second, the leader
 const WANDER_SPEED = 34;   // the wanderer, visibly slower
 const GAP = 16;            // px between party members in the line
 const GRACE = 1.2;         // seconds after arriving/talking before a wanderer can catch you
+const PAD_REST = 0.35;   // seconds after talking before a tap below the room uses things again
 const SPRITE_H = ART.SPRITE_H || 24;
 const GOAL_H = 46;         // the goal strip under the room
 const GOAL_PULSE = 0.7;    // seconds of pulse when the goal changes
@@ -227,8 +228,9 @@ export class RoomScene {
     this.announceExits(dt);
     if (!this.leader) return;
     // Talking, or the screen still opening: nobody moves, and the grace period starts again after.
-    if (this.busy || g.trans || g.scene !== this) { this.grace = GRACE; this.leader.moving = false; this.updateFollowers(dt); return; }
+    if (this.busy || g.trans || g.scene !== this) { this.grace = GRACE; this.padRest = PAD_REST; this.leader.moving = false; this.updateFollowers(dt); return; }
     this.grace = Math.max(0, this.grace - dt);
+    this.padRest = Math.max(0, (this.padRest || 0) - dt);
     this.updateLeader(dt);
     this.updateFollowers(dt);
     this.updateWanderers(dt);
@@ -342,6 +344,37 @@ export class RoomScene {
     }
     return false;
   }
+  // Whatever is at tile x,y, used. False if there is nothing there to use.
+  useAt(x, y) {
+    const bq = this.benchAt(x, y);
+    if (bq) return this.talkBench(bq);
+    const q = this.personAt(x, y);
+    if (q) return this.talkTo(q);
+    const n = this.npcAt(x, y);
+    if (n) return this.useNpc(n);
+    const thing = this.thingAt(x, y);
+    return !!thing && this.useThing(thing) !== false;
+  }
+  // A tap below the room (where a thumb steers): use what you're next to. What you face first,
+  // then the goal if it is beside you, then anything else on the four tiles around you; the
+  // leader turns to it. Nothing beside you: nothing happens.
+  useNear() {
+    const L = this.leader;
+    if (!L) return false;
+    if (this.useFacing()) return true;
+    const [lx, ly] = this.leaderTile();
+    const goal = this.goal().thing;
+    const sides = Object.keys(DIRS).filter((d) => d !== L.dir).map((d) => ({ d, x: lx + DIRS[d][0], y: ly + DIRS[d][1] }));
+    const isGoal = (s) => !!goal && this.thingAt(s.x, s.y) === goal;
+    sides.sort((a, b) => isGoal(b) - isGoal(a));
+    const was = L.dir;
+    for (const s of sides) {
+      L.dir = s.d;
+      if (this.useAt(s.x, s.y)) { this.auto = null; return true; }
+    }
+    L.dir = was;
+    return false;
+  }
   // A parked wanderer (the Got-a-sec guy after his fight) says his `after` line.
   useNpc(n) {
     this.faceLeader(n, tileOf(n.x), tileOf(n.y));
@@ -410,7 +443,9 @@ export class RoomScene {
   // ---- input ---------------------------------------------------------------
   onTap(p) {
     if (this.busy) { this.game.dialogue.advance(); return; }
-    if (!inView(p)) return;
+    // Below the room: the thumb's own patch. A tap there uses whatever you're next to
+    // (not for a moment after talking, so the tap that closes a line can't reopen it).
+    if (!inView(p)) { if (p.y >= screen.L.viewY + screen.L.viewH && !this.padRest) this.useNear(); return; }
     this.tapAt(cssToView(p.x, p.y));
   }
   // What a tap at view px v means. The goal first: its tiles, its marker, or within half a tile
