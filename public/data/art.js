@@ -1,7 +1,7 @@
 // The art. Owned by the designer. The engine reads, never edits.
 // 16-bit set: everything is rows of palette characters. Tiles and icons are 16x16; people are
 // SPRITE_W x SPRITE_H. '.' is transparent. A palette value may be any CSS colour.
-// The engine must only use these exports: TILE, SPRITE_W, SPRITE_H, PORTRAIT, PALETTE, TILES, JOBS, PEOPLE, sprite(), portrait(), BIG, ICONS, rider(), emptyChair(), RIDER_W, RIDER_H, PROPS, PICS, cardBg(), cardFinish().
+// The engine must only use these exports: TILE, SPRITE_W, SPRITE_H, PORTRAIT, PALETTE, TILES, JOBS, PEOPLE, sprite(), portrait(), BIG, ICONS, rider(), emptyChair(), RIDER_W, RIDER_H, PROPS, PICS, cardBg(), cardFinish(), LCD.
 
 export const TILE = 16;
 
@@ -1702,6 +1702,128 @@ export const PICS = {
   globe: { w: 32, h: 32, rows: globe() },
   ginger: { w: 32, h: 32, rows: ginger() },
 };
+
+// ===================================================================================
+// HUNGRY HUNGRY HANUKKAH (2 Dec): the hidden game behind the bullpen menorah. It plays on an old handheld
+// LCD screen, so its art is segments, not colours: every row is 'k' (the segment) or '.' (the glass).
+// One character is one LCD pixel, and the scene draws an LCD pixel as HHH.lcd.px view pixels (2), the same
+// size the team's darkened sprites are drawn at, so everything on the glass shares one grid.
+// Detail is cut out of the shape, the way the old games did it: a segment is either on or off.
+//   latke        the lacy one: flat, wide, ragged edge, holes where the oil got through
+//   sufganiyah   the round one: a ball with the pale ring round its middle and a dot of jelly showing on top
+//   *Bite        what is left at a teammate's mouth for one beat (they face left, so the right side is gone)
+//   plate        balanced on the leader's head (drawn straight on top of the sprite, a pixel wider each side)
+//   splat        on the carpet, and the same shape counts the three misses along the top
+//   shelf        the menorah's sideboard, seen from the front. The menorah stands on its left, the food pops off its right
+//   menorah      the stand with nine bare candles. `flames` are the nine places a flame can be, [x, y] of each
+//                (1 wide, 2 tall), left to right; flames[4] is the shamash and is always lit. The other eight
+//                light from the right, as the real one in the room does.
+//   desk         each hungry teammate waits behind one (it hides their legs: only the top HHH.team.rows rows of the sprite are drawn)
+//   floor        the carpet line, repeated along the bottom
+// ===================================================================================
+export const LCD = {
+  latke: [
+    '.kk.kkkk.k',
+    'kkkkkkkkk.',
+    '.kkkk.kkkk',
+    'kkkkkkkkkk',
+    'kk.kkkkkk.',
+    '.kkkkkkkkk',
+    'k.kk.kkk..',
+  ],
+  sufganiyah: [
+    '..kkkkk..',
+    '.kk...kk.',
+    'kk..k..kk',
+    'kkk...kkk',
+    'kkkkkkkkk',
+    'k.......k',
+    'kkkkkkkkk',
+    '.kkkkkkk.',
+    '..kkkkk..',
+  ],
+  latkeBite: [
+    '.kk.kkk',
+    'kkkkkk.',
+    '.kkkk..',
+    'kkkkk..',
+    'kk.kkk.',
+    '.kkkkk.',
+    'k.kk.k.',
+  ],
+  sufganiyahBite: [
+    '..kkkk.',
+    '.kk...k',
+    'kk..k..',
+    'kkk....',
+    'kkkkk..',
+    'k......',
+    'kkkkk..',
+    '.kkkkk.',
+    '..kkkk.',
+  ],
+  plate: [
+    'kkkkkkkkkkkkkkkkkk',
+    '.kkkkkkkkkkkkkkkk.',
+    '....kkkkkkkkkk....',
+  ],
+  splat: [
+    '.k....kk...k',
+    '..kk.kkkk...',
+    'kkkkkkkkkkk.',
+    '.kk.kkkkk.kk',
+  ],
+  shelf: [
+    'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+    'k..................................k',
+    'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+    '.kk..............................kk.',
+  ],
+  menorah: [
+    '............k............',
+    '............k............',
+    'k..k..k..k..k..k..k..k..k',
+    'k..k..k..k..k..k..k..k..k',
+    'k..k..k..k..k..k..k..k..k',
+    'k..k..k..k.kkk.k..k..k..k',
+    'k..k..k...kkkkk...k..k..k',
+    'k..k..k.....k.....k..k..k',
+    'k..k...kkkkkkkkkkk...k..k',
+    'k..k........k........k..k',
+    'k...kkkkkkkkkkkkkkkkk...k',
+    'k...........k...........k',
+    '.kkkkkkkkkkkkkkkkkkkkkkk.',
+    '............k............',
+    '.........kkkkkkk.........',
+    '........kkkkkkkkk........',
+  ],
+  // relative to the menorah's own top-left; the shamash's flame stands two rows higher
+  flames: [[0, -1], [3, -1], [6, -1], [9, -1], [12, -3], [15, -1], [18, -1], [21, -1], [24, -1]],
+  flame: ['k', 'k'],
+  floor: [
+    'kkkkkkkkkkkkkkkkk',
+    '.k.k.k.k.k.k.k.k.',
+  ],
+  desk: [
+    'kkkkkkkkkkkkkkkkk',
+    '.kk...........kk.',
+    '.kk...........kk.',
+  ],
+};
+
+// The prize: a sufganiyah, as a sticker on the card and the icon beside "Obtained: SUFGANIYAH."
+function sufganiyahIcon() {
+  const t = paint(); const DOUGH = ['#f9d79c', '#e2a35a', '#b7712f', '#8a4f1e']; const BAND = '#fbe9c4';
+  t.e(7.5, 9, 6.4, 5.2, DOUGH[1]);
+  t.e(7.5, 9, 6.4, 5.2, DOUGH[2], (x, y) => y > 10.5 || (x > 11 && y > 8));
+  t.e(7.5, 9, 6.4, 5.2, DOUGH[3], (x, y) => y > 12.5);
+  t.e(6.6, 7, 4.6, 2.6, DOUGH[0], (x, y) => y < 8);
+  t.r(2, 9, 13, 9, BAND); t.p(1, 9, DOUGH[0]).p(14, 9, DOUGH[1]); t.r(11, 9, 13, 9, DOUGH[0]);         // the pale ring where it floated
+  t.pts([[4, 6], [6, 5], [10, 5], [11, 6], [3, 7], [12, 7], [5, 7], [9, 7]], WHITE);                     // sugar
+  t.r(7, 4, 8, 5, RED[1]); t.p(6, 5, RED[1]).p(9, 5, RED[2]).p(8, 6, RED[2]).p(7, 6, RED[1]).p(7, 4, RED[0]);   // the jelly, showing
+  return t.ink();
+}
+ICONS.sufganiyah = sufganiyahIcon().rows();
 
 // ---- every floor has its own colours (1 Dec) ----
 // Jason: the second floor looked too much like the first. Each room can wear a skin: the same tiles with the

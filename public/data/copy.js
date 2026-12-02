@@ -121,6 +121,16 @@ export const COPY = {
     lose: [{ who: 'intern', text: 'I win. This goes on my resume.' }],   // he won
   },
 
+  // HUNGRY HUNGRY HANUKKAH, the hidden game behind the bullpen menorah (data/hanukkah.js). All approved by Jason, 1 Dec.
+  // The title is his. The loot line is the usual COPY.chest with the loot name SUFGANIYAH.
+  hanukkah: {
+    name: 'HUNGRY HUNGRY HANUKKAH',
+    how: 'Tap where the plate goes.',
+    count: ['3', '2', '1', 'EAT'],
+    win: 'All eight lit. Nobody\'s hungry.',
+    lose: 'Three on the carpet. The carpet\'s full.',
+  },
+
   boss: {
     name: 'THE BRAINSTORM',
     intro: [
