@@ -145,7 +145,7 @@ Three `p-taps-kill` checks failed on a busy machine: killing everything by taps 
 
 ### 4. After that
 - **The counter (BUILT 1 Dec, waiting on a store).** Jason's words: "N holiday cards made" (written "1,204 holiday cards made"; `COPY.card.made`). It sits in gold above the made-by line under every card. Finishing and signing your own card adds one (`POST /api/count`, once per card, one per address every 20 seconds); opening a card someone sent only reads it. `api/count.js` keeps one number in Redis over REST and reads `KV_REST_API_URL` / `KV_REST_API_TOKEN` (or the `UPSTASH_REDIS_REST_*` pair). Until those exist it answers 503 and the game shows no count. No request is made on a local address unless a test sets `window.__countUrl`. Checks: `node test/count.test.mjs`. STILL NEEDED, AT LAUNCH (Jason, 1 Dec: the count starts when the real site opens): a Redis store connected to the Vercel project, which Jason has to add; test it, then set it to zero before the link goes out.
-- `public/soon.html` still says Agency Holiday Card. Jason asked for test address only so far.
+- `public/soon.html` now says HAPPY HOLIDAYS FROM (Jason, 1 Dec).
 - Open the real domain: buy it (ask first), add a `/:from` rewrite, take down the holding page when he says "push it".
 
 ## Words
@@ -170,5 +170,5 @@ He directs by feel and gives short, direct notes, usually from his phone. Lead w
 
 ## Launch
 **Launch is Wednesday 2 December 2026** (Jason, late on 1 Dec: "it was never actually the seventh, it's tomorrow"). The 7 December date in older notes was wrong.
-Still needed to open the real site, all waiting on Jason's word: buy happyholidaysfrom.com (ask first), point it at the project and add the `/:from` rewrite, take the holding page off the front (`/` still redirects to `public/soon.html`) when he says "push it", and connect a Redis store for the counter, test it, then zero it.
+Still needed to open the real site, all waiting on Jason's word: add the `/:from` rewrite (happyholidaysfrom.com is bought, on GoDaddy, and pointed at the project since 1 Dec: `happyholidaysfrom.com/test` serves the game, www redirects to it, and agencyholidaycard.com was removed from the project), take the holding page off the front (`/` still redirects to `public/soon.html`) when he says "push it", and connect a Redis store for the counter, test it, then zero it.
 **After launch: the Hanukkah update.** The first night is Friday 4 December. Jason wants the hidden game behind the menorah as a first-night update, not day one: poke the menorah, then bounce latkes and sufganiyot across the bullpen to the party, in the feel of an old handheld LCD game (our own design, art and names). Pitched in chat as "The Latke Run"; nothing designed in detail or built, and its title, result line and any card reward are still to settle with him.
