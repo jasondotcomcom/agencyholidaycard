@@ -10,7 +10,7 @@ export const ROOM = {
   h: 10,
   map: [
     '############',
-    '=w=LR=ww==E=',
+    '=w=LR=ww==EY',
     'P....,MN.C.T',
     '..Dd...,....',
     '..cc....tu..',
@@ -32,7 +32,9 @@ export const ROOM = {
     'r': { floor: 'rug' },
     'P': { floor: 'floor', tile: 'plant', solid: true },
     'C': { floor: 'floor', tile: 'coffee', solid: true },
-    'T': { floor: 'floor', tile: 'tree', solid: true },
+    // The tree is two tiles tall: its top is painted on the wall tile above it.
+    'T': { floor: 'floor', tile: 'treeTall', solid: true },
+    'Y': { tile: 'treeTop', solid: true },
     // The office menorah on its side table, under the windows. room.js draws tonight's number of candles.
     'M': { floor: 'floor', tile: 'menorahL', solid: true },
     'N': { floor: 'floor', tile: 'menorahR', solid: true },

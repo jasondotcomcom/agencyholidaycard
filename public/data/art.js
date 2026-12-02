@@ -1123,6 +1123,27 @@ function treeTile() {
   t.r(7, 0, 8, 1, GOLD[1]); t.p(7, 0, GOLD[0]).p(6, 1, GOLD[1]).p(9, 1, GOLD[1]);
   return t.ink().shade();
 }
+// The bullpen's tree, two tiles tall (Jason, 1 Dec: beside the two-tile menorah the one-tile tree looked slight).
+// Its top half is drawn over the wall, its bottom half stands on the floor. The card's Festive tree is still `tree`.
+function tallTree() {
+  const t = paint(16, 32);
+  t.r(7, 26, 8, 28, WOOD[2]); t.p(8, 27, WOOD[3]);                                            // trunk
+  t.r(4, 29, 11, 30, RED[1]); t.r(4, 29, 11, 29, RED[0]); t.r(10, 30, 11, 30, RED[2]);       // skirt
+  const tiers = [[4, 8, 1, 3], [9, 13, 2, 4.5], [14, 19, 3, 6], [20, 25, 4, 7]];   // each tier: rows, then half-width top to bottom
+  for (const [y0, y1, a, half] of tiers) for (let y = y0; y <= y1; y++) {
+    const w = Math.round(a + ((y - y0) / (y1 - y0)) * (half - a));
+    t.r(8 - w, y, 7 + w, y, LEAF[1]); t.p(7 + w, y, LEAF[2]); t.p(8 - w, y, LEAF[0]);
+    if (y === y1) t.r(8 - w + 1, y, 7 + w, y, LEAF[2]);                                       // the shadow under each tier
+  }
+  t.pts([[6, 7], [10, 11], [4, 17], [9, 16], [12, 23], [6, 22]], RED[1]);
+  t.pts([[9, 6], [6, 11], [11, 17], [3, 23], [8, 21]], GOLD[1]);
+  t.pts([[8, 10], [5, 15], [10, 22], [7, 17]], SCREEN[1]);
+  t.pts([[7, 5], [9, 14], [5, 20], [11, 20]], WHITE);
+  t.r(7, 1, 8, 3, GOLD[1]); t.p(7, 1, GOLD[0]); t.r(6, 2, 9, 2, GOLD[1]); t.p(6, 2, GOLD[0]); t.p(9, 2, GOLD[2]);   // the star
+  return t.ink().shade().rows();
+}
+const TALL_TREE = tallTree();
+
 function deskTile(kind) {
   const t = paint();
   t.r(0, 8, 15, 8, WOOD[0]); t.r(0, 9, 15, 10, WOOD[1]); t.r(0, 11, 15, 11, WOOD[2]); t.r(0, 12, 15, 14, WOOD[2]); t.r(0, 14, 15, 14, WOOD[3]);
@@ -1258,6 +1279,8 @@ Object.assign(TILES, {
   backdropL: backdropTile(true).rows(), backdropR: backdropTile(false).rows(),
   scrL: screenTile('L').rows(), scrM: screenTile('M').rows(), scrR: screenTile('R').rows(),
   plant: plantTile().rows(), coffee: coffeeTile().rows(), tree: treeTile().rows(),
+  // treeTop sits on a wall tile (the wall shows round it); treeTall is the half on the floor.
+  treeTop: wallBase().rows().map((row, y) => [...row].map((ch, x) => (TALL_TREE[y][x] !== '.' ? TALL_TREE[y][x] : ch)).join('')), treeTall: TALL_TREE.slice(16),
   // menorahL / menorahR are all eight candles; menorahL3 / menorahR3 are the third night's, and so on.
   ...Object.fromEntries(MENORAH.nights.flatMap((n) => { const rows = menorahTable(n); const L = rows.map((r) => r.slice(0, 16)), R = rows.map((r) => r.slice(16)); return [[`menorahL${n}`, L], [`menorahR${n}`, R], ...(n === 8 ? [['menorahL', L], ['menorahR', R]] : [])]; })),
   deskPC: deskTile('pc').rows(), desk: deskTile('papers').rows(), chair: chairTile().rows(), stool: stoolTile().rows(),
