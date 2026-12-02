@@ -489,18 +489,24 @@ function layoutCore(spec) {
 
   // Preferred first. With the logo tweak the sign-off is double size and the line gives way.
   const configs = spec.logo
-    ? [{ line: 'main', sign: 2 }, { line: 'tiny', sign: 2 }, { line: 'main', sign: 'name' }, { line: 'tiny', sign: 'name' }, { line: 'tiny', sign: 1 }]
+    ? [{ line: 'main', sign: 2 }, { line: 'tiny', sign: 2 }, { line: 'main', sign: 'name' }, { line: 'tiny', sign: 'name' }, { line: 'main', sign: 'mid' }, { line: 'tiny', sign: 'mid' }, { line: 'main', sign: 'row' }, { line: 'tiny', sign: 'row' }]
     : [{ line: 'main', sign: 1 }, { line: 'tiny', sign: 1 }];
   // Last resort: the picture may tuck up under the finish (a ribbon across the top is drawn
   // over it, like a wrapped present), keeping only the background's own edge.
   if ((spec.looseTop !== undefined && spec.looseTop < box.t) || looseB > box.b) {
     for (const c of configs.slice()) configs.push({ ...c, loose: true });
   }
-  if (high) configs.push({ line: 'tiny', sign: spec.logo ? 'name' : 1, loose: true, dogUp: true }, { line: 'tiny', sign: 1, loose: true, dogUp: true });
+  if (high) configs.push(...(spec.logo ? [{ line: 'tiny', sign: 'name', loose: true, dogUp: true }, { line: 'tiny', sign: 'mid', loose: true, dogUp: true }, { line: 'tiny', sign: 'row', loose: true, dogUp: true }] : []), { line: 'tiny', sign: 1, loose: true, dogUp: true });
   // the very last: tighter gaps, and only the chosen line's own height kept for it
-  for (const c of [{ line: 'tiny', sign: spec.logo ? 'name' : 1 }, { line: 'tiny', sign: 1 }]) {
+  for (const c of [...(spec.logo ? [{ line: 'tiny', sign: 'name' }, { line: 'tiny', sign: 'mid' }, { line: 'tiny', sign: 'row' }] : []), { line: 'tiny', sign: 1 }]) {
     configs.push({ ...c, loose: true, tight: true });
     if (high) configs.push({ ...c, loose: true, tight: true, dogUp: true });
+  }
+  // Make The Holidays Feel Bigger: the holidays only stay their usual size once every bigger way
+  // (loose, dog up and tight ones included) has failed.
+  if (spec.logo) {
+    configs.push({ line: 'tiny', sign: 1 }, { line: 'tiny', sign: 1, loose: true });
+    configs.sort((a, b) => (a.sign === 1) - (b.sign === 1));
   }
   let best = null;
   for (const cfg of configs) {
@@ -508,14 +514,21 @@ function layoutCore(spec) {
     // the very last layouts: two clear rows above the fine print instead of three
     let bottom = cfg.tight && legal ? legal.top - 2 : bottom0;
     let sign = null;
-    if (spec.signoff && cfg.sign === 'name') {
-      // Only the name (the logo) at double size, under the rest of the sign-off at 1x.
-      if (!spec.signName) continue;
-      const name = textBlock(spec.signName, signFont, 2, bottom, textObstacles, box);
-      const lead = spec.signLead ? textBlock(spec.signLead, signFont, 1, name.top - 2, textObstacles, box) : null;
-      const lines = [...(lead ? lead.lines.map((l) => ({ ...l, scale: 1 })) : []), ...name.lines.map((l) => ({ ...l, scale: 2 }))];
-      // (both in the sign-off's font)
-      sign = { lines, top: lead ? lead.top : name.top, h: bottom - (lead ? lead.top : name.top), scale: 2, font: signFont, tooWide: name.tooWide || (lead && lead.tooWide), broke: name.broke };
+    if (spec.signoff && (cfg.sign === 'name' || cfg.sign === 'mid')) {
+      // Make The Holidays Feel Bigger (2 Dec): HAPPY HOLIDAYS at double size, "from NAME" under it
+      // at 1x. Narrower than the whole sign-off doubled, so it fits where that can't. The big words
+      // are the same before and after the name arrives, so nothing jumps when the card is signed.
+      const lead = spec.signLead || spec.signoff;
+      const split = /^(.*\S)\s+(\S+)$/.exec(lead);   // "Happy holidays" + "from"
+      const bigStr = spec.signName && split ? split[1] : lead;
+      const smallStr = spec.signName ? (split ? split[2] + ' ' : '') + spec.signName : null;
+      const smallFont = spec.signFont === 'main' ? 'main' : 'tiny';
+      const small = smallStr ? textBlock(smallStr, fonts[smallFont], 1, bottom, textObstacles, box) : null;
+      // 'mid', for the fullest cards: HAPPY HOLIDAYS in the card's larger letters at 1x instead of double size
+      const [bf, bs] = cfg.sign === 'mid' ? ['main', 1] : ['tiny', 2];
+      const big = textBlock(bf === 'main' ? bigStr.toUpperCase() : bigStr, fonts[bf], bs, small ? small.top - 2 : bottom, textObstacles, box);
+      const lines = [...big.lines.map((l) => ({ ...l, scale: bs, font: bf })), ...(small ? small.lines.map((l) => ({ ...l, scale: 1, font: smallFont })) : [])];
+      sign = { lines, top: big.top, h: bottom - big.top, scale: bs, font: signFont, tooWide: big.tooWide || !!(small && small.tooWide), broke: big.broke };
     } else if (spec.signoff && signFont !== fonts.tiny && spec.signName && spec.signLead) {
       // A name the capitals can't spell: the lead stays in small capitals, only the name is bigger.
       const sc = cfg.sign === 1 ? 1 : 2;
@@ -523,6 +536,12 @@ function layoutCore(spec) {
       const lead = textBlock(spec.signLead, fonts.tiny, sc, name.top - 2, textObstacles, box);
       const lines = [...lead.lines.map((l) => ({ ...l, scale: sc, font: 'tiny' })), ...name.lines.map((l) => ({ ...l, scale: 1, font: 'main' }))];
       sign = { lines, top: lead.top, h: bottom - lead.top, scale: 1, font: signFont, tooWide: name.tooWide || lead.tooWide, broke: false };
+    } else if (spec.signoff && cfg.sign === 'row') {
+      // The last step of Make The Holidays Feel Bigger, for a card with no room left: the sign-off on its
+      // usual row, in the card's larger letters (two pixels taller than the small capitals).
+      const f = spec.signFont === 'main' ? signFont : fonts.main;
+      const b = textBlock(spec.signFont === 'main' ? spec.signoff : String(spec.signoff).toUpperCase(), f, 1, bottom, textObstacles, box);
+      sign = { ...b, lines: b.lines.map((l) => ({ ...l, scale: 1, font: 'main' })), font: signFont };
     } else if (spec.signoff) sign = textBlock(spec.signoff, signFont, cfg.sign, bottom, textObstacles, box);
     const gapText = cfg.tight || spec.tightGaps ? 2 : M.gapText, gapPic = cfg.tight || spec.tightGaps ? 2 : M.gapPic;
     // Room for a two-line sign-off is kept from the start, so a name that wraps doesn't push
@@ -574,7 +593,7 @@ export function layoutCard(spec) {
   }
   const { fonts } = spec;
   const font = fonts[spec.signFont || 'tiny'];
-  const scale = base.cfg.sign === 'name' || base.cfg.sign === 2 ? 2 : 1;
+  const scale = base.cfg.sign === 'name' || base.cfg.sign === 2 ? 2 : 1;   // ('mid' re-lays out below)
   const box = base.box;
   const limit = base.legal ? base.legal.top - M.gapLegal - 1 : Math.max(box.b, spec.looseBottom || 0);
   const ceiling = (base.roomTop !== null ? base.lineBottom : (base.pic ? base.pic.y + base.pic.h : box.t)) + 2;
@@ -582,7 +601,7 @@ export function layoutCard(spec) {
     && !base.stuck.stickers.concat(base.stuck.dog ? [base.stuck.dog] : []).some((o) => sign.lines.some((l) => l.x < o.x + o.w && l.x + l.w > o.x && l.y < o.y + o.h && l.y + font.h * scale > o.y));
   // 1) same scale, below the base sign-off's top, down into the spare rows
   const roomTop = base.sign.reserveTop !== undefined ? Math.min(base.sign.top, base.sign.reserveTop) : base.sign.top;
-  if (base.cfg.sign !== 'name') {
+  if (base.cfg.sign !== 'name' && base.cfg.sign !== 'mid' && base.cfg.sign !== 'row') {
     for (let b = base.sign.top + base.sign.h; b <= limit; b++) {
       const sign = textBlock(spec.signoff, font, scale, b, base.textObstacles, { ...box, b: Math.max(box.b, b) });
       if (sign.top >= roomTop - 2 && fits(sign)) return { ...base, sign };

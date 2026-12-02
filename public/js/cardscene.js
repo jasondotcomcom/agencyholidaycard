@@ -369,7 +369,17 @@ export class CardScene {
     const runStr = this.received ? '' : runText(runOf);
     let run = null;
     if (runStr) {
-      const f = fitText(ctx, runStr, w, 999, 15, 14, 1.3);
+      let f = fitText(ctx, runStr, w, 999, 15, 14, 1.3);
+      // Wrapped onto three lines (a long "Blocked:" list on a narrow phone): break between sentences
+      // instead, one line each, when that makes two.
+      if (f.lines.length > 2) {
+        const parts = runStr.split(/(?<=\.)\s+/);
+        found: for (let px = 15; px >= 14; px--) for (let k = parts.length - 1; k > 0; k--) {
+          const fa = fitText(ctx, parts.slice(0, k).join(' '), w, 999, px, px, 1.3);
+          const fb = fitText(ctx, parts.slice(k).join(' '), w, 999, px, px, 1.3);
+          if (fa.lines.length === 1 && fb.lines.length === 1) { f = { px, lines: [...fa.lines, ...fb.lines] }; break found; }
+        }
+      }
       run = { x, w, px: f.px, lines: f.lines, h: Math.round(f.lines.length * f.px * 1.3) };
     }
     // The score, on its own line under the strip, in gold. The person who opens a card sees it too (2 Dec):
