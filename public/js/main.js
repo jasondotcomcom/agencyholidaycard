@@ -105,8 +105,20 @@ const game = {
   fightIntro(id) { return FIGHTS[id] && FIGHTS[id].intro ? FIGHTS[id].intro() : []; },
   startFight(id, after) {
     const F = FIGHTS[id];
-    if (F) this.transition(() => this.setScene(new F(this, after)));
-    else if (isSide(id)) this.transition(() => this.setScene(new SideFight(this, id, after)));
+    if (!F && !isSide(id)) return;
+    const make = () => (F ? new F(this, after) : new SideFight(this, id, after));
+    // From a room, no closing bars: the room turns into the battlefield (battle.js draws it). The furniture
+    // slides off, the party walks to its side and the enemy grows into place, in the same half second.
+    if (this.room && this.scene === this.room && this.room.fightFrom && !reducedMotion()) {
+      const arrival = this.room.fightFrom(id);
+      const fight = make();
+      fight.arrival = arrival;
+      input.enabled = false;
+      this.setScene(fight);
+      this.trans = { t: 0, dur: TRANS, then: null, switched: true, morph: true, scene: fight };
+      return;
+    }
+    this.transition(() => this.setScene(make()));
   },
   startEncounter(id, after) {
     audio.stinger('encounter');
@@ -170,7 +182,8 @@ function frame(ms) {
     resetButtons();
     if (game.scene) game.scene.draw(now);
     drawSpeaker();
-    if (game.trans) drawTransition(game.trans.t / TRANS);
+    if (game.trans && game.trans.morph) drawMorphFlash(game.trans.t / TRANS);
+    else if (game.trans) drawTransition(game.trans.t / TRANS);
   } catch (e) {
     console.error(e);
   }
@@ -195,6 +208,14 @@ function drawSpeaker() {
   if (audio.muted) { ctx.beginPath(); ctx.moveTo(x + 26, y + 15); ctx.lineTo(x + 32, y + 25); ctx.moveTo(x + 32, y + 15); ctx.lineTo(x + 26, y + 25); ctx.stroke(); }
   else { ctx.beginPath(); ctx.arc(x + 23, y + 20, 7, -0.8, 0.8); ctx.stroke(); }
   ctx.restore();
+}
+
+// The start of a fight in a room: a quick flash over the room as it changes, nothing else.
+function drawMorphFlash(p) {
+  if (p >= 0.25) return;
+  const { ctx, L } = screen;
+  ctx.fillStyle = `rgba(255,255,255,${(0.55 * (1 - p / 0.25)).toFixed(3)})`;
+  ctx.fillRect(L.viewX, L.viewY, L.viewW, L.viewH);
 }
 
 // Bars close in from both sides, then open. Reduced motion: a plain fade.

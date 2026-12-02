@@ -332,7 +332,8 @@ export class ConceptFight extends Battle {
       const bob = reducedMotion() ? 0 : Math.sin(now * 2.2) * 3;
       const frame = Math.floor(now * 2) % big.frames.length;
       const shake = this.hurt > 0 && !reducedMotion() ? (Math.random() - 0.5) * 4 : 0;
-      this.drawHurt(v, `b:${BOSS}:${frame}`, bigCv(BOSS, frame), 48 - w / 2 + shake, 66 - h / 2 + bob, w, h, this.hurt);
+      const e = this.arriveEnemy(48 - w / 2 + shake, 66 - h / 2 + bob, w, h);   // it swells up from over the table
+      this.drawHurt(v, `b:${BOSS}:${frame}`, bigCv(BOSS, frame), e.x, e.y, e.w, e.h, this.hurt);
     }
     if (this.phase !== 'fight') {
       const note = iconCv('note');

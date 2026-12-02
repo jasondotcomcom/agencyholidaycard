@@ -364,7 +364,7 @@ export class TurnBattle extends Battle {
     const shake = this.hurt > 0 && !reducedMotion() ? Math.round((Math.random() - 0.5) * 4) : 0;
     const ex = Math.round(48 - w / 2) + shake, ey = FLOOR - h + bob;
     if (this.b.done === 'win') v.globalAlpha = 0.25; // beaten: fades back
-    this.drawHurt(v, key, cv, ex, ey, w, h, this.hurt);
+    { const e = this.arriveEnemy(ex, ey, w, h); this.drawHurt(v, key, cv, e.x, e.y, e.w, e.h, this.hurt); }
     v.globalAlpha = 1;
     this.enemyBox = { x: ex, y: ey, w, h };
     this.drawEnemyHp(v, 8, 146, 80);
@@ -380,8 +380,11 @@ export class TurnBattle extends Battle {
       const acting = actor === m;
       let x = PX - (acting ? STEP : 0) - Math.round(hop * 10);
       if (off >= 0) x = PX + Math.round(off * 60);
-      const cv2 = spriteCv(m.id, off >= 0 ? 'right' : 'left', off >= 0 || acting ? Math.floor(now * 5) % 2 : 0);
-      const y = py(i) - cv2.height + 8 - Math.round(hop * 3);
+      // On the way in from the room (the first half second) everyone walks to their place.
+      const at = this.arriveParty(m.id, x, py(i) - 8 - Math.round(hop * 3));   // the 16x16 cell at the feet, as rooms place people
+      const cv2 = spriteCv(m.id, off >= 0 ? 'right' : 'left', off >= 0 || acting || at.walking ? Math.floor(now * 5) % 2 : 0);
+      x = at.x;
+      const y = at.y - (cv2.height - 16);
       v.drawImage(cv2, x, y);
       if (this.b.mods.focus > 0 && this.b.mods.focusBy === m.id && !m.left) this.drawFocusMark(v, x, y, this.b.mods.focus);
       if (acting) {

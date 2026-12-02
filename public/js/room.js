@@ -315,6 +315,30 @@ export class RoomScene {
     input.release();
     this.game.startEncounter(n.encounter, () => (n.after === 'leave' ? this.removeWanderer(n) : this.parkWanderer(n)));
   }
+  // What the room looks like as fight `id` starts, for the fight's way in (battle.js): where the party stands,
+  // who else is here, and where the enemy is. Party places are the top-left of a 16x16 cell at the feet.
+  fightFrom(id) {
+    const party = {};
+    if (this.leader) party[this.leader.id] = { x: this.leader.x, y: this.leader.y };
+    for (const f of this.followers) party[f.id] = { x: f.x, y: f.y };
+    const foe = this.npcs.find((n) => n.encounter === id && n.sprite);
+    const others = [
+      ...this.npcs.filter((n) => n.sprite && n !== foe).map((n) => ({ id: n.sprite, x: n.x, y: n.y })),
+      ...this.people.map((q) => ({ id: q.id, x: q.x * T, y: q.y * T })),
+      ...this.benched.map((r) => ({ id: r.job, x: r.x * T, y: r.y * T })),
+    ];
+    let origin = null;
+    if (foe) origin = { x: foe.x, y: foe.y - 8, w: 16, h: 24 };
+    else {
+      const t = this.room.things.find((q) => q.fight === id);
+      if (t) { const m = markerRect(t, T); origin = { x: m.x, y: m.y, w: m.w || 16, h: m.h || 16 }; }
+    }
+    const swap = (x, y, tile) => {
+      const thing = this.thingAt(x, y);
+      return thing && thing.openTile && ((thing.kind === 'chest' && this.opened.has(thing.id)) || this.isOpen(thing)) ? thing.openTile : tile;
+    };
+    return { party, others, origin, swap };
+  }
   // `after: 'leave'`: once its fight is over, win or timeout, it walks off for good.
   removeWanderer(n) { this.npcs = this.npcs.filter((q) => q !== n); }
   parkWanderer(n) {
