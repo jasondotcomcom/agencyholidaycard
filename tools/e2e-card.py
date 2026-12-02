@@ -397,8 +397,9 @@ with sync_playwright() as p:
         link_el = ev("(() => { const e = document.querySelector('.ahc-card-link'); if (!e) return null; const r = e.getBoundingClientRect(); return { v: e.value, vis: getComputedStyle(e).visibility, h: r.height, ro: e.readOnly }; })()")
         check(link_el and link_el['vis'] == 'visible' and link_el['ro'] and link_el['h'] >= 40, f'{tag}: link shown in a read-only field')
         check(link_el['v'].startswith(home + 'acme-sons?c=') and '#' not in link_el['v'], f"{tag}: the link says who it's from: {link_el['v'][:60]}...")
-        rt = ev("(l) => JSON.stringify(__game.fromLink(l)) === JSON.stringify(__game.state)", link_el['v'])
-        check(rt, f'{tag}: link decodes to the same state')
+        rt = ev("(l) => import('/js/logic-card.js').then((m) => { const a = __game.fromLink(l), b = __game.state; return !!a && JSON.stringify(m.readCard(a)) === JSON.stringify(m.readCard(b)) && a.agency === b.agency && JSON.stringify(a.cons) === JSON.stringify(b.cons); })", link_el['v'])
+        check(rt, f'{tag}: link decodes to the same card')
+        check(len(link_el['v']) < len(home) + 90, f"{tag}: the link is short ({len(link_el['v'])} characters)")
         foot = ev("""() => [...document.querySelectorAll('.ahc-foot')].map((d) => ({ text: d.textContent, vis: getComputedStyle(d).visibility, fs: parseFloat(getComputedStyle(d).fontSize),
             links: [...d.querySelectorAll('a')].map((a) => { const r = a.getBoundingClientRect(); return { text: a.textContent, href: a.href, target: a.target, rel: a.rel, h: r.height, w: r.width, deco: getComputedStyle(a).textDecorationLine }; }) }))""")
         credit_text = ' '.join(p['text'] for p in copy['credit'])

@@ -9,7 +9,7 @@ import { SoftCanvas } from '../server/softcanvas.js';
 import { encodePng } from '../server/png.js';
 import cardPageFn from '../api/card-page.js';
 import cardImageFn from '../api/card-image.js';
-import { createState, linkCode, toLink, toQuery, fromLink } from '../public/js/state.js';
+import { createState, linkCode, cardCode, toLink, toQuery, fromLink } from '../public/js/state.js';
 import { shareUrl, CARD_W, CARD_H } from '../public/js/logic-card.js';
 import { AXES } from '../public/data/ideas.js';
 import { COPY } from '../public/data/copy.js';
@@ -52,12 +52,14 @@ function readPng(buf) {
 {
   const s = card('Acme & Sons');
   const url = shareUrl('https://x.com', '/test', s);
-  ok(url === 'https://x.com/test/acme-sons?c=' + linkCode(s), 'share link: /test/acme-sons?c=CODE, the name still at the front');
-  ok(!url.includes('#') && JSON.stringify(fromLink(url)) === JSON.stringify(s), 'share link: nothing after a #, and it reads back to the same card');
+  // The code in a shared link is the short one since 2 Dec (test/shortcode.test.mjs); the long one still opens.
+  ok(url === 'https://x.com/test/acme-sons?c=' + cardCode(s) && cardCode(s).length < 40, 'share link: /test/acme-sons?c=CODE, the name still at the front');
+  ok(!url.includes('#') && cardPng(stateFromCode(new URL(url).searchParams.get('c'))).equals(cardPng(stateFromCode(linkCode(s)))) && fromLink(url).agency === s.agency, 'share link: nothing after a #, and it reads back to the same card');
   const u = new URL(url);
-  ok(u.pathname === '/test/acme-sons' && u.searchParams.get('c') === linkCode(s), 'share link: the server sees the path and the code');
+  ok(u.pathname === '/test/acme-sons' && u.searchParams.get('c') === cardCode(s), 'share link: the server sees the path and the code');
+  ok(JSON.stringify(fromLink('https://x.com/test/acme-sons?c=' + linkCode(s))) === JSON.stringify(s), 'a long ?c= link from 1 Dec reads back to the same card');
   ok(JSON.stringify(fromLink('https://x.com/test/acme-sons' + toLink(s))) === JSON.stringify(s), 'an old #c= link reads back to the same card');
-  ok(toLink(s).slice(3) === toQuery(s).slice(3), 'old and new links carry the same code');
+  ok(toLink(s).slice(3) === linkCode(s) && toQuery(s).slice(3) === cardCode(s), 'old links carry the long code, new ones the short');
   ok(new URL('https://x.com/test/acme-sons' + toLink(s)).search === '', 'an old #c= link shows the server no code (so it gets the general preview)');
 }
 
@@ -116,7 +118,7 @@ function readPng(buf) {
 // ---- a skipped signature ---------------------------------------------------------------
 {
   const s = card(DEF), code = linkCode(s);
-  ok(shareUrl('https://x.com', '/test', s) === 'https://x.com/test/jasondotcom?c=' + code, 'skipped: the link is /test/jasondotcom?c=CODE');
+  ok(shareUrl('https://x.com', '/test', s) === 'https://x.com/test/jasondotcom?c=' + cardCode(s), 'skipped: the link is /test/jasondotcom?c=CODE');
   const html = cardPage(INDEX, code, 'https://x.com');
   ok(meta(html, 'property', 'og:title') === 'Happy holidays from JASONDOTCOM.COM', `skipped: title reads JASONDOTCOM.COM (${meta(html, 'property', 'og:title')})`);
   ok(meta(html, 'property', 'og:image') === 'https://x.com' + IMAGE_PATH + '?c=' + code, 'skipped: the picture is this card');

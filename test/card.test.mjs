@@ -89,12 +89,15 @@ for (const name of ['Acme', 'The Very Long Name Agcy', "O'Brien & Sons", 'Café 
   const link = toLink(s);
   ok(/^#c=[A-Za-z0-9_-]+$/.test(link), `link is url-safe for ${name}`);
   ok(eq(fromLink(link), s), `state round-trips through the link: ${name}`);
-  ok(/^\?c=[A-Za-z0-9_-]+$/.test(toQuery(s)) && eq(fromLink(toQuery(s)), s) && toQuery(s).slice(3) === link.slice(3), `the ?c= form carries the same code: ${name}`);
+  // Shared links carry the short code since 2 Dec: the same card, not every number (see test/shortcode.test.mjs).
+  const sameCard = (a, b) => !!a && eq(readCard(a, ART.ICONS), readCard(b, ART.ICONS)) && a.agency === b.agency && eq(a.cons, b.cons);
+  ok(/^\?c=[A-Za-z0-9_-]+$/.test(toQuery(s)) && sameCard(fromLink(toQuery(s)), s) && toQuery(s).length < link.length / 4, `the ?c= form carries the short code: ${name}`);
+  ok(eq(fromLink('?c=' + link.slice(3)), s), `a long code after ?c= still opens: ${name}`);
   ok(eq(fromLink('https://happyholidaysfrom.com/test/' + slugFor(name) + link), s), `an old #c= link still opens: ${name}`);
   for (const base of ['/', '/test']) {
     const url = shareUrl('https://happyholidaysfrom.com', base, s);
     const prefix = 'https://happyholidaysfrom.com' + (base === '/' ? '' : base) + '/' + slugFor(name) + '?c=';
-    ok(url.startsWith(prefix) && eq(fromLink(url), s), `share URL round-trips (${base}): ${name}`);
+    ok(url.startsWith(prefix) && sameCard(fromLink(url), s), `share URL round-trips (${base}): ${name}`);
   }
 }
 ok(eq(fromLink(toLink(createState({ axes: AXES }))), createState({ axes: AXES })), 'empty state round-trips');
