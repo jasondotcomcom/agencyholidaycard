@@ -307,7 +307,7 @@ with sync_playwright() as p:
               g.font = `${ph.fontWeight} ${cs.fontSize} ${ph.fontFamily}`;
               return { x: r.x, y: r.y, w: r.width, h: r.height, ph: f.placeholder, max: f.maxLength, label: f.getAttribute('aria-label'),
                 bg: cs.backgroundColor, bt: cs.borderTopWidth, bl: cs.borderLeftWidth, bb: cs.borderBottomWidth, color: cs.color, tt: cs.textTransform,
-                inner: f.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), phW: g.measureText(f.placeholder).width, fs: parseFloat(cs.fontSize), op: cs.opacity }; })()""")
+                inner: r.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), phW: g.measureText(f.placeholder).width, fs: parseFloat(cs.fontSize), op: cs.opacity }; })()""")
 
         page.goto(URL)
         page.wait_for_timeout(500)
@@ -352,7 +352,7 @@ with sync_playwright() as p:
         check(ev("document.activeElement && document.activeElement.className.includes('ahc-card-field')"), f'{tag}: tapping the blank focuses it (phone keyboard)')
         page.wait_for_timeout(80)
         check(ev('__game.sceneObj.boxAt.lit') and ev('__game.sceneObj.cursorAt') is None, f'{tag}: with the keyboard up the box lights and the real cursor takes over')
-        check(ev("getComputedStyle(document.querySelector('.ahc-card-field'), '::placeholder').color") in ('rgba(0, 0, 0, 0)', 'transparent'), f'{tag}: the ghost text steps aside while you type')
+        check(ev("getComputedStyle(document.querySelector('.ahc-card-field'), '::placeholder').color") not in ('rgba(0, 0, 0, 0)', 'transparent'), f'{tag}: the ghost text stays up with the keyboard, until the first letter (Jason, 1 Dec)')
         shot('1a-sign-focused.png', 'sign-focused.png')
         # Android shrinks the page when the keyboard opens: the blank and the button stay visible.
         page.set_viewport_size({'width': W, 'height': int(H * 0.55)})

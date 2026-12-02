@@ -188,7 +188,6 @@ export class CardScene {
         -webkit-user-select: text; user-select: text; touch-action: manipulation; -webkit-appearance: none; appearance: none; }
       .ahc-card-field::placeholder { color: ${mid}; opacity: 0.75; text-transform: none; font-weight: 400; letter-spacing: 0; text-shadow: none; }
       .ahc-card-field:focus-visible { outline: none; }
-      .ahc-card-field:focus::placeholder { color: transparent; }
       .ahc-card-link { position: fixed; box-sizing: border-box; margin: 0; padding: 0 8px; z-index: 5;
         background: ${ink}; color: ${light}; border: 1px solid ${P('h', '#3d4466')}; border-radius: 0;
         font: 400 14px ${FONT}; outline: none; -webkit-user-select: text; user-select: text; touch-action: manipulation; }
@@ -307,10 +306,10 @@ export class CardScene {
     const top = L.viewY + 46;
     const title = { x: L.viewX + 16, y: top, w: L.viewW - 32, h: t.titleH, px: t.px, lines: t.lines };
     const bar = { x: Math.round(L.viewX + L.viewW / 2 - t.barW / 2), y: Math.round(top + t.barY), w: t.barW, h: t.barH };
-    // the input: the whole screen width (so the ghost text isn't cut on narrow phones), its text
-    // sitting on the bar where the title screen would draw a name
-    const w = Math.min(L.cssW - 32, 440);
-    const x = Math.round((L.cssW - w) / 2);
+    // the input: inside the game's own width (on a laptop the window is far wider than the game), its
+    // text sitting on the bar where the title screen would draw a name
+    const w = Math.min(L.viewW - 24, 440);
+    const x = Math.round(L.viewX + (L.viewW - w) / 2);
     const h = Math.max(44, Math.round(t.px * 1.5));
     // It is drawn as a box (2 Dec): the blank has to look like somewhere you type. So it sits clear of the title.
     const field = { x, y: Math.max(Math.round(bar.y - 3 - h / 2 - t.namePx * 0.42), Math.round(top + t.titleH + 10)), w, h, px: t.namePx };
@@ -330,15 +329,21 @@ export class CardScene {
     if (!L) return;
     const r = this.nameRects();
     Object.assign(f.style, { left: r.field.x + 'px', top: r.field.y + 'px', width: r.field.w + 'px', height: r.field.h + 'px' });
-    if (f.value) { f.style.fontSize = r.field.px + 'px'; return; }
-    // the ghost text: as big as fits, 16 down to 14
+    if (f.value) { Object.assign(f.style, { fontSize: r.field.px + 'px', textAlign: 'center', padding: '0 4px' }); return; }
+    // the ghost text: as big as fits, 16 down to 11
     const g = (this.measureCtx = this.measureCtx || document.createElement('canvas').getContext('2d'));
-    const room = f.clientWidth - 12;
+    const room = r.field.w - 16;
+    // measured in the font the browser actually gives the input, so the padding lands on the hint's real start
+    const fam = getComputedStyle(f).fontFamily || FONT;
     let px = 16;
-    for (; px > 14; px--) { g.font = `400 ${px}px ${FONT}`; if (g.measureText(f.placeholder).width <= room) break; }
-    f.style.fontSize = px + 'px';
-    g.font = `400 ${px}px ${FONT}`;
-    this.hint = { w: g.measureText(f.placeholder).width, px };   // for the cursor drawn at its start
+    for (; px > 11; px--) { g.font = `400 ${px}px ${fam}`; if (g.measureText(f.placeholder).width <= room) break; }
+    g.font = `400 ${px}px ${fam}`;
+    const hw = g.measureText(f.placeholder).width;
+    // Empty, the text sits left with the hint centred by padding, so the real cursor blinks at the hint's
+    // start and the hint stays visible until the first letter (Jason, 1 Dec).
+    const pad = Math.max(4, Math.round((r.field.w - hw) / 2));
+    Object.assign(f.style, { fontSize: px + 'px', textAlign: 'left', padding: `0 4px 0 ${pad}px` });
+    this.hint = { w: hw, px, pad };   // for the cursor drawn at its start
   }
   // 0 -> 1 as the title comes back.
   titleIn() {
@@ -748,7 +753,7 @@ export class CardScene {
       this.cursorAt = null;
       if (empty && !on && this.hint) {
         const ch = Math.round(this.hint.px * 1.25);
-        this.cursorAt = { x: Math.round(f.x + f.w / 2 - this.hint.w / 2 - 7), y: Math.round(f.y + f.h / 2 - ch / 2), w: 2, h: ch };
+        this.cursorAt = { x: Math.round(f.x + this.hint.pad - 3), y: Math.round(f.y + f.h / 2 - ch / 2), w: 2, h: ch };
         if (this.blankOn()) { ctx.fillStyle = C.yellow; ctx.fillRect(this.cursorAt.x, this.cursorAt.y + dy, 2, ch); }
       }
     }
