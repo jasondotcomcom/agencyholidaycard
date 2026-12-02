@@ -20,7 +20,7 @@ let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL ' + m); } };
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const INDEX = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
-const DESC = 'The holiday card RPG nobody asked for';   // Jason's line, exactly
+const DESC = 'The holiday card RPG nobody asked for. Pick your team, survive the Committee, and send the card you played.';   // Jason's line, exactly
 const DEF = COPY.card.fromDefault;
 
 const card = (agency, over = {}) => {

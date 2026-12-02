@@ -625,7 +625,7 @@ with sync_playwright() as p:
     # after a #), reads the tags, then fetches the picture. So: fetch as a bot, and compare the
     # picture with the card the same link draws in the browser.
     BOT = 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)'
-    DESC = 'The holiday card RPG nobody asked for'
+    DESC = 'The holiday card RPG nobody asked for. Pick your team, survive the Committee, and send the card you played.'
     def fetch(url):
         req = urllib.request.Request(url.split('#', 1)[0], headers={'User-Agent': BOT})
         with urllib.request.urlopen(req, timeout=30) as r:
