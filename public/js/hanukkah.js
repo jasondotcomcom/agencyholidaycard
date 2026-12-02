@@ -226,7 +226,14 @@ export class HanukkahScene {
     // the candles: in the win, every flame blinks together
     const blinkOff = this.phase === 'end' && this.result === 'win' && !still && Math.floor((at - this.endAt) / (bd / 2)) % 2 === 1;
     const lit = this.phase === 'done' || (this.phase === 'result' && this.result === 'win') ? 8 : g.lit;
-    if (!blinkOff) A.flames.forEach(([fx, fy], i) => { if (flameLit(i, lit)) put(on, A.flame, H.menorah.x + fx * P, H.menorah.y + fy * P); });
+    // a candle that has just lit flickers for a beat, so you see which one it was
+    const lastEat = g.eaten.length ? this.fx.hopAt[g.eaten[g.eaten.length - 1].mouth] : -9;
+    const fresh = !still && at - lastEat < bd && Math.floor((at - lastEat) / (bd / 6)) % 2 === 1;
+    if (!blinkOff) A.flames.forEach(([fx, fy], i) => {
+      if (!flameLit(i, lit)) return;
+      if (fresh && i !== 4 && !flameLit(i, lit - 1)) return;
+      put(on, A.flame, H.menorah.x + fx * P, H.menorah.y + fy * P);
+    });
     // the hungry three, each behind a desk; whoever just ate hops
     H.team.forEach((t, i) => {
       const rows = darken(ART.sprite(this.hungry[i], 'left', 0)).slice(0, H.teamRows);
@@ -249,7 +256,13 @@ export class HanukkahScene {
     }
     // on the carpet, and the count of misses along the top
     for (const s of this.fx.splats) if (at - s.at < bd * H.splatBeats) put(on, A.splat, H.splats[s.spot].x, H.splats[s.spot].y);
-    H.misses.forEach((p, i) => { if (i < g.misses) put(on, A.splat, p.x, p.y); });
+    // the marks along the top: the newest one blinks for its first two beats, so you see it go on
+    const lastDrop = this.fx.splats.length ? this.fx.splats[this.fx.splats.length - 1].at : -9;
+    H.misses.forEach((p, i) => {
+      if (i >= g.misses) return;
+      if (i === g.misses - 1 && !still && at - lastDrop < bd * 2 && Math.floor((at - lastDrop) / (bd / 3)) % 2 === 1) return;
+      put(on, A.splat, p.x, p.y);
+    });
 
     // the glass, the ghosts, the shadow the segments throw, the segments, the bezel
     const gr = v.createLinearGradient(0, 0, 0, VIEW_H); gr.addColorStop(0, L.glass[0]); gr.addColorStop(1, L.glass[1]);
@@ -301,15 +314,21 @@ export class HanukkahScene {
       ctx.restore();
       this.panel.name = { x, y, w: W, h };
       const hf = fitText(ctx, c.how, W - 16, 48, 20, 14, 1.3, 2);
-      hf.lines.forEach((ln, i) => text(ctx, ln, X + W / 2, y + h + 18 + i * hf.px * 1.3, { px: hf.px, color: C.white, align: 'center' }));
+      // Opened from a link with the sound asleep, nothing moves until a tap: the line pulses to ask for it.
+      const waiting = this.phase === 'name' && !audio.running;
+      ctx.save(); if (waiting && !reducedMotion()) ctx.globalAlpha = 0.55 + 0.45 * Math.abs(Math.sin(at * 3));
+      hf.lines.forEach((ln, i) => text(ctx, ln, X + W / 2, y + h + 18 + i * hf.px * 1.3, { px: hf.px, color: waiting ? C.yellow : C.white, align: 'center' }));
+      ctx.restore();
       this.panel.how = { text: c.how, y: y + h + 18 };
       const i = this.countIndex(at);
       if (i >= 0) {
+        // On the glass, in the middle of the room, in the LCD's own ink: where the eyes already are.
         const word = c.count[i];
         const kk = (at - (this.countAt + i * this.bd())) / this.bd();
-        const px = Math.round(44 * (reducedMotion() ? 1 : 1 + 0.25 * Math.max(0, 1 - kk * 3)));
-        text(ctx, word, S.panelX + S.panelW / 2, P0 + PH * 0.55, { px, color: i === c.count.length - 1 ? C.yellow : C.white, align: 'center', base: 'middle' });
-        this.panel.count = { text: word, i };
+        const px = Math.round(36 * S.S / 2 * (reducedMotion() ? 1 : 1 + 0.25 * Math.max(0, 1 - kk * 3)));
+        const cx = S.viewX + 96 * S.S, cy = S.viewY + 84 * S.S;
+        text(ctx, word, cx, cy, { px, color: L.on, align: 'center', base: 'middle', shadow: false });
+        this.panel.count = { text: word, i, x: cx, y: cy };
       }
     }
     if (this.playing() || this.phase === 'name') this.drawPlates(ctx, at);

@@ -432,6 +432,12 @@ export class RoomScene {
   // then the goal if it is beside you, then anything else on the four tiles around you; the
   // leader turns to it. Nothing beside you: nothing happens.
   useNear() {
+    // A tap below the room never opens the Hanukkah game (after a go the leader stands by the menorah,
+    // and a tap on the panel meant for something else reopened it). Only a poke on the menorah does.
+    this.nearUse = true;
+    try { return this.useNearInner(); } finally { this.nearUse = false; }
+  }
+  useNearInner() {
     const L = this.leader;
     if (!L) return false;
     if (this.useFacing()) return true;
@@ -481,8 +487,8 @@ export class RoomScene {
       case 'read': this.say(COPY[t.copy]); return true;
       case 'menorah':
         // The second poke opens HUNGRY HUNGRY HANUKKAH (only with ?hhh=1, and only until it's won); after a go, one poke.
-        if (g.canHanukkah && g.canHanukkah() && (this.menorahPoked || g.hhhTried)) { this.menorahPoked = false; g.startHanukkah(); return true; }
-        this.menorahPoked = true;
+        if (!this.nearUse && g.canHanukkah && g.canHanukkah() && (this.menorahPoked || g.hhhTried)) { this.menorahPoked = false; g.startHanukkah(); return true; }
+        if (!this.nearUse) this.menorahPoked = true;
         this.flare = this.viewNow || 0; g.audio.stinger('chest'); return true;   // no words: the flames leap
       case 'chest': {
         if (this.opened.has(t.id)) return false;

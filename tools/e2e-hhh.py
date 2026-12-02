@@ -124,6 +124,7 @@ with sync_playwright() as p:
     while time.time() - t0 < 8:
         h = pg.evaluate('__game.hhh')
         c = h['panel'] and h['panel']['count'] and h['panel']['count']['text']
+        if c == '2': pg.screenshot(path=os.path.join(SHOTS, 'count.png'))
         if c and (not counts or counts[-1] != c): counts.append(c)
         if h['phase'] == 'play': break
         time.sleep(0.03)
@@ -142,6 +143,11 @@ with sync_playwright() as p:
     check('sufganiyah' not in pg.evaluate('__game.state.loot'), 'nothing gained')
     check(pg.evaluate('__game.audio.health().lcd') is False, 'the song is back')
 
+    # a tap on the panel while standing by the menorah does not reopen it (found by the first playtest)
+    pg.evaluate('__game.debug.warp(6, 3, "up")'); time.sleep(0.5)
+    L = pg.evaluate('__game.layout()')
+    pg.touchscreen.tap(195, L['panelY'] + 240); time.sleep(0.8)
+    check(pg.evaluate('__game.scene') == 'room', 'after a go, a tap on the panel by the menorah does not reopen it')
     # ---- 3. after a go, one poke opens it; playing well wins ----
     poke(pg)
     check(wait(pg, '__game.scene === "hanukkah"', 3), 'after a go, one poke opens it again')
