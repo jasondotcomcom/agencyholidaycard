@@ -1184,8 +1184,11 @@ function giftTile(open) {
     t.box(2, 6, 13, 13, RED); t.r(2, 6, 13, 7, RED[0]); t.r(2, 8, 13, 8, RED[2]); t.r(7, 6, 8, 13, GOLD[1]); t.r(7, 6, 7, 13, GOLD[0]);
     t.e(5.5, 4, 1.8, 1.5, GOLD[1]); t.e(9.5, 4, 1.8, 1.5, GOLD[1]); t.p(5, 3, GOLD[0]).p(9, 3, GOLD[0]); t.r(7, 4, 8, 5, GOLD[2]);
   } else {
-    t.box(2, 8, 13, 13, RED); t.r(7, 8, 8, 13, GOLD[1]); t.r(7, 8, 7, 13, GOLD[0]); t.r(3, 7, 12, 7, WHITE); t.r(4, 6, 11, 6, CREAM[1]);
-    t.pts([[7, 3], [8, 2], [4, 3], [11, 4], [6, 1], [10, 1]], GOLD[0]).pts([[8, 4], [5, 5], [10, 5]], GOLD[1]);
+    // Open and empty (Jason, 2 Dec: the old open look was too close to the closed one). The box sits lower with
+    // its dark inside showing; the lid lies tipped against its left side; the bow is gone with the sticker.
+    t.box(4, 8, 14, 14, RED); t.r(4, 8, 14, 9, '#3a1016'); t.r(5, 9, 13, 9, '#5a1820');                // box, dark inside
+    t.r(4, 10, 14, 10, RED[0]); t.r(8, 10, 9, 14, GOLD[1]); t.r(8, 10, 8, 14, GOLD[0]);                // rim, ribbon down the front
+    t.r(1, 5, 3, 14, RED[1]); t.r(1, 5, 1, 14, RED[0]); t.r(3, 5, 3, 14, RED[2]); t.r(1, 9, 3, 10, GOLD[1]);   // the lid, on its edge
   }
   return t.ink().shade();
 }

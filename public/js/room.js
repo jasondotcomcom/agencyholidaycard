@@ -491,7 +491,7 @@ export class RoomScene {
         if (!this.nearUse) this.menorahPoked = true;
         this.flare = this.viewNow || 0; g.audio.stinger('chest'); return true;   // no words: the flames leap
       case 'chest': {
-        if (this.opened.has(t.id)) return false;
+        if (this.opened.has(t.id)) { this.say(COPY.chestEmpty || ''); return true; }   // never a dead tap
         this.opened.add(t.id);
         if (!st.loot.includes(t.loot)) st.loot.push(t.loot);
         g.audio.stinger('chest');
