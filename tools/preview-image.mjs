@@ -21,6 +21,8 @@ const W = 240, H = 126, SCALE = 5;          // 1200 x 630
 const HORIZON = 98;                         // the snow starts here
 const P = (k, fb) => ART.PALETTE[k] || fb;
 const COL = { ink: P('k', '#14121f'), navy: P('n', '#1f2a56'), slate: P('h', '#3d4466'), yellow: P('y', '#f2c14e'), light: P('l', '#c9cbd6') };
+// When this picture changes, bump the ?v= in public/index.html and server/preview.js GENERAL_IMAGE: LinkedIn keeps
+// a picture by its address, even after Post Inspector re-reads the page.
 // Jason's line, on the picture itself (2 Dec): LinkedIn and iMessage show the picture and title but not the description.
 const LINE = 'The holiday card RPG nobody asked for';
 
