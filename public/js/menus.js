@@ -1,7 +1,12 @@
-// The title screen. One tap starts the song and goes on to the team screen.
+// The title screen. "Which one's you?": tap one of the six and they step forward, say their line, and the team
+// screen opens with them in slot one. A tap anywhere else goes on with the default team. Either way the tap starts the song.
 import { COPY } from '../data/copy.js';
 import * as ART from '../data/art.js';
 import { screen, VIEW_W, VIEW_H, C, text, fitText, font, spriteCv, iconCv, presentView, reducedMotion } from './render.js';
+import { audio } from './audio.js';
+import { teamWithLeader, lineupAt, lineupX, LINEUP } from './logic-team.js';
+
+const PICK_HOLD = 1.1;   // seconds the chosen one's line stays up before the team screen (a tap skips it)
 
 // ---- the title and its blank: HAPPY HOLIDAYS FROM ____ ----------------------------------
 // The title in yellow, then on the next line the blank: a short yellow bar where a name would
@@ -49,8 +54,9 @@ export function drawTitleBlank(ctx, cx, y, maxW, now, opts = {}) {
   return lay;
 }
 
-// A quiet snowy view with the six jobs standing about.
-function snowView(v, now) {
+// A quiet snowy view with the six jobs in a row. picked: { i, t } once someone has been chosen: they hop
+// forward and the others stand back. marked: the one the arrow keys are on (a small arrow over them).
+function snowView(v, now, picked = null, marked = -1) {
   v.fillStyle = C.navy; v.fillRect(0, 0, VIEW_W, VIEW_H);
   v.fillStyle = C.slate; v.fillRect(0, 124, VIEW_W, VIEW_H - 124);
   const flake = iconCv('snowflake');
@@ -59,18 +65,35 @@ function snowView(v, now) {
     const y = ((now * (10 + (i % 3) * 4) + i * 37) % (VIEW_H + 16)) - 16;
     if (flake) { v.globalAlpha = 0.5; v.drawImage(flake, Math.round(x), Math.round(y)); v.globalAlpha = 1; }
   }
+  const still = reducedMotion();
   ART.JOBS.forEach((id, i) => {
-    { const cv = spriteCv(id, 'down', Math.floor(now * 1.6 + i * 0.37) % 2); v.drawImage(cv, 18 + i * 28, 122 - cv.height); }
+    const me = picked && picked.i === i;
+    const k = me ? Math.min(1, Math.max(0, (now - picked.t) / 0.28)) : 0;          // the step forward
+    const hop = me && !still ? Math.round(Math.sin(k * Math.PI) * 5) : 0;          // with a little hop in it
+    const cv = spriteCv(id, 'down', me && k >= 1 ? 0 : Math.floor(now * 1.6 + i * 0.37) % 2);
+    v.globalAlpha = picked && !me ? 0.45 : 1;
+    v.drawImage(cv, lineupX(i), LINEUP.feet - cv.height + Math.round(k * 9) - hop);
+    v.globalAlpha = 1;
+    if (!picked && marked === i) { const a = iconCv('arrow'); if (a) v.drawImage(a, lineupX(i), LINEUP.feet - cv.height - 17 + (still ? 0 : Math.round(Math.sin(now * 5) * 1.5))); }
   });
 }
 
 export class TitleScene {
-  constructor(game) { this.game = game; this.name = 'title'; this.gone = false; }
+  constructor(game) {
+    this.game = game; this.name = 'title'; this.gone = false;
+    this.picked = null;   // { job, i, t }: who was tapped, and when
+    this.marked = -1;     // the one the arrow keys are on (none until an arrow key is pressed)
+    this.now = 0;
+  }
   enter() {}
-  update() {}
+  update(dt, now) {
+    if (typeof now === 'number') this.now = now;
+    if (this.picked && !this.gone && this.now - this.picked.t >= PICK_HOLD) this.go();
+  }
   draw(now) {
+    this.now = now;
     const { ctx, L } = screen;
-    snowView(screen.vctx, now);
+    snowView(screen.vctx, now, this.picked, this.marked);
     presentView();
     // Title, blank and opening lines share the space above the sprites (their heads are at view y 98),
     // under the speaker button in the top-right corner, centred in that space.
@@ -95,9 +118,42 @@ export class TitleScene {
       const sf = fitText(ctx, COPY.sound, Math.min(320, L.panelW - 32), 50, 16, 14, 1.3);
       sf.lines.forEach((l, i) => text(ctx, l, L.panelX + L.panelW / 2, L.panelY + 26 + i * sf.px * 1.3, { px: sf.px, color: C.cyan, align: 'center', weight: 400 }));
     }
-    if (Math.floor(now * 1.6) % 2 === 0) text(ctx, COPY.start, L.panelX + L.panelW / 2, L.panelY + L.panelH * 0.35, { px: 20, align: 'center' });
+    const cx2 = L.panelX + L.panelW / 2, py = L.panelY + L.panelH * 0.35;
+    if (this.picked) {
+      // The chosen one's name and line, where the prompt was.
+      const info = COPY.jobs[this.picked.job] || {};
+      text(ctx, info.name || '', cx2, py - 6, { px: 22, color: C.yellow, align: 'center' });
+      const lf = fitText(ctx, info.line || '', Math.min(340, L.panelW - 32), 999, 18, 14, 1.3, 2);
+      lf.lines.forEach((ln, i) => text(ctx, ln, cx2, py + 26 + i * lf.px * 1.3, { px: lf.px, color: C.white, align: 'center', weight: 400 }));
+      this.said = { name: info.name, line: info.line, px: lf.px, lines: lf.lines.length };
+    } else if (reducedMotion() || Math.floor(now * 1.6) % 2 === 0) text(ctx, COPY.start, cx2, py, { px: 20, align: 'center' });
   }
-  go() { if (!this.gone) { this.gone = true; this.game.startTeam(); } }
-  onTap() { this.go(); }
-  onKey(k) { if (k === 'use') this.go(); }
+  // Which of the six is at this spot on the screen (css px), or -1.
+  jobAt(p) {
+    const L = screen.L;
+    if (!p || !L || !L.S) return -1;
+    return lineupAt((p.x - L.viewX) / L.S, (p.y - L.viewY) / L.S, ART.JOBS.length);
+  }
+  pick(i) {
+    if (this.gone || this.picked || i < 0 || i >= ART.JOBS.length) return;
+    this.picked = { job: ART.JOBS[i], i, t: this.now };
+    audio.stinger('good');
+  }
+  go() {
+    if (this.gone) return;
+    this.gone = true;
+    this.game.startTeam(this.picked ? teamWithLeader(this.picked.job, ART.JOBS) : undefined);
+  }
+  onTap(p) {
+    if (this.picked) { this.go(); return; }   // a second tap skips the line
+    const i = this.jobAt(p);
+    if (i >= 0) this.pick(i); else this.go();
+  }
+  onKey(k) {
+    if (this.picked) { if (k === 'use') this.go(); return; }
+    const n = ART.JOBS.length;
+    if (k === 'left') this.marked = this.marked < 0 ? 0 : (this.marked + n - 1) % n;
+    else if (k === 'right') this.marked = this.marked < 0 ? 0 : (this.marked + 1) % n;
+    else if (k === 'use') { if (this.marked >= 0) this.pick(this.marked); else this.go(); }
+  }
 }

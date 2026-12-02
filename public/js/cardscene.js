@@ -7,7 +7,7 @@ import { COPY } from '../data/copy.js';
 import { SONG } from '../data/song.js';
 import * as ART from '../data/art.js';
 import {
-  screen, VIEW_W, VIEW_H, C, text, fitText, button, presentView, gridCanvas, reducedMotion, FONT,
+  screen, VIEW_W, VIEW_H, C, text, fitText, button, presentView, gridCanvas, reducedMotion, FONT, iconCv, blit, ui,
 } from './render.js';
 import { drawCardArt, signoffBox } from './cardview.js';
 import { titleBlankLayout, TITLE_BLANK } from './menus.js';
@@ -392,10 +392,10 @@ export class CardScene {
         o.share = { x, y, w, h: z.share }; y += z.share;
         o.msg = { y: y + Math.round((z.msg - 16) / 2) }; y += z.msg;
         // Two half-width buttons on one row: save the card as a picture, play again.
-        // (Until the save button has its words, PLAY AGAIN sits alone in the middle as before.)
-        const half = Math.floor((w - 10) / 2);
-        if (COPY.card.save) { o.save = { x, y, w: half, h: z.again }; o.again = { x: x + w - half, y, w: half, h: z.again }; }
-        else o.again = { x: x + Math.round(w * 0.15), y, w: Math.round(w * 0.7), h: z.again };
+        // The save button is a square with a floppy disk on it; PLAY AGAIN takes the rest of the row.
+        const sq = Math.max(z.again, 56);
+        o.save = { x, y, w: sq, h: z.again };
+        o.again = { x: x + sq + 10, y, w: w - sq - 10, h: z.again };
         y += z.again + z.gapLink;
         o.link = { x, y, w, h: z.link }; y += z.link;
       }
@@ -466,7 +466,7 @@ export class CardScene {
     if (this.phase === 'name') return ['field', 'done'];
     if (this.phase === 'shown' && this.buttonsUp()) {
       const dom = ['sig', 'made', ...Object.keys(this.anchors).filter((k) => k.startsWith('credit'))].filter((k) => this.anchors[k]);
-      return [...(this.received ? ['make'] : (COPY.card.save ? ['share', 'save', 'again'] : ['share', 'again'])), ...dom];
+      return [...(this.received ? ['make'] : ['share', 'save', 'again']), ...dom];
     }
     return [];
   }
@@ -534,7 +534,7 @@ export class CardScene {
     this.link = this.shareLink();
     this.buildShownDom();
     this.askCount();
-    if (!this.received && COPY.card.save) this.prepareImage();
+    if (!this.received) this.prepareImage();
     if (!this.received) {
       const el = document.createElement('input');
       el.type = 'text'; el.readOnly = true; el.className = 'ahc-card-link'; el.value = this.link;
@@ -780,8 +780,12 @@ export class CardScene {
     // one slot between the buttons: "Link copied", or the hint when the phone wouldn't copy
     if (this.now - this.copiedAt < COPIED_FOR) text(ctx, COPY.card.copied, L.cssW / 2, lay.msg.y, { px: 16, color: C.yellow, align: 'center' });
     else if (this.shared === 'manual' && COPY.card.copyHint) text(ctx, COPY.card.copyHint, L.cssW / 2, lay.msg.y, { px: 15, color: C.yellow, align: 'center' });
-    if (lay.save) button(ctx, 'save', lay.save.x, lay.save.y, lay.save.w, lay.save.h, COPY.card.save, { px: 16, focus: ids[this.focus] === 'save' });
-    button(ctx, 'again', lay.again.x, lay.again.y, lay.again.w, lay.again.h, COPY.card.again, { px: lay.save ? 16 : 18, focus: ids[this.focus] === 'again' });
+    button(ctx, 'save', lay.save.x, lay.save.y, lay.save.w, lay.save.h, '', { focus: ids[this.focus] === 'save' });
+    { // the disk, two screen pixels to each of its own, sinking with the button when pressed
+      const ic = iconCv('floppy'), down = ui.pressed === 'save' ? 2 : 0;
+      if (ic) blit(ctx, ic, Math.round(lay.save.x + lay.save.w / 2 - 16), Math.round(lay.save.y + lay.save.h / 2 - 16) + down, 2);
+    }
+    button(ctx, 'again', lay.again.x, lay.again.y, lay.again.w, lay.again.h, COPY.card.again, { px: 18, focus: ids[this.focus] === 'again' });
   }
 }
 

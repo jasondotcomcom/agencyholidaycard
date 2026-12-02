@@ -26,7 +26,7 @@ About four minutes for someone who heads straight for each goal. The extras in e
 "The Three Cons" is a joke inside the game (the Strategist's slide). It never appears on a card.
 
 ## The party
-Six jobs, choose four, one of each at most. Straight after the title comes one screen, "Choose your team": four slots in a row like an old party select, each with arrows to flip through the jobs, showing the sprite, the name, a line and their two moves. Slot one is you. It opens with a team already in place, so one tap on the button starts the game. The two not chosen stand in the bullpen and talk.
+Six jobs, choose four, one of each at most. The title asks "Which one's you?": tap one of the six lined up under it and they step forward, say their line, and lead the team (a tap anywhere else takes the team offered). Then comes one screen, "Choose your team": four slots in a row like an old party select, each with arrows to flip through the jobs, showing the sprite, the name, a line and their two moves. Slot one is you. It opens with a team already in place, so one tap on the button starts the game. The two not chosen stand in the bullpen and talk.
 Copywriter (drawn as Jason), Art Director, Suit, Strategist, Technologist, CEO.
 
 (Until 1 Dec the team was gathered by walking up to people in the bullpen. Jason and a non-gamer both found it slow and unclear, so it was replaced.)

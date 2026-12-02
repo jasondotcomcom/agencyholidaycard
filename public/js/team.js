@@ -6,7 +6,7 @@ import * as ART from '../data/art.js';
 import { MOVES } from '../data/battles.js';
 import { audio } from './audio.js';
 import { screen, C, text, fitText, font, windowBox, blit, iconCv, spriteCv, face, button, reducedMotion } from './render.js';
-import { DEFAULT_TEAM, flipSlot, teamFromSlots, vSwipe } from './logic-team.js';
+import { DEFAULT_TEAM, flipSlot, teamFromSlots, vSwipe, flourish, FLOURISH } from './logic-team.js';
 
 const FLIP = 0.2;      // seconds for a flip's slide
 const GAP = 5;         // between slots
@@ -36,11 +36,12 @@ export class TeamScene {
     this.slots = slots.slice();
     this.selected = 0;
     this.anim = [];     // per slot: { t, dir } of the last flip
+    this.fx = [];       // per slot: when its job's flourish started (a small version of one of their moves)
     this.press = null;  // { i, zone, t }: an arrow just pressed, for its flash
     this.gone = false;
     this.rects = null;
   }
-  enter() {}
+  enter() { this.fx[0] = audio.now() + 0.35; }   // you go first, just after the screen arrives
   update() {}
 
   // ---- rules ----------------------------------------------------------------
@@ -51,12 +52,13 @@ export class TeamScene {
     if (next[i] === this.slots[i]) return false;
     this.slots = next;
     this.anim[i] = { t: audio.now(), dir: step };
+    this.fx[i] = audio.now() + FLIP;   // the newcomer shows what they do, once they've slid in
     audio.stinger('good');
     return true;
   }
   select(i) {
     if (i < 0 || i >= this.slots.length) return;
-    if (i !== this.selected) audio.stinger('good');
+    if (i !== this.selected) { audio.stinger('good'); this.fx[i] = audio.now(); }
     this.selected = i;
   }
   go() {
@@ -171,14 +173,20 @@ export class TeamScene {
     const a = this.anim[i];
     const k = a && !still ? Math.min(1, (at - a.t) / FLIP) : 1;
     const slide = Math.round((1 - (1 - (1 - k) * (1 - k))) * 22 * (a ? a.dir : 0));
-    const sc = R.sc, cv = spriteCv(job, 'down', beat % 2);
+    // Their flourish, if one is playing (never with reduced motion).
+    const f = !still && this.fx[i] != null ? flourish(job, (at - this.fx[i]) / FLOURISH) : null;
+    const frame = f && f.hold ? 0 : f && (f.run || f.nod) ? Math.floor(at * 8) % 2 : beat % 2;
+    const sc = R.sc, cv = spriteCv(job, (f && f.dir) || 'down', frame);
     const nameH = 20, blockH = 24 * sc + 4 + nameH;
     const top = Math.round(s.mid.y + (s.mid.h - blockH) / 2) + slide;
     const sx = Math.round(s.x + s.w / 2 - 8 * sc);
     ctx.save(); ctx.beginPath(); ctx.rect(s.x + b, s.y + b, s.w - b * 2, s.h - b * 2); ctx.clip();
     ctx.globalAlpha = 0.35 + 0.65 * k;
     ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(sx + 2 * sc, top + 22 * sc, 12 * sc, 2 * sc);  // a shadow under the feet
-    blit(ctx, cv, sx, top - (beat % 2 && !still ? sc : 0), sc);
+    const fdx = f ? Math.round((f.dx || 0) * sc) : 0, fdy = f ? Math.round((f.dy || 0) * sc) : 0;
+    blit(ctx, cv, sx + fdx, top + fdy - (frame % 2 && !still ? sc : 0), sc);
+    if (f && f.icon) { ctx.globalAlpha = Math.max(0, Math.min(1, f.alpha == null ? 1 : f.alpha)); blit(ctx, iconCv(f.icon), sx + Math.round(f.ix * sc), top + Math.round(f.iy * sc), sc); ctx.globalAlpha = 0.35 + 0.65 * k; }
+    s.fx = f ? (f.icon || (f.run ? 'run' : 'pose')) : null;
     const name = (COPY.jobs[job] || {}).name || job;
     const nf = fitLine(ctx, name, s.w - 8, 15, 14);
     squeezed(ctx, name, s.x + s.w / 2, top + 24 * sc + 4, nf, { color: sel || you ? C.white : C.light });
@@ -252,7 +260,7 @@ export class TeamScene {
     const R = this.rects;
     return {
       slots: this.slots.slice(), selected: this.selected, gone: this.gone,
-      rects: R ? { title: R.title, tab: R.tab, slots: R.slots.map((s) => ({ x: s.x, y: s.y, w: s.w, h: s.h, up: s.up, mid: s.mid, down: s.down, nameFit: s.nameFit })),
+      rects: R ? { title: R.title, tab: R.tab, slots: R.slots.map((s) => ({ x: s.x, y: s.y, w: s.w, h: s.h, up: s.up, mid: s.mid, down: s.down, nameFit: s.nameFit, fx: s.fx || null })),
         detail: { x: R.detail.x, y: R.detail.y, w: R.detail.w, h: R.detail.h, job: R.detail.job, name: R.detail.name, line: R.detail.line, chips: R.detail.chips,
           linePx: R.detail.lineF.px, lines: R.detail.lineF.lines.length, portrait: 32 * R.detail.ps }, btn: R.btn, sc: R.sc } : null,
     };

@@ -868,6 +868,40 @@ export const ICONS = {
     '..kkkkkkkkkkkk..',
     ...blank(3),
   ],
+  // The save button under a finished card: a 3.5-inch disk (2 Dec; Jason's idea, no words on the button).
+  floppy: [
+    '................',
+    '.kkkkkkkkkkkkk..',
+    '.kbblllllllbbkk.',
+    '.kbblllhhllbbbk.',
+    '.kbblllhhllbbbk.',
+    '.kbblllllllbbbk.',
+    '.kbbbbbbbbbbbbk.',
+    '.kbbbbbbbbbbbbk.',
+    '.kbwwwwwwwwwwbk.',
+    '.kbwmmmmmmmmwbk.',
+    '.kbwwwwwwwwwwbk.',
+    '.kbwmmmmmmwwwbk.',
+    '.kbwwwwwwwwwwbk.',
+    '.kbwwwwwwwwwwbk.',
+    '.kkkkkkkkkkkkkk.',
+    '................',
+  ],
+  // Headphones, for the Technologist's flourish on the team screen.
+  phones: [
+    ...blank(2),
+    '....kkkkkkkk....',
+    '...kyyyyyyyyk...',
+    '..kyykkkkkkyyk..',
+    '..kykk....kkyk..',
+    '..kyk......kyk..',
+    '.kkyk......kykk.',
+    '.kooyk....kyook.',
+    '.kooyk....kyook.',
+    '.kooyk....kyook.',
+    '.kkkk......kkkk.',
+    ...blank(4),
+  ],
 };
 
 // ===================================================================================

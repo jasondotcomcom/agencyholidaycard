@@ -5,7 +5,7 @@
 
 export const COPY = {
   title: 'HAPPY HOLIDAYS FROM',   // approved. Drawn with a blinking blank after it; at the end the signature is typed into the blank.
-  start: 'Choose your team',   // Jason's line, 1 Dec: the blinking line that starts the game; same words as team.title
+  start: 'Which one\'s you?',   // the blinking line on the title (2 Dec; the line itself approved 30 Nov). Tap one of the six to be them. Was 'Choose your team', still the team screen's title.
   sound: 'Turn your sound on for full holiday experience', // approved by Jason
   namePrompt: 'Name your agency',
   nameDefault: 'THE AGENCY',
@@ -193,9 +193,7 @@ export const COPY = {
     share: 'SEND YOUR CARD',
     copied: 'Link copied',
     copyHint: 'Copy this link to send it',   // shown when the phone won't copy for us
-    // Saves the card as a picture to post (1280x896 PNG), on a row with PLAY AGAIN. The button is built and stays
-    // hidden while this is empty. PROPOSED to Jason 1 Dec: 'SAVE AS IMAGE'. Put his approved words here to turn it on.
-    save: '',
+    // (The save button beside PLAY AGAIN has no words: it is a drawing of a floppy disk, ART.ICONS.floppy.)
     again: 'PLAY AGAIN',
     // For someone opening a card they were sent:
     envelope: 'Happy holidays from {from}',   // approved. On the envelope before it's opened; {from} in capitals.

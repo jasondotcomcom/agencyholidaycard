@@ -4,6 +4,51 @@
 // The team the screen opens with, so one tap on the button starts the game.
 export const DEFAULT_TEAM = ['copywriter', 'artdirector', 'strategist', 'technologist'];
 
+// The team the screen opens with when someone picked who they are on the title: them in slot one, then
+// the default team's others in their usual order (the default leader steps aside for a job that wasn't in it).
+export function teamWithLeader(job, jobs, base = DEFAULT_TEAM) {
+  if (!jobs.includes(job)) return base.slice();
+  const rest = base.filter((j) => j !== job);
+  return [job, ...(rest.length === base.length ? rest.slice(1) : rest)];
+}
+
+// The title's line-up: six people in a row in the 192-wide view, feet at y 122. Which one is a tap at
+// view px (vx, vy) on? Generous: the whole column each stands in, from above the head to below the feet.
+export const LINEUP = { x0: 18, step: 28, w: 16, feet: 122, top: 84, bottom: 142 };
+export const lineupX = (i) => LINEUP.x0 + i * LINEUP.step;
+export function lineupAt(vx, vy, n = 6) {
+  if (!(vy >= LINEUP.top && vy < LINEUP.bottom)) return -1;
+  const i = Math.round((vx - (LINEUP.x0 + LINEUP.w / 2)) / LINEUP.step);
+  return i >= 0 && i < n && Math.abs(vx - (lineupX(i) + LINEUP.w / 2)) <= LINEUP.step / 2 ? i : -1;
+}
+
+// Each job's little flourish on the team screen, a small version of one of their moves. e runs 0..1 over
+// FLOURISH seconds. Everything is in sprite pixels from the sprite's top-left (16 wide, 24 tall):
+//   icon/ix/iy/alpha: an icon to draw over or around them;  dx/dy: where they move;
+//   dir/run: face that way and run;  hold: stand dead still;  nod: bob twice as fast.
+export const FLOURISH = 1.0;
+export function flourish(job, e) {
+  if (!(e > 0 && e < 1)) return null;
+  const fade = Math.min(1, e * 6, (1 - e) * 4), pop = Math.min(1, e * 5);
+  switch (job) {
+    case 'copywriter':    // Red Pen: a stroke through whatever is in front of him
+      return { icon: 'cut', ix: 8 - e * 16, iy: -2 + e * 14, alpha: fade, dx: e < 0.5 ? -1 : 0 };
+    case 'artdirector':   // Silent Stare: eyes over her head, one slow blink, not a muscle moved
+      return { icon: e > 0.5 && e < 0.62 ? null : 'eyes', ix: 0, iy: -15 - pop, alpha: fade, hold: true };
+    case 'suit':          // Heals the relationship
+      return { icon: 'heart', ix: 0, iy: -11 - e * 10, alpha: fade, dy: e < 0.25 ? 1 : 0 };
+    case 'strategist':    // Reframe: the framework appears
+      return { icon: 'crystal', ix: 0, iy: -16 - Math.sin(e * Math.PI * 3) * 1.5, alpha: fade };
+    case 'technologist':  // Headphones On
+      return { icon: 'phones', ix: 0, iy: -3 + Math.min(0, -(1 - e * 4) * 8), alpha: fade, nod: e > 0.25 };
+    case 'ceo':           // Has A Thought... Gotta Run
+      if (e < 0.4) return { icon: 'storm', ix: 2, iy: -15 - pop, alpha: Math.min(1, e * 8) };
+      if (e < 0.7) return { dir: 'right', run: true, dx: ((e - 0.4) / 0.3) * 30 };
+      return { dir: 'right', run: true, dx: -30 + ((e - 0.7) / 0.3) * 30 };
+    default: return null;
+  }
+}
+
 // Flip slot i to the previous (step -1) or next (step +1) job in `jobs`, skipping any job held by
 // another slot. Returns a new slots array (unchanged if there is nowhere to flip to).
 export function flipSlot(slots, i, step, jobs) {

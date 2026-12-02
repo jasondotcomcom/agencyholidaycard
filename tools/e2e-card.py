@@ -389,9 +389,9 @@ with sync_playwright() as p:
         want_score = ev("Promise.all([import('/js/logic-card.js')]).then(([m]) => m.scoreText(m.committeeScore(__game.state)))")
         check(want_score.startswith('Survived the Committee: ') and ' '.join(score) == want_score and len(score) == 1, f"{tag}: the score on its own line under the strip ({score})")
         check(lay['run'] and lay['run']['y'] < lay['share']['y'], f'{tag}: run strip above the buttons')
-        has_save = bool(copy.get('save'))   # the save button is hidden until its words are approved
+        has_save = True   # a floppy disk, no words
         btns = {k: lay[k] for k in (('share', 'save', 'again') if has_save else ('share', 'again'))}
-        if has_save: check(lay['save']['y'] == lay['again']['y'] and lay['save']['x'] + lay['save']['w'] < lay['again']['x'] and lay['save']['w'] == lay['again']['w'], f'{tag}: save and play again share a row')
+        if has_save: check(lay['save']['y'] == lay['again']['y'] and lay['save']['x'] + lay['save']['w'] < lay['again']['x'] and lay['save']['w'] >= 56 and lay['again']['w'] > lay['save']['w'] * 2, f'{tag}: the disk and PLAY AGAIN share a row')
         else: check(lay.get('save') is None, f'{tag}: no save button until it has words')
         check(all(v['h'] >= 48 for v in btns.values()) and btns['share']['h'] >= 56, f'{tag}: buttons big enough ({[v["h"] for v in btns.values()]})')
         link_el = ev("(() => { const e = document.querySelector('.ahc-card-link'); if (!e) return null; const r = e.getBoundingClientRect(); return { v: e.value, vis: getComputedStyle(e).visibility, h: r.height, ro: e.readOnly }; })()")

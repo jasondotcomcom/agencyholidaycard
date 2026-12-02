@@ -2,7 +2,7 @@
 // The team screen's rules (flipping, party and bench) and the guide's (goal, markers, which taps mean the goal).
 import {
   DEFAULT_TEAM, flipSlot, validTeam, teamFromSlots, benchSpots, goalOf, thingBox, markerRect,
-  goalRects, hitsGoal, nearRect, spriteRect, vSwipe,
+  goalRects, hitsGoal, nearRect, spriteRect, vSwipe, teamWithLeader, lineupAt, lineupX, LINEUP, flourish, FLOURISH,
 } from '../public/js/logic-team.js';
 import { mulberry32 } from '../public/js/logic.js';
 import * as ART from '../public/data/art.js';
@@ -130,6 +130,49 @@ const noCons = { concept: false, construction: false, consensus: false };
 // ---- vertical swipes ----
 ok(vSwipe(2, -40) === 'up' && vSwipe(-3, 50) === 'down', 'vertical swipes');
 ok(vSwipe(40, 30) === null && vSwipe(0, 10) === null, 'sideways or short: no swipe');
+
+// ---- the title: "Which one's you?" ----
+ok(COPY.start === "Which one's you?" && COPY.pickYou === COPY.start, "the title's blinking line is the approved one");
+for (const job of ART.JOBS) {
+  const t = teamWithLeader(job, ART.JOBS);
+  ok(t[0] === job && validTeam(t, ART.JOBS), job + ' leads a legal team of four: ' + t);
+  ok(t.slice(1).every((j) => DEFAULT_TEAM.includes(j)), job + ': the other three come from the default team');
+}
+ok(teamWithLeader('copywriter', ART.JOBS).join() === DEFAULT_TEAM.join(), 'picking the default leader gives the default team');
+ok(teamWithLeader('strategist', ART.JOBS).join() === 'strategist,copywriter,artdirector,technologist', 'someone from the default team moves to the front, the rest keep their order');
+ok(teamWithLeader('ceo', ART.JOBS).join() === 'ceo,artdirector,strategist,technologist', 'someone new takes the leader\'s place');
+ok(teamWithLeader('intern', ART.JOBS).join() === DEFAULT_TEAM.join(), 'not a job: the default team');
+ART.JOBS.forEach((job, i) => {
+  const cx = lineupX(i) + LINEUP.w / 2;
+  ok(lineupAt(cx, 110) === i && lineupAt(cx - 13, 90) === i && lineupAt(cx + 13, 138) === i, 'a tap on or near ' + job + ' picks them');
+});
+ok(lineupAt(96, 60) === -1 && lineupAt(96, 150) === -1, 'above the heads (the title) or below the feet: nobody');
+ok(lineupAt(2, 110) === -1 && lineupAt(190, 110) === -1 && lineupAt(-40, 110) === -1 && lineupAt(NaN, NaN) === -1, 'off either end of the row: nobody');
+{ let n = 0; for (let x = 0; x < 192; x++) if (lineupAt(x, 110) >= 0) n++; ok(n >= 6 * 26, 'nearly the whole row is tappable (' + n + ' of 192 px)'); }
+ok(lineupX(5) + LINEUP.w <= 192 - 12, 'the row fits the view');
+
+// ---- the team screen's flourishes ----
+for (const job of ART.JOBS) {
+  ok(flourish(job, 0) === null && flourish(job, 1) === null && flourish(job, -1) === null && flourish(job, 2) === null && flourish(job, NaN) === null, job + ': nothing before it starts or after it ends');
+  let seen = 0, okAll = true;
+  for (let e = 0.02; e < 1; e += 0.02) {
+    const f = flourish(job, e);
+    if (!f) { okAll = false; continue; }
+    seen++;
+    if (f.icon && !ART.ICONS[f.icon]) okAll = false;
+    if (f.alpha != null && !(f.alpha >= 0 && f.alpha <= 1)) okAll = false;
+    if (Math.abs(f.dx || 0) > 30 || Math.abs(f.dy || 0) > 4) okAll = false;
+    if (f.icon && !(f.iy >= -26 && f.iy <= 16 && Math.abs(f.ix) <= 10)) okAll = false;
+  }
+  ok(okAll && seen > 40, job + ' has a flourish, drawn with icons that exist, staying near them');
+}
+ok(flourish('intern', 0.5) === null, 'no flourish for a job that is not one');
+ok(new Set(ART.JOBS.map((j) => { const f = flourish(j, 0.2); return f.icon; })).size === 6, 'six different flourishes');
+ok(flourish('ceo', 0.5).run && flourish('ceo', 0.69).dx > 25 && flourish('ceo', 0.71).dx < -25 && Math.abs(flourish('ceo', 0.99).dx) < 2, 'the CEO has a thought, runs off one side and comes back from the other');
+ok(flourish('artdirector', 0.3).hold && flourish('artdirector', 0.56).icon === null && flourish('artdirector', 0.7).icon === 'eyes', 'the Art Director stares, with one blink');
+ok(FLOURISH > 0.5 && FLOURISH <= 1.2, 'a flourish is about a second');
+ok(ART.ICONS.floppy && ART.ICONS.floppy.length === 16 && ART.ICONS.floppy.every((r) => r.length === 16 && [...r].every((ch) => ch in ART.PALETTE)), 'the floppy disk is a 16x16 icon in the palette');
+ok(ART.ICONS.phones && ART.ICONS.phones.length === 16 && ART.ICONS.phones.every((r) => r.length === 16 && [...r].every((ch) => ch in ART.PALETTE)), 'so are the headphones');
 
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
