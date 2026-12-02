@@ -188,6 +188,7 @@ export class CardScene {
         -webkit-user-select: text; user-select: text; touch-action: manipulation; -webkit-appearance: none; appearance: none; }
       .ahc-card-field::placeholder { color: ${mid}; opacity: 0.75; text-transform: none; font-weight: 400; letter-spacing: 0; text-shadow: none; }
       .ahc-card-field:focus-visible { outline: none; }
+      .ahc-card-field:focus::placeholder { color: transparent; }
       .ahc-card-link { position: fixed; box-sizing: border-box; margin: 0; padding: 0 8px; z-index: 5;
         background: ${ink}; color: ${light}; border: 1px solid ${P('h', '#3d4466')}; border-radius: 0;
         font: 400 14px ${FONT}; outline: none; -webkit-user-select: text; user-select: text; touch-action: manipulation; }
@@ -311,7 +312,8 @@ export class CardScene {
     const w = Math.min(L.cssW - 32, 440);
     const x = Math.round((L.cssW - w) / 2);
     const h = Math.max(44, Math.round(t.px * 1.5));
-    const field = { x, y: Math.round(bar.y - 3 - h / 2 - t.namePx * 0.42), w, h, px: t.namePx };
+    // It is drawn as a box (2 Dec): the blank has to look like somewhere you type. So it sits clear of the title.
+    const field = { x, y: Math.max(Math.round(bar.y - 3 - h / 2 - t.namePx * 0.42), Math.round(top + t.titleH + 10)), w, h, px: t.namePx };
     const bw = Math.min(w, 280);
     const done = { x: Math.round((L.cssW - bw) / 2), y: Math.max(field.y + field.h, bar.y + bar.h) + 22, w: bw, h: 60 };
     return { title, bar, field, done };
@@ -335,6 +337,8 @@ export class CardScene {
     let px = 16;
     for (; px > 14; px--) { g.font = `400 ${px}px ${FONT}`; if (g.measureText(f.placeholder).width <= room) break; }
     f.style.fontSize = px + 'px';
+    g.font = `400 ${px}px ${FONT}`;
+    this.hint = { w: g.measureText(f.placeholder).width, px };   // for the cursor drawn at its start
   }
   // 0 -> 1 as the title comes back.
   titleIn() {
@@ -730,11 +734,23 @@ export class CardScene {
     ctx.globalAlpha = k;
     let y = r.title.y + dy;
     for (const ln of r.title.lines) { text(ctx, ln, L.viewX + L.viewW / 2, y, { px: r.title.px, color: C.yellow, align: 'center' }); y += r.title.px * TITLE_BLANK.lh; }
-    // the blank's bar, as the title screen draws it (the typed name is the input sitting on it)
-    if (this.blankOn()) {
-      const b = r.bar;
-      ctx.fillStyle = C.ink; ctx.fillRect(b.x + 1, b.y + dy + 1, b.w, b.h);
-      ctx.fillStyle = C.yellow; ctx.fillRect(b.x, b.y + dy, b.w, b.h);
+    // The blank, as a box you can see is for typing in (Jason, 1 Dec: the bare blinking line didn't read as an
+    // input). The input itself is see-through and sits exactly on this box. Lit gold while it has the keyboard.
+    {
+      const f = r.field, on = !!this.field && document.activeElement === this.field;
+      ctx.fillStyle = 'rgba(20,18,31,0.62)'; ctx.fillRect(f.x, f.y + dy, f.w, f.h);
+      ctx.fillStyle = on ? C.yellow : C.light;
+      ctx.fillRect(f.x, f.y + dy, f.w, 2); ctx.fillRect(f.x, f.y + dy + f.h - 2, f.w, 2);
+      ctx.fillRect(f.x, f.y + dy, 2, f.h); ctx.fillRect(f.x + f.w - 2, f.y + dy, 2, f.h);
+      this.boxAt = { x: f.x, y: f.y, w: f.w, h: f.h, lit: on };
+      // A blinking cursor at the start of the ghost text, until the real one takes over (the field is tapped) or there is a name.
+      const empty = !!this.field && !this.field.value;
+      this.cursorAt = null;
+      if (empty && !on && this.hint) {
+        const ch = Math.round(this.hint.px * 1.25);
+        this.cursorAt = { x: Math.round(f.x + f.w / 2 - this.hint.w / 2 - 7), y: Math.round(f.y + f.h / 2 - ch / 2), w: 2, h: ch };
+        if (this.blankOn()) { ctx.fillStyle = C.yellow; ctx.fillRect(this.cursorAt.x, this.cursorAt.y + dy, 2, ch); }
+      }
     }
     ctx.restore();
     this.rects.done = r.done;
