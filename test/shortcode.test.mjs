@@ -46,6 +46,30 @@ ok(eq(CONS, ['concept', 'construction', 'consensus']), 'the Three Cons');
   }
 }
 
+// ---- nine finishes (2 Dec): the first seven still fit the first format; the eighth and ninth use the wider one ----
+{
+  const mk = (finish) => { const s = createState({ agency: 'jasondotcom.com', party: ['strategist', 'technologist', 'copywriter', 'artdirector'], axes: AXES }); s.cons = { concept: true, construction: true, consensus: true }; s.card = { bg: 'night', pic: 'snowman', line: 2, finish, crooked: [], tweaks: ['blue'] }; s.loot = ['invite', 'cup']; return s; };
+  const ver = (code) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'.indexOf(code[0]) >> 2;
+  ok(eq(T.finish.slice(0, 3), ['gold', 'lights', 'ribbon']) && T.finish.length === 9, 'the first three finishes keep their numbers; nine in all');
+  for (const [i, id] of T.finish.entries()) {
+    const code = shortCode(mk(id)), back = fromCode(code);
+    ok(code && ver(code) === (i < 7 ? 1 : 2), `finish ${id}: written in format ${i < 7 ? 1 : 2}`);
+    ok(back && back.card.finish === id && shortCode(back) === code && code.length <= 14, `finish ${id}: comes back as itself, in ${code && code.length} characters`);
+  }
+  // pinned on the day they shipped: these must never change
+  const pinned = { snow: shortCode(mk('snow')), confetti: shortCode(mk('confetti')) };
+  ok(pinned.snow === 'KOAhwkQYICFE' && pinned.confetti === 'KOAhwkSYICFE', 'the wider format still writes the same codes: ' + JSON.stringify(pinned));
+  ok(fromCode('KOAhwkQYICFE').card.finish === 'snow' && fromCode('KOAhwkSYICFE').card.finish === 'confetti', 'and reads them');
+  // one card, one code: the wider format never says what the first one can
+  ok(ver(shortCode(mk('gold'))) === 1, 'a gold border is never written in the wider format');
+  {
+    const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', code = pinned.snow;
+    let read = 0, low = 0;
+    for (const a of abc) for (const b of abc) { const st = fromShortCode(code.slice(0, 5) + a + b + code.slice(7)); if (!st) continue; read++; if (T.finish.indexOf(st.card.finish) < 7) low++; }
+    ok(read > 0 && low === 0, 'and no code in the wider format reads as one of the first seven (' + read + ' tried that read)');
+  }
+}
+
 // ---- every card comes back as itself ----
 const full = (over = {}, card = {}) => {
   const s = createState({ agency: 'Acme & Sons', party: ['copywriter', 'artdirector', 'suit', 'strategist'], bench: ['technologist', 'ceo'], axes: AXES });

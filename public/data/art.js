@@ -912,7 +912,7 @@ export const ICONS = {
 //   BIG: brainstorm, deadline (32x32), committee, aligned (48x32), tweak (16x16); each { w, h, frames: [rows, rows] }
 //   cardBg(id)     -> CARD_H rows of CARD_W characters, opaque. ids: night | candy | paper | wrap | sweater | fire | frost | city | tinsel
 //   PICS           -> card pictures drawn only for the card, { w, h, rows }: snowman | menorah (40 wide) | globe | ginger | gotasec (40 wide)
-//   cardFinish(id) -> CARD_H rows of CARD_W characters, mostly transparent, drawn on top. ids: gold | lights | ribbon
+//   cardFinish(id) -> CARD_H rows of CARD_W characters, mostly transparent, drawn on top. ids: gold | lights | ribbon | cane | dreidels | stamp | neon | snow | confetti
 // ===================================================================================
 export const CARD_W = 160;
 export const CARD_H = 112;
@@ -1583,31 +1583,195 @@ export function cardBg(id) {
   const rows = t.rows(); bgCache.set(id, rows); return rows;
 }
 const finCache = new Map();
-// blue: the Committee's last petty change ("The border is brand blue now."). A gold border is repainted blue;
-// any other finish gets a three-pixel blue border laid under it, so lights and ribbon still sit on top.
-export function cardFinish(id, blue = false) {
-  const key = id + (blue ? '+blue' : '');
-  if (finCache.has(key)) return finCache.get(key);
-  const t = paint(CARD_W, CARD_H);
-  const frame = (i, c) => { t.r(i, i, CARD_W - 1 - i, i, c); t.r(i, CARD_H - 1 - i, CARD_W - 1 - i, CARD_H - 1 - i, c); t.r(i, i, i, CARD_H - 1 - i, c); t.r(CARD_W - 1 - i, i, CARD_W - 1 - i, CARD_H - 1 - i, c); };
-  if (blue && id !== 'gold') { frame(0, BLUE[2]); frame(1, BLUE[1]); frame(2, BLUE[0]); }
-  if (id === 'gold') {
+// Nine finishes (2 Dec; the first three are gold, lights and ribbon). Each is painted on its own canvas,
+// so ink never creeps round the blue border that may lie under it.
+// What the layout needs (safeBox reads the art): across the middle of the card keep everything within
+// seven pixels of the side and bottom edges and ten of the top. Gold takes seven all round; an eleventh
+// row at the top already moves the words on the fullest cards. Only the
+// ribbon breaks that, and it costs the card a lot of room.
+// blue: the Committee's last petty change ("The border is brand blue now."). A finish that is itself a border
+// all the way round (gold, cane, stamp, neon: REPAINTS) is repainted blue, since nothing laid under it would show;
+// any other finish gets a three-pixel blue border laid under it, so the finish still sits on top.
+
+// Hand-drawn pieces for the finishes: rows of characters, each a colour in `pal` ('.' is empty).
+const put = (t, x, y, rows, pal) => rows.forEach((r, j) => [...r].forEach((ch, i) => { if (pal[ch]) t.p(x + i, y + j, pal[ch]); }));
+// How far inside a rounded rectangle (the card's edge, corners of radius R) a pixel is: 0 on the edge row.
+const inset = (x, y, R) => {
+  const qx = Math.abs(x + 0.5 - CARD_W / 2) - (CARD_W / 2 - R), qy = Math.abs(y + 0.5 - CARD_H / 2) - (CARD_H / 2 - R);
+  return Math.floor(R - (Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0)));
+};
+
+const DREIDEL = {
+  // spinning on its point, and fallen over each way. L light, B body, D shade, g the letter, H h the handle.
+  up: ['....k....', '...kHk...', 'kkkkhkkkk', 'kLLBBBBDk', 'kLgBgBgDk', 'kLgggggDk', '.kLBBBDk.', '..kLBDk..', '...kDk...', '....k....'],   // ten rows: an eleventh costs the layout a line
+  downL: ['....kkkkkk....', '..kkLLLLLk....', '.kLLBgBgBk....', 'kLBBBgggBhHHHk', '.kDDBBBBBk....', '..kkDDDDDk....', '....kkkkkk....'],
+  downR: ['....kkkkkk....', '....kLLLLLkk..', '....kBgBgBLLk.', 'kHHHhBgggBBBLk', '....kBBBBBDDk.', '....kDDDDDkk..', '....kkkkkk....'],
+  stack: ['.kkk.', 'kYYGk', 'kYGGk', 'kkkkk', 'kYGGk', 'kGGgk', '.kkk.'],
+  gelt: ['.kkk.', 'kYYGk', 'kYGGk', 'kGGgk', '.kkk.'],
+};
+const FINISH = {
+  gold(t, blue) {
     const G = blue ? BLUE : GOLD;
+    const frame = (i, c) => { t.r(i, i, CARD_W - 1 - i, i, c); t.r(i, CARD_H - 1 - i, CARD_W - 1 - i, CARD_H - 1 - i, c); t.r(i, i, i, CARD_H - 1 - i, c); t.r(CARD_W - 1 - i, i, CARD_W - 1 - i, CARD_H - 1 - i, c); };
     frame(0, G[2]); frame(1, G[1]); frame(2, G[0]); frame(3, G[2]); frame(6, G[1]);
     for (const [cx, cy] of [[6, 6], [CARD_W - 7, 6], [6, CARD_H - 7], [CARD_W - 7, CARD_H - 7]]) { t.e(cx, cy, 3.2, 3.2, G[1]); t.p(cx - 1, cy - 1, G[0]); }
-  } else if (id === 'lights') {
+  },
+  lights(t) {
     const COL = [RED, GOLD, SCREEN, LEAF];
     for (let x = 0; x < CARD_W; x++) { const y = Math.round(4 + 3 * Math.sin((x / 26) * Math.PI) ** 2); t.p(x, y, '#143326'); if (x % 13 === 6) { const c = COL[Math.floor(x / 13) % 4]; t.r(x - 1, y + 1, x + 1, y + 4, c[1]); t.p(x, y + 5, c[1]); t.p(x - 1, y + 2, c[0]); t.p(x + 1, y + 4, c[2]); t.p(x, y + 1, METAL[3]); } }
     for (let x = 0; x < CARD_W; x++) { const y = CARD_H - 1 - Math.round(3 + 2 * Math.sin((x / 20) * Math.PI) ** 2); t.p(x, y, '#143326'); if (x % 10 === 5) { const c = COL[Math.floor(x / 10) % 4]; t.r(x, y - 2, x + 1, y - 1, c[1]); t.p(x, y - 2, c[0]); } }
-  } else if (id === 'ribbon' || !blue) {
-    // The ribbon is inked on its own canvas, so the ink doesn't creep round a blue border under it.
-    const rb = blue ? paint(CARD_W, CARD_H) : t;
+  },
+  ribbon(rb) {
     rb.r(16, 0, 25, CARD_H - 1, RED[1]); rb.r(16, 0, 17, CARD_H - 1, RED[0]); rb.r(24, 0, 25, CARD_H - 1, RED[2]);
     rb.r(0, 12, CARD_W - 1, 21, RED[1]); rb.r(0, 12, CARD_W - 1, 13, RED[0]); rb.r(0, 20, CARD_W - 1, 21, RED[2]);
     rb.e(13, 13, 7, 5, RED[1]); rb.e(29, 13, 7, 5, RED[1]); rb.e(11, 11, 3, 2, RED[0]); rb.e(27, 11, 3, 2, RED[0]); rb.e(15, 15, 3, 2, RED[2]); rb.e(31, 15, 3, 2, RED[2]);
     rb.r(18, 12, 23, 20, RED[2]); rb.r(19, 13, 22, 19, RED[1]);
     rb.ink();
-    if (rb !== t) for (let y = 0; y < CARD_H; y++) for (let x = 0; x < CARD_W; x++) if (rb.g[y][x]) t.p(x, y, rb.g[y][x]);
+  },
+  // Candy cane stripes: a bent cane all the way round. Wide red stripe, thin red stripe, lit from the top left.
+  cane(t, blue) {
+    const WHT = ['#ffffff', '#f4e9ec', '#d9c2cc'], RD = blue ? ['#9db8ff', BLUE[1], BLUE[2]] : ['#ff8a8a', '#e23a40', '#a51d2d'], GRN = blue ? BLUE : ['#7fd69a', '#3fa66a', '#23704a'];
+    for (let y = 0; y < CARD_H; y++) for (let x = 0; x < CARD_W; x++) {
+      const d = inset(x, y, 9);
+      if (d < 0 || d > 6) continue;
+      if (d === 0 || d === 6) { t.p(x, y, INK); continue; }
+      const s = (((x + y) % 14) + 14) % 14;
+      const C = s < 5 ? RD : s === 8 ? GRN : s === 10 ? RD : WHT;
+      // a round stick: the light sits a pixel in from the lit side, the shade on the far side
+      const top = y < CARD_H / 2 ? d : 6 - d, lit = (x < 12 || x > CARD_W - 13) ? (x < CARD_W / 2 ? d : 6 - d) : top;
+      t.p(x, y, lit === 2 ? C[0] : lit >= 5 ? C[2] : C[1]);
+    }
+  },
+  // Dreidels: a row still spinning along the top, a row that has fallen along the bottom, gelt between them.
+  dreidels(t) {
+    const BL = { k: INK, L: '#9db8ff', B: '#3b6fd6', D: '#27478f', g: '#ffe58a', H: '#f2c14e', h: '#b8862b' };
+    const GD = { k: INK, L: '#fff1b0', B: '#f2c14e', D: '#b8862b', g: '#27478f', H: '#7fa2ff', h: '#3b6fd6' };
+    const WH = { k: INK, L: '#ffffff', B: '#e6ecfb', D: '#aab8dc', g: '#3b6fd6', H: '#f2c14e', h: '#b8862b' };
+    const COIN = { k: INK, Y: '#fff1b0', G: '#f2c14e', g: '#b8862b' };
+    const three = [BL, GD, WH];
+    for (let i = 0; i < 8; i++) {
+      const x = 6 + i * 20;
+      put(t, x, 0, DREIDEL.up, three[i % 3]);
+      t.p(x - 2, 4 + (i % 2), INK); t.p(x + 10, 5 - (i % 2), INK);            // a tick of spin either side
+      if (i < 7) put(t, x + 12, i % 2 ? 1 : 4, DREIDEL.gelt, COIN);
+    }
+    // along the bottom: gelt in ones and stacks, and three dreidels that have fallen over
+    const row = ['c', 's', 'c', 'L', 'c', 'c', 's', 'R', 'c', 's', 'c', 'c', 'L', 'c', 's', 'c'];
+    let x = 4;
+    for (const it of row) {
+      if (it === 'c') { put(t, x, CARD_H - 5, DREIDEL.gelt, COIN); x += 9; }
+      else if (it === 's') { put(t, x, CARD_H - 7, DREIDEL.stack, COIN); x += 9; }
+      else { put(t, x, CARD_H - 7, it === 'L' ? DREIDEL.downL : DREIDEL.downR, it === 'R' ? BL : it === 'L' && x < 60 ? WH : GD); x += 18; }
+    }
+  },
+  // Postage stamp edge: a cream margin with perforations bitten out of it, and the thin printed line inside.
+  stamp(t, blue) {
+    const P = blue ? [BLUE[1], '#4a7ce0', BLUE[2]] : ['#fffaf0', '#f3ead6', '#dccfb4'], HOLE = '#15121c', LINE = blue ? '#162a5c' : '#7a5a48';
+    const R = rnd(4711);
+    const depth = (x, y) => Math.min(x, y, CARD_W - 1 - x, CARD_H - 1 - y);
+    for (let y = 0; y < CARD_H; y++) for (let x = 0; x < CARD_W; x++) {
+      const d = depth(x, y);
+      if (d > 6) continue;
+      if (d === 6) { t.p(x, y, LINE); continue; }
+      t.p(x, y, d === 5 ? P[2] : R() < 0.1 ? P[1] : P[0]);
+    }
+    // perforations: a notch every six pixels, two wide at its foot and four at the edge, shaded on the lower right
+    const notch = (x, y, dx, dy) => {   // (x, y): the first pixel of the notch on the edge; (dx, dy): along the edge
+      const nx = dy === 0 ? 0 : (x === 0 ? 1 : -1), ny = dx === 0 ? 0 : (y === 0 ? 1 : -1);   // inwards
+      for (let i = -1; i <= 2; i++) t.p(x + dx * i, y + dy * i, HOLE);
+      for (let i = 0; i <= 1; i++) t.p(x + dx * i + nx, y + dy * i + ny, HOLE);
+      t.p(x + dx * 2 + nx, y + dy * 2 + ny, P[2]); t.p(x + dx + nx * 2, y + dy + ny * 2, P[2]);
+    };
+    for (let x = 4; x < CARD_W - 3; x += 6) { notch(x, 0, 1, 0); notch(x, CARD_H - 1, 1, 0); }
+    for (let y = 4; y < CARD_H - 3; y += 6) { notch(0, y, 0, 1); notch(CARD_W - 1, y, 0, 1); }
+    for (const [x, y] of [[0, 0], [CARD_W - 1, 0], [0, CARD_H - 1], [CARD_W - 1, CARD_H - 1]]) t.p(x, y, HOLE);
+  },
+  // Neon glow: four tubes of a sign, pink across and blue down, white-hot in the middle, dark caps where they end.
+  // The glow is a dark tint of the tube's own colour, so the sign still reads as lit on a pale card.
+  neon(t, blue) {
+    const BRAND = ['#eef3ff', BLUE[0], 'rgba(39,71,143,0.7)', 'rgba(22,42,92,0.34)'];
+    const PINK = blue ? BRAND : ['#fff0fb', '#ff7ad9', 'rgba(170,30,140,0.62)', 'rgba(90,20,110,0.3)'];
+    const CYAN = blue ? BRAND : ['#f0feff', '#6ff0ff', 'rgba(20,130,190,0.62)', 'rgba(20,60,130,0.3)'];
+    const CAP = '#2b2740';
+    for (let y = 0; y < CARD_H; y++) for (let x = 0; x < CARD_W; x++) {
+      const d = inset(x, y, 9);
+      if (d < 0 || d > 6) continue;
+      const edge = x < 8 || x > CARD_W - 9;
+      const side = edge && y > 17 && y < CARD_H - 18;                 // the two upright tubes
+      const gap = edge && ((y >= 15 && y <= 17) || (y >= CARD_H - 18 && y <= CARD_H - 16));
+      const C = side ? CYAN : PINK, a = Math.abs(d - 3);
+      if (gap) { if (a <= 1 && y !== 16 && y !== CARD_H - 17) t.p(x, y, CAP); continue; }
+      t.p(x, y, C[a]);
+    }
+  },
+  // Pixel snow drift: snow settled along the bottom, a cap of it along the top, a few flakes still coming down the sides.
+  snow(t) {
+    const S = ['#ffffff', '#eaf1ff', '#c6d6f3', '#9bb0dc'], EDGE = '#6a7cab';
+    // the drift: rolling, deeper in the corners, never more than six deep across the middle
+    const H = Array.from({ length: CARD_W }, (_, x) => {
+      const e = Math.min(x, CARD_W - 1 - x);
+      const h = Math.round(4.2 + 1.3 * Math.sin(x / 10.5 + 0.8) + 0.9 * Math.sin(x / 4.7 + 2) + 3 * Math.exp(-((e / 12) ** 2)));
+      return Math.max(3, Math.min(e >= 36 ? 6 : 8, h));
+    });
+    for (let x = 0; x < CARD_W; x++) {
+      const h = H[x], y0 = CARD_H - h, hi = Math.max(h, H[x - 1] || 0, H[x + 1] || 0);
+      for (let y = CARD_H - hi - 1; y < y0; y++) t.p(x, y, EDGE);                      // the outline climbs each step
+      for (let y = y0; y < CARD_H; y++) { const k = y - y0; t.p(x, y, k === 0 ? S[0] : k === 1 ? S[1] : (k === 2 && (x + y) % 2) ? S[1] : k <= 4 ? S[2] : (x + y) % 2 ? S[2] : S[3]); }
+    }
+    // the cap along the top: thin, with soft lumps
+    const C = Array.from({ length: CARD_W }, (_, x) => Math.max(2, Math.min(5, Math.round(3.2 + 1.1 * Math.sin(x / 8.3 + 1) + 0.8 * Math.sin(x / 3.1)))));
+    for (let x = 0; x < CARD_W; x++) {
+      const h = C[x], lo = Math.max(h, C[x - 1] || 0, C[x + 1] || 0);
+      for (let y = 0; y < h; y++) t.p(x, y, y === h - 1 ? S[2] : y === 0 ? S[0] : S[1]);
+      for (let y = h; y <= lo; y++) t.p(x, y, EDGE);
+    }
+    // flakes down the sides: small crosses and single specks, each with a touch of shade so they show on pale paper
+    const flake = (x, y, big) => { if (big) { for (const [a, b] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) t.p(x + a, y + b, S[2]); t.p(x + 1, y + 1, EDGE); } else t.p(x, y + 1, EDGE); t.p(x, y, S[0]); };
+    for (const [x, y, big] of [[3, 12, 1], [5, 21, 0], [2, 30, 0], [4, 41, 1], [1, 52, 0], [5, 60, 0], [3, 71, 1], [2, 83, 0], [5, 92, 0],
+      [156, 15, 0], [154, 25, 1], [157, 36, 0], [155, 47, 0], [156, 58, 1], [154, 68, 0], [158, 77, 0], [155, 88, 1], [157, 96, 0]]) flake(x, y, big);
+  },
+  // Confetti: thrown from the corners, thinning out along the edges, with a streamer in two of them.
+  confetti(t) {
+    const COL = [RED, GOLD, BLUE, LEAF, ['#ffb3e0', '#ff6ab8', '#b8387c'], ['#c9a8ff', '#8f62e8', '#5a3aa8'], ['#9ff0f0', '#33c4cf', '#1c8490']];
+    // little cut paper shapes, each a few pixels: squares, strips and slanted bits. The first pixel catches the light.
+    const SHAPES = [
+      [[0, 0], [1, 0], [0, 1], [1, 1]], [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1]], [[0, 0], [1, 0], [0, 1], [1, 1], [0, 2], [1, 2]],
+      [[0, 0], [1, 0], [1, 1], [2, 1]], [[1, 0], [2, 0], [0, 1], [1, 1]], [[0, 0], [0, 1], [1, 1], [1, 2]], [[1, 0], [0, 1], [1, 1], [0, 2]],
+      [[0, 0], [1, 0], [2, 0]], [[0, 0], [0, 1], [0, 2]], [[0, 0], [1, 0]],
+    ];
+    const R = rnd(20261202), placed = [];
+    const depth = (x, y) => Math.min(x, y, CARD_W - 1 - x, CARD_H - 1 - y);
+    const corner = (x, y) => Math.hypot(Math.min(x, CARD_W - 1 - x), Math.min(y, CARD_H - 1 - y));
+    const dot = (x, y, c) => { if (depth(x, y) <= (corner(x, y) < 20 ? 10 : 6)) t.p(x, y, c); };   // never further in than the layout allows
+    for (let n = 0; n < 9000 && placed.length < 150; n++) {
+      const x = Math.floor(R() * (CARD_W - 2)), y = Math.floor(R() * (CARD_H - 2)), d = depth(x, y), c = corner(x, y);
+      const deep = c < 20 ? 8 : 4;
+      if (d > deep || R() < (d / (deep + 1)) ** 1.5) continue;
+      if (placed.some(([px, py]) => Math.abs(px - x) < 5 && Math.abs(py - y) < 5)) continue;
+      placed.push([x, y]);
+      const C = COL[Math.floor(R() * COL.length)], sh = SHAPES[Math.floor(R() * SHAPES.length)];
+      const my = Math.max(...sh.map(([, dy]) => dy));
+      for (const [dx, dy] of sh) if (!sh.some(([a, b]) => a === dx && b === dy + 1)) dot(x + dx, y + dy + 1, C[2]);   // shade along its lower edge
+      sh.forEach(([dx, dy], i) => dot(x + dx, y + dy, i === 0 ? C[0] : C[1]));
+    }
+    // streamers: a gold curl in the top left, a pink one in the bottom right
+    const curl = (pts, C) => { for (const [x, y] of pts) t.p(x, y + 2, C[2]); pts.forEach(([x, y], i) => { t.p(x, y + 1, C[1]); t.p(x, y, i % 5 < 2 ? C[0] : C[1]); }); };
+    curl([[8, 3], [9, 2], [10, 1], [11, 1], [12, 2], [13, 3], [14, 4], [15, 4], [16, 3], [17, 2], [18, 1], [19, 1], [20, 2], [21, 3], [22, 4], [23, 4], [24, 3], [25, 2], [26, 1], [27, 1], [28, 2]], GOLD);
+    curl([[151, 105], [150, 106], [149, 107], [148, 107], [147, 106], [146, 105], [145, 104], [144, 104], [143, 105], [142, 106], [141, 107], [140, 107], [139, 106], [138, 105], [137, 104], [136, 104], [135, 105], [134, 106], [133, 107]], COL[4]);
+  },
+};
+const REPAINTS = ['gold', 'cane', 'stamp', 'neon'];
+export function cardFinish(id, blue = false) {
+  const key = id + (blue ? '+blue' : '');
+  if (finCache.has(key)) return finCache.get(key);
+  const t = paint(CARD_W, CARD_H);
+  if (FINISH[id]) {
+    FINISH[id](t, blue);
+    if (blue && !REPAINTS.includes(id)) {
+      const f = t.g.map((row) => row.slice());
+      for (let i = 0; i < 3; i++) for (let y = i; y < CARD_H - i; y++) for (let x = i; x < CARD_W - i; x++) if (x === i || y === i || x === CARD_W - 1 - i || y === CARD_H - 1 - i) t.g[y][x] = BLUE[2 - i];
+      for (let y = 0; y < CARD_H; y++) for (let x = 0; x < CARD_W; x++) if (f[y][x]) t.g[y][x] = f[y][x];
+    }
   }
   const rows = t.rows(); finCache.set(key, rows); return rows;
 }

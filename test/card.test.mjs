@@ -249,6 +249,24 @@ ok(eq(fromLink(toLink(createState({ axes: AXES }))), createState({ axes: AXES })
   ok(st.stickers.length === 4 && st.dog && st.tape, 'stickers, dog and tape all placed');
   ok([...st.stickers, st.dog].every((s) => s.x >= 0 && s.y >= 0 && s.x + s.w <= CARD_W && s.y + s.h <= CARD_H), 'stuck-on things stay on the card');
 
+  // Nine finishes (2 Dec). Each is a whole card of rows; the brand blue change shows on every one of them;
+  // and the six new ones leave the card as much room as the gold border does (the top may take ten rows).
+  ok(CARD.finish.length === 9 && new Set(CARD.finish.map((f) => f.id)).size === 9 && CARD.finish.every((f) => f.name && f.tags), 'nine finishes, each named and tagged');
+  const BRAND = ['#7fa2ff', '#3b6fd6', '#27478f'];
+  for (const f of CARD.finish) {
+    const plain = ART.cardFinish(f.id), blue = ART.cardFinish(f.id, true);
+    ok([plain, blue].every((rows) => rows.length === CARD_H && rows.every((r) => [...r].length === CARD_W)), `finish ${f.id}: ${CARD_W} by ${CARD_H}, plain and blue`);
+    ok(plain.some((r) => /[^.]/.test(r)), `finish ${f.id}: something is drawn`);
+    let seen = 0;
+    for (let y = 0; y < CARD_H; y++) for (let x = 0; x < CARD_W; x++) if (BRAND.includes(ART.PALETTE[blue[y][x]]) && !BRAND.includes(ART.PALETTE[plain[y][x]])) seen++;
+    ok(seen >= 300, `finish ${f.id}: the brand blue change shows (${seen} pixels turn blue)`);
+    const box = (rows) => safeBox(null, (x, y) => rows[y][x] !== '.');
+    if (!['gold', 'lights', 'ribbon'].includes(f.id)) for (const rows of [plain, blue]) {
+      const b = box(rows);
+      ok(b.l <= 10 && b.r >= CARD_W - 10 && b.t <= 13 && b.b >= CARD_H - 10, `finish ${f.id}: leaves the card its room ${JSON.stringify(b)}`);
+    }
+  }
+
   // Every combination the data allows, with the worst-case extras, lays out cleanly.
   let n = 0, bad = [];
   const lineKeys = Object.keys(CARD.lines);

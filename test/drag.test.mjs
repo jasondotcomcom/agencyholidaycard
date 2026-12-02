@@ -159,8 +159,7 @@ for (const [w, h] of [[390, 740], [360, 640], [414, 896], [375, 667], [1280, 800
 // ---- data the scenes need ----
 {
   ok(CARD.steps.length === 4 && ['bg', 'pic', 'line', 'finish'].every((k) => CARD.steps.includes(k)), 'four steps, each once');
-  ok(CARD.finish.length === 3, 'three finish options');
-  for (const s of ['bg', 'pic']) {
+  for (const s of ['bg', 'pic', 'finish']) {
     ok(CARD[s].filter((o) => !o.retired).length === 9 && new Set(CARD[s].map((o) => o.id)).size === CARD[s].length && CARD[s].every((o) => o.name && o.tags), `nine ${s} options on offer, each named and tagged`);
     // every taste is offered three, the best two fit it, and over many games every piece turns up
     const seen = new Set();
@@ -180,7 +179,7 @@ for (const [w, h] of [[390, 740], [360, 640], [414, 896], [375, 667], [1280, 800
     ok(seen.size === liveN, `${s}: every piece still on offer is offered to someone, a retired one never (${seen.size}/${liveN})`);
     ok(offerFor(CARD[s], {}).length === 3 && offerFor(CARD[s], null).length === 3, `${s}: three offered with no taste at all`);
   }
-  ok(offerFor(CARD.finish, {}).length === 3, 'a list of three is offered whole');
+  ok(offerFor(CARD.finish.slice(0, 3), {}).length === 3, 'a list of three is offered whole');
   for (const k of ['funny/us', 'funny/them', 'sincere/us', 'sincere/them']) ok(CARD.lines[k] && CARD.lines[k].length === 3, `three lines for ${k}`);
   ok(CARD.lines[lineKey({})], 'lineKey works on empty taste');
   for (const k of ['love', 'kill', 'perfect', 'good', 'pin', 'win']) ok(COPY.boss[k], `COPY.boss.${k}`);

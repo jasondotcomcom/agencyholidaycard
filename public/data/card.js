@@ -40,7 +40,18 @@ export const CARD = {
     // ("Got a sec? You're worth three boss fights."). Name and opener approved 1 Dec.
     { id: 'gotasec', name: 'The Got-a-sec guy', tags: { tone: 'funny', about: 'us' }, opens: 'Got a sec?' },
   ],
-  finish: [{ id: 'gold', name: 'Gold border' }, { id: 'lights', name: 'String lights' }, { id: 'ribbon', name: 'A ribbon' }],
+  // Nine finishes since 2 Dec, offered three a game like the backgrounds and pictures. The six new names and their tags are Jason's.
+  finish: [
+    { id: 'gold', name: 'Gold border', tags: { era: 'modern', volume: 'quiet' } },
+    { id: 'lights', name: 'String lights', tags: { era: 'nostalgic', volume: 'loud' } },
+    { id: 'ribbon', name: 'A ribbon', tags: { tone: 'sincere', era: 'modern' } },
+    { id: 'cane', name: 'Candy cane stripes', tags: { volume: 'loud', era: 'nostalgic' } },
+    { id: 'dreidels', name: 'Dreidels', tags: { tone: 'sincere', era: 'nostalgic' } },
+    { id: 'stamp', name: 'Postage stamp edge', tags: { volume: 'quiet', era: 'nostalgic' } },
+    { id: 'neon', name: 'Neon glow', tags: { volume: 'loud', era: 'modern' } },
+    { id: 'snow', name: 'Pixel snow drift', tags: { volume: 'quiet', tone: 'sincere' } },
+    { id: 'confetti', name: 'Confetti', tags: { tone: 'funny', volume: 'loud' } },
+  ],
 
   // Three lines offered in Construction, chosen by taste: tone (funny|sincere) and about (us|them).
   // The card is the player's own work, from anyone (a person, a company, a family): maker's voice, always "I".

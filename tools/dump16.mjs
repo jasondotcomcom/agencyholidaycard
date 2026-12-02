@@ -3,7 +3,7 @@ const rooms = {}; for (const r of ['bullpen', 'studio', 'boardroom']) rooms[r] =
 const out = { pal: ART.PALETTE, tiles: ART.TILES, icons: ART.ICONS, big: ART.BIG, rooms, sprites: {}, cards: {}, fins: {} };
 for (const id of [...ART.JOBS, 'gotasec', ...(ART.PEOPLE || []), 'hold']) out.sprites[id] = { down: ART.sprite(id, 'down', 0), left: ART.sprite(id, 'left', 0), up: ART.sprite(id, 'up', 0) };
 for (const id of ['night', 'candy', 'paper']) out.cards[id] = ART.cardBg(id);
-for (const id of ['gold', 'lights', 'ribbon']) out.fins[id] = ART.cardFinish(id);
+for (const id of ['gold', 'lights', 'ribbon', 'cane', 'dreidels', 'stamp', 'neon', 'snow', 'confetti']) out.fins[id] = ART.cardFinish(id);
 let bad = 0; const ok = (rows, w, h, n) => { if (rows.length !== h) { bad++; console.error('ROWS', n, rows.length); } rows.forEach((r, i) => { if (r.length !== w) { bad++; console.error('WIDTH', n, i, r.length); } for (const ch of r) if (!(ch in ART.PALETTE)) { bad++; console.error('COLOUR', n, JSON.stringify(ch)); } }); };
 for (const [k, v] of Object.entries(ART.TILES)) ok(v, 16, 16, 'tile ' + k);
 for (const [k, v] of Object.entries(ART.ICONS)) ok(v, 16, 16, 'icon ' + k);

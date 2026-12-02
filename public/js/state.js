@@ -63,7 +63,7 @@ const V1 = {
   axes: [['tone', 'funny', 'sincere'], ['era', 'nostalgic', 'modern'], ['volume', 'loud', 'quiet'], ['about', 'us', 'them']],
   bg: ['night', 'candy', 'paper', 'wrap', 'sweater', 'fire', 'frost', 'city', 'tinsel'],
   pic: ['team', 'tree', 'storm', 'snowman', 'menorah', 'deadline', 'globe', 'ginger', 'committee', 'gotasec'],
-  finish: ['gold', 'lights', 'ribbon'],
+  finish: ['gold', 'lights', 'ribbon', 'cane', 'dreidels', 'stamp', 'neon', 'snow', 'confetti'],
   steps: ['bg', 'finish', 'pic', 'line'],
   tweaks: ['dog', 'legal', 'logo', 'pop', 'exclaim', 'nudge', 'blue'],
   loot: ['snowflake', 'invite', 'ribbon', 'star', 'cup', 'sufganiyah'],
@@ -71,6 +71,10 @@ const V1 = {
 };
 export const SHORT_TABLES = V1;
 const SHORT_VERSION = 1;
+// Version 2 (2 Dec, nine finishes): the finish field of version 1 is three bits, which numbers seven. A card
+// whose finish is the eighth or later is written as version 2: the same layout with a five-bit finish field.
+// Every other card is still written as version 1, so a card keeps the code it always had.
+const WIDE_VERSION = 2, WIDE_FINISH = 5;
 // Field widths in bits. Wider than today's lists need, so the lists have room to grow.
 const W = { ver: 4, count: 3, job: 3, bg: 5, pic: 5, finish: 3, line: 4, steps: 4, tweaks: 8, loot: 4, name: 2 };
 const MAX_NAME_BYTES = 160;
@@ -114,11 +118,12 @@ export function shortCode(state) {
     return true;
   };
 
-  put(SHORT_VERSION, W.ver);
+  const wide = V1.finish.indexOf(c.finish) + 1 >= 1 << W.finish;
+  put(wide ? WIDE_VERSION : SHORT_VERSION, W.ver);
   if (list(s.party).length > 4 || !seq(V1.jobs, s.party, W.job)) return null;
   for (const [axis, a, b] of V1.axes) { const t = s.taste && s.taste[axis]; put(t && (Number(t[b]) || 0) > (Number(t[a]) || 0) ? 1 : 0, 1); }
   for (const con of CONS) put(s.cons && s.cons[con] ? 1 : 0, 1);
-  if (!pick(V1.bg, c.bg, W.bg) || !pick(V1.pic, c.pic, W.pic) || !pick(V1.finish, c.finish, W.finish)) return null;
+  if (!pick(V1.bg, c.bg, W.bg) || !pick(V1.pic, c.pic, W.pic) || !pick(V1.finish, c.finish, wide ? WIDE_FINISH : W.finish)) return null;
   if (c.line === null || c.line === undefined) put(0, W.line);
   else if (Number.isInteger(c.line) && c.line >= 0 && c.line + 1 < 1 << W.line) put(c.line + 1, W.line);
   else return null;
@@ -154,13 +159,16 @@ export function fromShortCode(code) {
   const mask = (table, n) => { const m = get(n); if (m >> table.length) bad = true; return table.filter((_, i) => m & (1 << i)); };
   const seq = (table, each) => { const k = get(W.count), a = []; for (let i = 0; i < k; i++) { const v = get(each); if (v >= table.length) bad = true; a.push(table[v]); } return a; };
 
-  if (get(W.ver) !== SHORT_VERSION) return null;
+  const ver = get(W.ver);
+  if (ver !== SHORT_VERSION && ver !== WIDE_VERSION) return null;
+  const wide = ver === WIDE_VERSION;
   const party = seq(V1.jobs, W.job);
   const taste = {};
   for (const [axis, a, b] of V1.axes) { const second = get(1); taste[axis] = { [a]: second ? 0 : 1, [b]: second ? 1 : 0 }; }
   const cons = {};
   for (const con of CONS) cons[con] = !!get(1);
-  const bg = pick(V1.bg, W.bg), pic = pick(V1.pic, W.pic), finish = pick(V1.finish, W.finish);
+  const bg = pick(V1.bg, W.bg), pic = pick(V1.pic, W.pic), finish = pick(V1.finish, wide ? WIDE_FINISH : W.finish);
+  if (wide && V1.finish.indexOf(finish) + 1 < 1 << W.finish) bad = true;   // one card, one code: version 2 only where version 1 can't say it
   const ln = get(W.line);
   const crooked = mask(V1.steps, W.steps), tweaks = mask(V1.tweaks, W.tweaks);
   const loot = seq(V1.loot, W.loot);
