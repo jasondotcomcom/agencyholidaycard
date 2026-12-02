@@ -30,7 +30,7 @@ export function tasteSide(taste, axis, a, b) {
 // scores one for each of its tags on the winning side), then one wildcard from the rest. Ties are
 // broken by chance, so two games with the same taste still differ. Returned in the list's own order.
 export function offerFor(list, taste, rng = Math.random, n = 3) {
-  const all = arr(list);
+  const all = arr(list).filter((o) => !(o && o.retired));   // a retired piece still draws on old cards but is never offered
   if (all.length <= n) return all.slice();
   const fits = (o) => Object.entries(o.tags || {}).filter(([axis, side]) => {
     const t = taste && taste[axis];

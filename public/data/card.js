@@ -11,7 +11,7 @@ export const CARD_H = 112;
 export const CARD = {
   steps: ['bg', 'finish', 'pic', 'line'], // the order they are placed in Construction: the frame first, the words last
   stepNames: { bg: 'BACKGROUND', pic: 'PICTURE', line: 'LINE', finish: 'FINISH' },
-  // Nine backgrounds and nine pictures; each game offers three of each, picked by the brainstorm
+  // Nine backgrounds and eight pictures (the committee picture is retired); each game offers three of each, picked by the brainstorm
   // (offerFor() in js/logic-card.js): the two that best fit your taste, and one wildcard.
   // tags: which side of a taste axis a piece fits. All names approved by Jason, 1 Dec.
   bg: [
@@ -34,7 +34,8 @@ export const CARD = {
     { id: 'deadline', name: 'The deadline', tags: { tone: 'funny', about: 'us' } },
     { id: 'globe', name: 'A snow globe', tags: { tone: 'sincere', about: 'us' } },
     { id: 'ginger', name: 'A gingerbread person', tags: { tone: 'funny', about: 'them' } },
-    { id: 'committee', name: 'The committee', tags: { tone: 'funny', about: 'us' } },
+    // Retired 1 Dec (Jason: you haven't met the Committee when you make the card). Never offered; kept so a card already sent with it still draws.
+    { id: 'committee', name: 'The committee', tags: { tone: 'funny', about: 'us' }, retired: true },
   ],
   finish: [{ id: 'gold', name: 'Gold border' }, { id: 'lights', name: 'String lights' }, { id: 'ribbon', name: 'A ribbon' }],
 

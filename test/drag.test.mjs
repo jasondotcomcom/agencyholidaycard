@@ -168,14 +168,16 @@ for (const [w, h] of [[390, 740], [360, 640], [414, 896], [375, 667], [1280, 800
       const taste = { era: { nostalgic: 0, modern: 0, [era]: 2 }, volume: { loud: 0, quiet: 0, [volume]: 2 }, tone: { funny: 0, sincere: 0, [tone]: 2 }, about: { us: 0, them: 0, [about]: 2 } };
       const want = { era, volume, tone, about };
       const fit = (o) => Object.entries(o.tags).filter(([a, v]) => want[a] === v).length;
-      const top = Math.max(...CARD[s].map(fit));
+      const live = CARD[s].filter((o) => !o.retired);
+      const top = Math.max(...live.map(fit));
       for (let i = 0; i < 40; i++) {
         const got = offerFor(CARD[s], taste);
         got.forEach((o) => seen.add(o.id));
-        if (got.length !== 3 || new Set(got).size !== 3 || got.filter((o) => fit(o) === top).length < Math.min(2, CARD[s].filter((o) => fit(o) === top).length)) { ok(false, `${s} offer for ${era}/${volume}/${tone}/${about}: ${got.map((o) => o.id)}`); break; }
+        if (got.length !== 3 || new Set(got).size !== 3 || got.some((o) => o.retired) || got.filter((o) => fit(o) === top).length < Math.min(2, live.filter((o) => fit(o) === top).length)) { ok(false, `${s} offer for ${era}/${volume}/${tone}/${about}: ${got.map((o) => o.id)}`); break; }
       }
     }
-    ok(seen.size === 9, `${s}: every piece is offered to someone (${seen.size}/9)`);
+    const liveN = CARD[s].filter((o) => !o.retired).length;
+    ok(seen.size === liveN, `${s}: every piece still on offer is offered to someone, a retired one never (${seen.size}/${liveN})`);
     ok(offerFor(CARD[s], {}).length === 3 && offerFor(CARD[s], null).length === 3, `${s}: three offered with no taste at all`);
   }
   ok(offerFor(CARD.finish, {}).length === 3, 'a list of three is offered whole');

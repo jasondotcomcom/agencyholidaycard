@@ -140,7 +140,7 @@ export const ENEMIES = {
           { id: 'dog', name: 'Add My Dog', drain: 10, tweak: 'dog', say: 'What if my dog was on it?' },
           { id: 'legal', name: 'Redline', drain: 10, tweak: 'legal', say: 'Legal has a small addition.' },
           { id: 'logo', name: 'Make The Logo Bigger', drain: 10, tweak: 'logo', say: 'Can the logo be bigger?' },
-          { id: 'pop', name: 'Make It Pop', drain: 10, tweak: 'pop', say: 'It needs to pop.' },
+          { id: 'pop', name: 'Make It Pop', drain: 10, tweak: 'pop', say: 'Add a starburst!' },   // the line is Jason's, 1 Dec (was "It needs to pop."); the move name stays
         ],
       },
       {
