@@ -67,7 +67,7 @@ export const CARD = {
 
   // What the Committee can do to it.
   tweaks: {
-    dog: { icon: 'dog', note: 'The CEO\'s dog is on it.' },
+    dog: { icon: 'dog', note: 'The Chairman\'s dog is on it.' },   // Jason, 2 Dec: the CEO can be on your team, so the dog is the Chairman's
     legal: { text: '*Holiday cheer subject to approval.', note: 'Legal added a line.' },
     logo: { note: 'The holidays feel bigger.' },   // the sign-off is drawn at double size. Jason's words, 2 Dec
     pop: { icon: 'pop', note: 'It pops.' },

@@ -335,8 +335,9 @@ with sync_playwright() as p:
     check(wait('__game.dialogue.active', 8), 'chest opens dialogue')
     check(ev('__game.state.loot') == ['invite', 'snowflake'], 'snowflake looted')
     clear_dialogue()
-    tap(x, y); page.wait_for_timeout(600)
-    check(not ev('__game.dialogue.active') and ev('__game.state.loot') == ['invite', 'snowflake'], 'chest only once')
+    tap(x, y)   # an opened present says Jason's line (2 Dec) and gives nothing more
+    check(wait('__game.dialogue.active', 8) and ev('__game.dialogue.current.text') == 'Empty. Did you write a thank you note yet?' and ev('__game.state.loot') == ['invite', 'snowflake'], 'chest only once, then the empty line')
+    clear_dialogue()
 
     # Concept fight. First talk to a benched person, then ONE tap on the storm marker: it must start the
     # brainstorm first time (the reported bug: the Suit beside it kept repeating his line).
