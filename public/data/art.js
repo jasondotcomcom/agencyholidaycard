@@ -1878,7 +1878,7 @@ export const PICS = {
 // Where things go on the screen is in public/data/hanukkah.js (HHH); the room itself is drawn whole here.
 //   room          the office kitchenette at night, all of it that never moves: wall and wallpaper, bunting, the
 //                 window with the night and the moon, the menorah on the sill with its candles but no flames,
-//                 the stove (without its pan), the blue carpet and the five faint marks under the hops
+//                 the stove (without its pan), the blue carpet and the five rings under the hops
 //   table         the party table, drawn over the three hungry teammates (it hides their legs). At HHH.table
 //   flames        where the menorah's nine flames go, [x, y] top-left, left to right; flames[4] is the shamash
 //   flame         a flame, two frames (it flickers)
@@ -1895,7 +1895,7 @@ const GBC_PAL = {
   k: '#181020',                                   // ink
   W: '#f0d8a0', V: '#e0c080',                     // wall, wallpaper dots
   T: '#885828', q: '#c08840',                     // skirting, its top edge
-  C: '#5870a8', c: '#4860a0', l: '#7088c0', M: '#88a0d8',   // carpet, its dots, the hop marks
+  C: '#5870a8', c: '#4860a0', l: '#7088c0', M: '#a8c0f0',   // carpet, its dots, the hop rings
   B: '#2850c8', w: '#f8f8f8', b: '#58a8f8',       // blue, white, pale blue
   N: '#182868', n: '#203880', s: '#f8f8a8', m: '#f8f8d0',   // night, lower night, stars, moon
   G: '#f8c030', g: '#b87810',                     // the menorah's gold
@@ -1942,8 +1942,9 @@ function gbcRoom() {
   R(sx, sy, 24, 30, 'k'); R(sx + 1, sy + 1, 22, 28, 'S'); R(sx + 1, sy + 1, 22, 4, 'H');
   R(sx + 3, sy + 7, 3, 2, 'R'); R(sx + 8, sy + 7, 3, 2, 'k'); R(sx + 13, sy + 7, 3, 2, 'k'); R(sx + 18, sy + 7, 3, 2, 'k');
   R(sx + 3, sy + 12, 18, 13, 'k'); R(sx + 4, sy + 13, 16, 11, 'x'); R(sx + 5, sy + 14, 6, 2, 'v'); R(sx + 4, sy + 11, 16, 1, 'h');
-  // a faint mark on the carpet under each of the five hops, so a thumb knows where they are
-  [48, 64, 80, 96, 112].forEach((x) => R(x - 2, 141, 4, 1, 'M'));
+  // a ring on the carpet under each of the five hops: the five set places. A piece's shadow sits inside the ring
+  // it is coming down to.
+  [48, 64, 80, 96, 112].forEach((x) => { R(x - 4, 139, 8, 1, 'M'); R(x - 6, 140, 2, 1, 'M'); R(x + 4, 140, 2, 1, 'M'); R(x - 4, 141, 8, 1, 'M'); });
   return rows();
 }
 function gbcTable() {

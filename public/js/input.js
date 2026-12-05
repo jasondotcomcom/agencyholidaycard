@@ -92,6 +92,7 @@ export const input = {
       if (k === 'use' || k[0] === 'n') { if (!e.repeat) this.call('onKey', k, t); return; }
       if (!this.held.includes(k)) this.held.push(k);
       if (!e.repeat) this.call('onKey', k, t);
+      else this.call('onKeyRepeat', k, t);   // a held key repeating (the Hanukkah game steps one spot each)
     });
     window.addEventListener('keyup', (e) => {
       const k = KEYMAP[e.code] || KEYMAP[e.key];

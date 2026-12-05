@@ -171,6 +171,7 @@ input.handler = {
     if (game.dialogue.choosing && !game.trans) { game.dialogue.key(k); return; }
     game.scene && game.scene.onKey && game.scene.onKey(k, t);
   },
+  onKeyRepeat(k, t) { if (!game.trans && !game.dialogue.choosing) game.scene && game.scene.onKeyRepeat && game.scene.onKeyRepeat(k, t); },
 };
 
 const onResize = () => { resize(); if (game.scene && game.scene.place) game.scene.place(); };

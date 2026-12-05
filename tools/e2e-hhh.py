@@ -1,9 +1,10 @@
 # HUNGRY HUNGRY HANUKKAH (the Game Boy Color remake) at phone size, by touch. Without ?hhh=1 the menorah only ever
 # flares. With it, the second poke opens the game; never moving loses (three splats on the carpet, the lose line,
-# back to the bullpen, nothing gained); after a go one poke opens it again; the keys run the leader; sliding a thumb
-# in the panel under the room wins (one let fall on purpose: its splat stays, the last sufganiyah makes it up; all
-# eight lit, the win line and the loot line, 'sufganiyah' in the loot, back to the bullpen); once won it only
-# flares. ?hhh=1&skip=hhh opens it straight away.
+# back to the bullpen, nothing gained); after a go one poke opens it again; the keys pick the five spots; tapping
+# the plate buttons under the screen wins (one let fall on purpose: its splat stays and is made up; all eight lit,
+# the win line and the loot line, 'sufganiyah' in the loot, back to the bullpen); once won it only flares.
+# ?hhh=1&skip=hhh opens it straight away; sliding one finger across the buttons wins, and so does sliding low on
+# the phone; on a tall 402x780 page the buttons sit right under the screen and inside the page.
 # Screenshots go to $AHC_SHOTS/hhh (default /home/claude/shots/hhh).
 # Run from repo root:  python3 tools/e2e-hhh.py      (serves public/ itself on :8771)
 import functools, http.server, os, sys, threading, time
@@ -50,7 +51,7 @@ def wait(pg, js, secs=10):
     return False
 
 class Finger:
-    # One finger on the glass, by CDP touch events, so the page sees a real slide (pointerdown, pointermove...).
+    # One finger on the glass, by CDP touch events, so the page sees real touches (pointerdown, pointermove...).
     def __init__(self, pg):
         self.pg, self.cdp, self.down, self.x = pg, pg.context.new_cdp_session(pg), False, None
     def to(self, x, y):
@@ -60,42 +61,61 @@ class Finger:
     def lift(self):
         if self.down: self.cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
         self.down = False
+    def tap(self, x, y):
+        self.to(x, y); self.lift()
 
-def slide_to_hop(f, pg, hop):
-    # The whole width of the page is the floor: slide the thumb (in the panel, under the room) to where that hop is.
-    L = pg.evaluate('__game.layout()')
-    h = pg.evaluate('__game.hhh')
-    x = h['touch'][hop] * L['cssW']
-    y = L['panelY'] + L['panelH'] - 120
-    # a real thumb doesn't teleport: a few steps on the way
-    if f.x is None: f.to(x, y)
-    else:
-        for k in (1, 2, 3): f.to(f.x + (x - f.x) * k / 3, y)
+def button(pg, hop):
+    # the centre of a plate button, as drawn this frame
+    bs = pg.evaluate('__game.hhh.panel.buttons')
+    b = bs[hop]
+    return (b['x0'] + b['x1']) / 2, (b['y0'] + b['y1']) / 2
 
-def play_well(pg, secs=75, let_fall=(), shots=None):
-    # Slide under whatever needs the plate next, as soon as the one before it has bounced. Lets the pieces in
-    # `let_fall` (menu indices) drop. Takes the mid-game screenshots on the way.
+def play_well(pg, secs=80, how='tap', let_fall=(), shots=None, low=False):
+    # Put the plate where it's needed next as soon as the one before has bounced: `tap` the plate buttons, or `slide`
+    # one finger across them without lifting (low: down near the bottom of the phone, under the buttons' columns).
+    # Lets the pieces in `let_fall` (menu indices) drop. Takes mid-game screenshots on the way.
     f = Finger(pg)
+    L = pg.evaluate('__game.layout()')
     t0, last = time.time(), None
     taken = set()
     while time.time() - t0 < secs:
         h = pg.evaluate('__game.hhh')
         if not h or h['phase'] in ('end', 'result', 'done'): break
         n = h['next']
-        if h['phase'] == 'play' and n:
+        if h['phase'] == 'play' and n and h['panel'] and h['panel']['buttons']:
             hop = n['hop']
-            if n['i'] in let_fall: hop = 4 if n['hop'] < 2 else 0
-            if hop != last: slide_to_hop(f, pg, hop); last = hop
+            if n['i'] in let_fall: hop = (hop + 2) % 5
+            if hop != h['spot'] and hop != last:
+                x, y = button(pg, hop)
+                if low: y = L['cssH'] - 30
+                if how == 'tap': f.tap(x, y)
+                else:
+                    if f.x is None: f.to(x, y)
+                    else:
+                        for k in (1, 2, 3, 4): f.to(f.x + (x - f.x) * k / 4, y)
+                last = hop
+            elif hop == h['spot']: last = None
         if shots is not None:
             air = len(h['air'])
             now = pg.evaluate('__game.audio.now()'); bite = any(e.get('kind') == 'eat' and now - e['t'] < 0.3 for e in h['log'])
-            if 'busy' not in taken and air >= 3 and h['misses'] >= 1:
+            if 'busy' not in taken and air >= 3:
                 pg.screenshot(path=os.path.join(SHOTS, 'busy.png')); taken.add('busy'); shots['busy'] = air
             if 'bite' not in taken and bite and h['misses'] >= 1 and air >= 2:
                 pg.screenshot(path=os.path.join(SHOTS, 'bite.png')); taken.add('bite'); shots['bite'] = air
         time.sleep(0.03)
     f.lift()
     return pg.evaluate('__game.hhh')
+
+def check_buttons(pg, tag):
+    L = pg.evaluate('__game.layout()')
+    bs = pg.evaluate('__game.hhh.panel.buttons')
+    screen_bottom = L['viewY'] + (8 + 144) * L['S']
+    sx0, sx1 = L['viewX'] + 16 * L['S'], L['viewX'] + 176 * L['S']
+    check(len(bs) == 5 and all(b['y1'] - b['y0'] >= 56 for b in bs), '%s: five plate buttons, each at least 56 px tall (%s)' % (tag, [round(b['y1'] - b['y0']) for b in bs]))
+    check(0 <= bs[0]['y0'] - screen_bottom <= 40, '%s: right under the game screen (%.0f px below it)' % (tag, bs[0]['y0'] - screen_bottom))
+    check(all(b['y1'] <= L['cssH'] for b in bs), '%s: inside the visible page (bottom %.0f of %d)' % (tag, bs[0]['y1'], L['cssH']))
+    check(abs(bs[0]['x0'] - sx0) < 6 and abs(bs[4]['x1'] - sx1) < 6 and all(bs[i]['x1'] <= bs[i + 1]['x0'] for i in range(4)), '%s: across the width of the screen, left to right' % tag)
+    check(sum(1 for b in bs if b['lit']) == 1, '%s: one lit, the one in use' % tag)
 
 def read_lines(pg, n, secs=12):
     # Tap through the result lines like a person: wait until each has typed out and been up a moment.
@@ -158,7 +178,7 @@ with sync_playwright() as p:
     check(wait(pg, '__game.hhh && __game.hhh.phase === "end"', 20), 'never moving: it ends')
     h = pg.evaluate('__game.hhh')
     check(h['result'] == 'over' and h['misses'] == 3, 'three on the carpet: over (lit %d)' % h['lit'])
-    check([d['n'] for d in h['drops']] == [0, 1, 2], 'all three fell at the same hop and each knows it is another one there: %s' % [(d['hop'], d['n']) for d in h['drops']])
+    check([d['n'] for d in h['drops']] == [0, 1, 2] and h['bounces'][0]['i'] == 0, 'the first piece still bounced where the leader began; then three fell at one hop, each another one there: %s' % [(d['hop'], d['n']) for d in h['drops']])
     time.sleep(0.6)
     pg.screenshot(path=os.path.join(SHOTS, 'over.png'))
     wait(pg, '__game.dialogue.active', 6)
@@ -180,23 +200,24 @@ with sync_playwright() as p:
     poke(pg)
     check(wait(pg, '__game.scene === "hanukkah"', 3), 'after a go, one poke opens it again')
     wait(pg, '__game.hhh && __game.hhh.phase === "count"', 8)
-    pg.keyboard.press('Digit1'); time.sleep(0.5)
-    check(pg.evaluate('__game.hhh.x') == 48, 'key 1 runs the leader to the first hop (x %s)' % pg.evaluate('__game.hhh.x'))
-    pg.keyboard.down('ArrowRight'); time.sleep(0.2)
-    x1 = pg.evaluate('__game.hhh.x')
-    pg.keyboard.up('ArrowRight'); time.sleep(0.15)
-    x2 = pg.evaluate('__game.hhh.x'); time.sleep(0.2)
-    check(48 < x1 < 118 and pg.evaluate('__game.hhh.x') == x2, 'right arrow held runs right, let go stops (%.0f, %.0f)' % (x1, x2))
-    pg.keyboard.press('Digit5'); time.sleep(0.6)
-    check(pg.evaluate('__game.hhh.x') == 112, 'key 5 runs to the last hop')
+    check(pg.evaluate('__game.hhh.spot') == 0, 'the leader starts under the first hop')
+    pg.keyboard.press('Digit3'); time.sleep(0.15)
+    check(pg.evaluate('__game.hhh.spot') == 2, 'key 3: the third spot')
+    pg.keyboard.press('ArrowRight'); pg.keyboard.press('ArrowRight'); time.sleep(0.1)
+    check(pg.evaluate('__game.hhh.spot') == 4, 'right arrow twice: two spots along')
+    pg.keyboard.press('ArrowLeft'); time.sleep(0.1)
+    check(pg.evaluate('__game.hhh.spot') == 3, 'left arrow: one back')
+    pg.keyboard.press('Digit1'); time.sleep(0.15)
+    check(pg.evaluate('__game.hhh.spot') == 0, 'key 1: back under the first hop')
+    check_buttons(pg, '390x740')
     shots = {}
-    h = play_well(pg, let_fall=(1,), shots=shots)
-    check(h and h['result'] == 'win' and h['lit'] == 8 and h['misses'] == 1, 'sliding a thumb under the room: all eight lit with one let fall (lit %s, misses %s)' % (h and h['lit'], h and h['misses']))
-    check(len(h['bounces']) >= 39, 'every bounce on the plate: %d' % len(h['bounces']))
+    h = play_well(pg, how='tap', let_fall=(1,), shots=shots)
+    check(h and h['result'] == 'win' and h['lit'] == 8 and h['misses'] == 1, 'tapping the plate buttons: all eight lit with one let fall (lit %s, misses %s)' % (h and h['lit'], h and h['misses']))
+    check(len(h['bounces']) >= 40, 'every bounce on the plate: %d' % len(h['bounces']))
     check(max(b['late'] for b in h['bounces']) < 0.3, 'none later than the grace')
     secs = (h['eaten'][-1]['beat']) * 60 / 112 if h and h['eaten'] else 0
-    check(44 < secs < 55, 'about %.0f seconds from EAT to the eighth candle' % secs)
-    check('busy' in shots, 'three in the air at once with a splat on the carpet (busy.png): %s' % shots)
+    check(44 < secs < 56, 'about %.0f seconds from EAT to the eighth candle' % secs)
+    check('busy' in shots, 'three in the air at once (busy.png): %s' % shots)
     check(sorted(set(e['mouth'] for e in h['eaten'])) == [0, 1, 2], 'all three teammates ate')
     pg.screenshot(path=os.path.join(SHOTS, 'win.png'))
     wait(pg, '__game.dialogue.active', 6)
@@ -220,6 +241,32 @@ with sync_playwright() as p:
     pg.touchscreen.tap(195, 600)
     check(wait(pg, '__game.hhh.phase === "play"', 8), 'after a tap, the count runs and the game starts')
     check(not errs, 'no errors (direct link): %s' % errs[:3])
+    pg.close()
+
+    # ---- 4b. a win by sliding one finger across the buttons, and one sliding low on the phone ----
+    for low in (False, True):
+        pg, errs = new_page(b)
+        pg.goto(BASE + '?hhh=1&skip=hhh'); time.sleep(1.2)
+        pg.touchscreen.tap(195, 600)
+        wait(pg, '__game.hhh.phase === "play"', 10)
+        h = play_well(pg, how='slide', low=low)
+        tag = 'sliding low on the phone' if low else 'sliding across the buttons'
+        check(h and h['result'] == 'win' and h['misses'] == 0, '%s, never lifting: a clean win (lit %s, misses %s)' % (tag, h and h['lit'], h and h['misses']))
+        check(not errs, 'no errors (%s): %s' % (tag, errs[:3]))
+        pg.close()
+
+    # ---- 4c. an iPhone-shaped tall page with the browser bars taking space: the buttons sit right under the screen ----
+    pg = b.new_page(viewport={'width': 402, 'height': 780}, device_scale_factor=3, has_touch=True, is_mobile=True)
+    errs = []
+    pg.on('pageerror', lambda e: errs.append(str(e)))
+    pg.goto(BASE + '?hhh=1&skip=hhh'); time.sleep(1.2)
+    pg.touchscreen.tap(201, 640)
+    wait(pg, '__game.hhh.phase === "play"', 10)
+    check_buttons(pg, '402x780')
+    pg.screenshot(path=os.path.join(SHOTS, 'tall.png'))
+    h = play_well(pg, how='tap')
+    check(h and h['result'] == 'win' and h['misses'] == 0, '402x780: tapping the buttons, a clean win (lit %s, misses %s)' % (h and h['lit'], h and h['misses']))
+    check(not errs, 'no errors (402x780): %s' % errs[:3])
     pg.close()
 
     # ---- 5. a received card with six stickers draws them all ----
