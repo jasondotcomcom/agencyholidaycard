@@ -258,8 +258,8 @@ export class HanukkahScene {
       const k = fall ? (at - fall.at) / (bd * H.splat.fallBeats) : 1;
       const [ox, oy] = H.splat.offsets[Math.min(d.n, H.splat.offsets.length - 1)];
       const rows = G.splat[d.food];
-      if (k >= 1 || still) this.put(rows, 'splat' + d.food, d.x + ox - Math.floor(rows[0].length / 2), H.splat.y + oy);
-      else falling.push({ food: d.food, x: d.x + ox, y: H.hopY + 3 + (H.splat.y + oy + 4 - H.hopY - 3) * k * k });
+      if (k >= 1 || still) this.put(rows, 'splat' + d.food, H.hops[d.hop] + ox - Math.floor(rows[0].length / 2), H.splat.y + oy);
+      else falling.push({ food: d.food, x: H.hops[d.hop] + ox, y: H.hopY + 3 + (H.splat.y + oy + 4 - H.hopY - 3) * k * k });
     }
     // what's in the air, and its shadow on the carpet (bigger nearer the floor)
     const air = [];

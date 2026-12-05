@@ -218,6 +218,10 @@ with sync_playwright() as p:
     secs = (h['eaten'][-1]['beat']) * 60 / 112 if h and h['eaten'] else 0
     check(44 < secs < 56, 'about %.0f seconds from EAT to the eighth candle' % secs)
     check('busy' in shots, 'three in the air at once (busy.png): %s' % shots)
+    hop = h['drops'][0]['hop'] if h and h['drops'] else 0
+    px = pg.evaluate('''(hop) => { const c = __game.sceneObj.gb.getContext('2d'); const x = __game.hhh.hops[hop];
+      const d = c.getImageData(x - 6, 138, 12, 5).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 150 && d[i + 2] < 120) n++; return n; }''', hop)
+    check(px >= 10, 'the splat is on the carpet where it fell (%d warm pixels at hop %d)' % (px, hop))
     check(sorted(set(e['mouth'] for e in h['eaten'])) == [0, 1, 2], 'all three teammates ate')
     pg.screenshot(path=os.path.join(SHOTS, 'win.png'))
     wait(pg, '__game.dialogue.active', 6)
