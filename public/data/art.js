@@ -1,7 +1,7 @@
 // The art. Owned by the designer. The engine reads, never edits.
 // 16-bit set: everything is rows of palette characters. Tiles and icons are 16x16; people are
 // SPRITE_W x SPRITE_H. '.' is transparent. A palette value may be any CSS colour.
-// The engine must only use these exports: TILE, SPRITE_W, SPRITE_H, PORTRAIT, PALETTE, TILES, JOBS, PEOPLE, sprite(), portrait(), BIG, ICONS, rider(), emptyChair(), RIDER_W, RIDER_H, PROPS, PICS, cardBg(), cardFinish(), LCD.
+// The engine must only use these exports: TILE, SPRITE_W, SPRITE_H, PORTRAIT, PALETTE, TILES, JOBS, PEOPLE, sprite(), portrait(), BIG, ICONS, rider(), emptyChair(), RIDER_W, RIDER_H, PROPS, PICS, cardBg(), cardFinish(), GBC.
 
 export const TILE = 16;
 
@@ -1871,111 +1871,124 @@ export const PICS = {
 };
 
 // ===================================================================================
-// HUNGRY HUNGRY HANUKKAH (2 Dec): the hidden game behind the bullpen menorah. It plays on an old handheld
-// LCD screen, so its art is segments, not colours: every row is 'k' (the segment) or '.' (the glass).
-// One character is one LCD pixel, and the scene draws an LCD pixel as HHH.lcd.px view pixels (2), the same
-// size the team's darkened sprites are drawn at, so everything on the glass shares one grid.
-// Detail is cut out of the shape, the way the old games did it: a segment is either on or off.
-//   latke        the lacy one: flat, wide, ragged edge, holes where the oil got through
-//   sufganiyah   the round one: a ball with the pale ring round its middle and a dot of jelly showing on top
-//   *Bite        what is left at a teammate's mouth for one beat (they face left, so the right side is gone)
-//   plate        balanced on the leader's head (drawn straight on top of the sprite, a pixel wider each side)
-//   splat        on the carpet, and the same shape counts the three misses along the top
-//   shelf        the menorah's sideboard, seen from the front. The menorah stands on its left, the food pops off its right
-//   menorah      the stand with nine bare candles. `flames` are the nine places a flame can be, [x, y] of each
-//                (1 wide, 2 tall), left to right; flames[4] is the shamash and is always lit. The other eight
-//                light from the right, as the real one in the room does.
-//   desk         each hungry teammate waits behind one (it hides their legs: only the top HHH.team.rows rows of the sprite are drawn)
-//   floor        the carpet line, repeated along the bottom
+// HUNGRY HUNGRY HANUKKAH (remade 4 Dec): the hidden game behind the bullpen menorah, as a Game Boy Color game.
+// Jason approved the look on 4 Dec from the still (tools/hhh-gbc-look.html, since retired: this is that drawing).
+// The screen is 160 x 144 and one character is one screen pixel. Everything here uses GBC.pal, its own small
+// palette ('.' is see-through); the team are the usual sprite() rows in PALETTE, drawn at the same size.
+// Where things go on the screen is in public/data/hanukkah.js (HHH); the room itself is drawn whole here.
+//   room          the office kitchenette at night, all of it that never moves: wall and wallpaper, bunting, the
+//                 window with the night and the moon, the menorah on the sill with its candles but no flames,
+//                 the stove (without its pan), the blue carpet and the five faint marks under the hops
+//   table         the party table, drawn over the three hungry teammates (it hides their legs). At HHH.table
+//   flames        where the menorah's nine flames go, [x, y] top-left, left to right; flames[4] is the shamash
+//   flame         a flame, two frames (it flickers)
+//   pan           Catering's frying pan: rest, and the flip when a piece goes up. At HHH.pan
+//   burner        the gas under the pan, two frames. steam: three frames over the pan
+//   latke, sufganiyah        8 pixels across; x centre, y bottom is where the food is
+//   latkeBite, sufganiyahBite what is left at a teammate's mouth for a beat (they face left: the right side is gone)
+//   plate         on the leader's head
+//   splat         where a piece hit the carpet, one per food. It stays there: the carpet is the miss count
+//   shadows       the shadow under a piece in the air, biggest (on the floor) to smallest (highest)
 // ===================================================================================
-export const LCD = {
-  latke: [
-    '.kk.kkkk.k',
-    'kkkkkkkkk.',
-    '.kkkk.kkkk',
-    'kkkkkkkkkk',
-    'kk.kkkkkk.',
-    '.kkkkkkkkk',
-    'k.kk.kkk..',
-  ],
-  sufganiyah: [
-    '..kkkkk..',
-    '.kk...kk.',
-    'kk..k..kk',
-    'kkk...kkk',
-    'kkkkkkkkk',
-    'k.......k',
-    'kkkkkkkkk',
-    '.kkkkkkk.',
-    '..kkkkk..',
-  ],
-  latkeBite: [
-    '.kk.kkk',
-    'kkkkkk.',
-    '.kkkk..',
-    'kkkkk..',
-    'kk.kkk.',
-    '.kkkkk.',
-    'k.kk.k.',
-  ],
-  sufganiyahBite: [
-    '..kkkk.',
-    '.kk...k',
-    'kk..k..',
-    'kkk....',
-    'kkkkk..',
-    'k......',
-    'kkkkk..',
-    '.kkkkk.',
-    '..kkkk.',
-  ],
-  plate: [
-    'kkkkkkkkkkkkkkkkkk',
-    '.kkkkkkkkkkkkkkkk.',
-    '....kkkkkkkkkk....',
-  ],
-  splat: [
-    '.k....kk...k',
-    '..kk.kkkk...',
-    'kkkkkkkkkkk.',
-    '.kk.kkkkk.kk',
-  ],
-  shelf: [
-    'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
-    'k..................................k',
-    'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
-    '.kk..............................kk.',
-  ],
-  menorah: [
-    '............k............',
-    '............k............',
-    'k..k..k..k..k..k..k..k..k',
-    'k..k..k..k..k..k..k..k..k',
-    'k..k..k..k..k..k..k..k..k',
-    'k..k..k..k.kkk.k..k..k..k',
-    'k..k..k...kkkkk...k..k..k',
-    'k..k..k.....k.....k..k..k',
-    'k..k...kkkkkkkkkkk...k..k',
-    'k..k........k........k..k',
-    'k...kkkkkkkkkkkkkkkkk...k',
-    'k...........k...........k',
-    '.kkkkkkkkkkkkkkkkkkkkkkk.',
-    '............k............',
-    '.........kkkkkkk.........',
-    '........kkkkkkkkk........',
-  ],
-  // relative to the menorah's own top-left; the shamash's flame stands two rows higher
-  flames: [[0, -1], [3, -1], [6, -1], [9, -1], [12, -3], [15, -1], [18, -1], [21, -1], [24, -1]],
-  flame: ['k', 'k'],
-  floor: [
-    'kkkkkkkkkkkkkkkkk',
-    '.k.k.k.k.k.k.k.k.',
-  ],
-  desk: [
-    'kkkkkkkkkkkkkkkkk',
-    '.kk...........kk.',
-    '.kk...........kk.',
-  ],
+const GBC_PAL = {
+  '.': null,
+  k: '#181020',                                   // ink
+  W: '#f0d8a0', V: '#e0c080',                     // wall, wallpaper dots
+  T: '#885828', q: '#c08840',                     // skirting, its top edge
+  C: '#5870a8', c: '#4860a0', l: '#7088c0', M: '#88a0d8',   // carpet, its dots, the hop marks
+  B: '#2850c8', w: '#f8f8f8', b: '#58a8f8',       // blue, white, pale blue
+  N: '#182868', n: '#203880', s: '#f8f8a8', m: '#f8f8d0',   // night, lower night, stars, moon
+  G: '#f8c030', g: '#b87810',                     // the menorah's gold
+  F: '#f88018', Y: '#f8e038',                     // flame
+  S: '#e8e8f0', H: '#383848', x: '#484860', v: '#8890b0', h: '#a0a0b0', R: '#d02830', P: '#585868',   // the stove and the pan
+  e: '#582808', o: '#b86818', a: '#e8a030', y: '#f8d868',   // fried: outline, dark, golden, light
+  r: '#d82038', u: '#e8a858', z: '#b87030',       // jelly, dough, dough in shadow
+  Z: '#1e2558',                                   // a shadow on the carpet
+};
+function gbcGrid(w, h) {
+  const g = Array.from({ length: h }, () => Array(w).fill('.'));
+  const R = (x, y, rw, rh, c) => { for (let j = y; j < y + rh; j++) for (let i = x; i < x + rw; i++) if (j >= 0 && i >= 0 && j < h && i < w) g[j][i] = c; };
+  return { R, rows: () => g.map((r) => r.join('')) };
+}
+function gbcRoom() {
+  const { R, rows } = gbcGrid(160, 144);
+  R(0, 0, 160, 108, 'W');
+  for (let y = 6; y < 100; y += 12) for (let x = (y % 24 ? 4 : 10); x < 160; x += 12) R(x, y, 2, 2, 'V');
+  R(0, 100, 160, 8, 'T'); R(0, 100, 160, 1, 'q'); R(0, 107, 160, 1, 'k');
+  R(0, 108, 160, 36, 'C');
+  for (let y = 110; y < 144; y += 4) for (let x = (y % 8 ? 1 : 3); x < 160; x += 4) R(x, y, 1, 1, 'c');
+  for (let y = 112; y < 144; y += 8) for (let x = (y % 16 ? 6 : 2); x < 160; x += 8) R(x, y, 1, 1, 'l');
+  // bunting
+  R(0, 3, 160, 1, 'k');
+  for (let i = 0, x = 2; x < 160; x += 10, i++) for (let j = 0; j < 5; j++) R(x + j, 4, 9 - 2 * j, j + 1, i % 2 ? 'w' : 'B');
+  // the window, the night, the sill
+  const wx = 52, wy = 20, ww = 56, wh = 50;
+  R(wx - 2, wy - 2, ww + 4, wh + 4, 'k'); R(wx - 1, wy - 1, ww + 2, wh + 2, 'w'); R(wx, wy, ww, wh, 'N');
+  R(wx, wy + 30, ww, 20, 'n');
+  [[4, 5], [15, 11], [27, 4], [40, 9], [50, 16], [9, 20], [46, 26]].forEach(([x, y]) => R(wx + x, wy + y, 1, 1, 's'));
+  R(wx + 44, wy + 4, 5, 5, 'm'); R(wx + 46, wy + 4, 3, 3, 'N');
+  R(wx - 4, wy + wh + 1, ww + 8, 3, 'w'); R(wx - 4, wy + wh + 4, ww + 8, 1, 'k');
+  // the menorah on the sill, every candle in its cup, no flames (the flames are the score)
+  const mx = wx + 10, base = wy + wh;
+  R(mx + 12, base - 2, 12, 2, 'g'); R(mx + 14, base - 3, 8, 1, 'G'); R(mx + 17, base - 16, 2, 14, 'G');
+  R(mx, base - 10, 36, 2, 'G'); R(mx, base - 9, 36, 1, 'g');
+  for (let i = 0; i < 9; i++) {
+    const x = mx + i * 4 + 1, sh = i === 4, top = base - (sh ? 22 : 17);
+    R(x, top + 5, 2, base - 10 - top - 5, 'G');
+    R(x, top, 2, 5, sh ? 'w' : ['b', 'w'][i % 2]);
+  }
+  // the stove (the pan, the gas and the steam move, so they are drawn on top)
+  const sx = 15, sy = 100;
+  R(sx, sy, 24, 30, 'k'); R(sx + 1, sy + 1, 22, 28, 'S'); R(sx + 1, sy + 1, 22, 4, 'H');
+  R(sx + 3, sy + 7, 3, 2, 'R'); R(sx + 8, sy + 7, 3, 2, 'k'); R(sx + 13, sy + 7, 3, 2, 'k'); R(sx + 18, sy + 7, 3, 2, 'k');
+  R(sx + 3, sy + 12, 18, 13, 'k'); R(sx + 4, sy + 13, 16, 11, 'x'); R(sx + 5, sy + 14, 6, 2, 'v'); R(sx + 4, sy + 11, 16, 1, 'h');
+  // a faint mark on the carpet under each of the five hops, so a thumb knows where they are
+  [48, 64, 80, 96, 112].forEach((x) => R(x - 2, 141, 4, 1, 'M'));
+  return rows();
+}
+function gbcTable() {
+  // 42 x 38, top-left at HHH.table: a cup and a plate on top, the blue and white cloth, one leg
+  const { R, rows } = gbcGrid(42, 38);
+  const ty = 4;
+  R(0, ty, 42, 22, 'k'); R(1, ty + 1, 41, 3, 'w');
+  for (let x = 1; x < 42; x += 6) { R(x, ty + 4, 3, 12, 'B'); R(x + 3, ty + 4, 3, 12, 'w'); }
+  for (let x = 1; x < 42; x += 6) { R(x, ty + 16, 3, 2, 'w'); R(x + 3, ty + 16, 3, 2, 'B'); }
+  R(1, ty + 18, 41, 3, 'N'); R(3, ty + 22, 3, 12, 'k'); R(4, ty + 22, 1, 11, 'T');
+  R(12, ty - 2, 10, 2, 'k'); R(13, ty - 2, 8, 1, 'w'); R(28, 0, 5, 4, 'k'); R(29, 1, 3, 3, 'b');
+  return rows();
+}
+function gbcSteam() {
+  // three wisps over the pan, rising a pixel a frame; 12 wide, 8 tall
+  return [0, 1, 2].map((f) => {
+    const { R, rows } = gbcGrid(12, 8);
+    [[0, 5], [4, 2], [8, 6]].forEach(([x, y], i) => { const yy = ((y - f - i) % 6 + 6) % 6 + 2; R(x, yy, 1, 2, 'w'); if (yy > 3) R(x + 1, yy - 2, 1, 2, 'w'); });
+    return rows();
+  });
+}
+const gbcShadow = (w) => ['.' + 'Z'.repeat(w - 2) + '.', 'Z'.repeat(w)];
+export const GBC = {
+  pal: GBC_PAL,
+  room: gbcRoom(),
+  table: gbcTable(),
+  flames: [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => [63 + i * 4, i === 4 ? 43 : 48]),
+  flame: [['F.', 'FF', 'YY', 'YY'], ['.F', 'FF', 'YY', 'YY']],
+  pan: {
+    rest: ['kPPPPPPPPPPPPPPkkkkkkkkk', 'kPPPPPPPPPPPPPPkkkkkkkkk', 'kkkkkkkkkkkkkkkk........'],
+    // the flip: the far end comes up
+    flip: ['kkkk....................', 'kPPPkkkk................', '.kPPPPPPkkkk............', '..kkkPPPPPPPkkkk........', '.....kkkkPPPPPPPkkkkkkkk', '.........kkkkkkkkkkkkkkk'],
+  },
+  burner: [['FFFF..YYYY'], ['YYYY..FFFF']],
+  steam: gbcSteam(),
+  latke: ['..eeee..', '.eayaae.', 'eayaoaae', 'eaaoaaoe', '.eoaaoe.', '..eeee..'],
+  sufganiyah: ['..eeee..', '.ewwwwe.', 'ewwrrwwe', 'euwwwwue', 'euuuuuue', 'ezuuuuze', '.ezzzze.', '..eeee..'],
+  latkeBite: ['..eeee..', '.eayae..', 'eayae...', 'eaaoe.e.', '.eoaae..', '..eee...'],
+  sufganiyahBite: ['..eeee..', '.ewwwe..', 'ewwre...', 'euwwe.e.', 'euuuue..', 'ezuuuze.', '.ezzzze.', '..eeee..'],
+  plate: ['kwwwwwwwwwwwwwwk', 'kwwbbbbbbbbbbwwk', 'kkkkkkkkkkkkkkkk'],
+  splat: {
+    latke: ['...eeeee....', '.eeaayaaee..', 'eaayaoaaaoe.', '.eooaaooee.a', 'a.eeee.e....'],
+    sufganiyah: ['..r.eeee..r.', '.eeuwwwuee..', 'euuwrrrwuue.', '.ezuurruzze.', 'r..eeee.e..r'],
+  },
+  shadows: [10, 9, 8, 7, 6].map(gbcShadow),
 };
 
 // The prize: a sufganiyah, as a sticker on the card and the icon beside "Obtained: SUFGANIYAH."

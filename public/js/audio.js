@@ -236,12 +236,15 @@ class AudioEngine {
     const sound = this.audible;
     const want = this.toCtx(gameTime);
     const time = Math.max(want, sound ? this.ctx.currentTime : 0);
-    // The LCD screen (HUNGRY HUNGRY HANUKKAH): only one track is heard, as a buzzer. The song keeps its place.
-    const lcd = this.lcd;
-    if (lcd) {
-      const t = SONG.base.find((x) => x.id === lcd.track);
-      const n = t && this.maps.get(t)[mode][pos];
-      if (n && sound) this.tone(lcd.wave, n[0] + (lcd.up || 0), time, Math.max(0.03, n[1] * sd * lcd.cut), lcd.vol, this.songBus);
+    // The handheld (HUNGRY HUNGRY HANUKKAH): only the chip's voices are heard, each one track as a pulse wave.
+    // The song keeps its place.
+    const chip = this.chip;
+    if (chip) {
+      for (const v of chip) {
+        const t = SONG.base.find((x) => x.id === v.track);
+        const n = t && this.maps.get(t)[mode][pos];
+        if (n && sound) this.tone(v.wave, n[0] + (v.up || 0), time, Math.max(0.03, n[1] * sd * v.cut), v.vol, this.songBus);
+      }
       return;
     }
     for (const { t, layer } of this.activeTracks()) {
@@ -363,8 +366,9 @@ class AudioEngine {
     if (id === 'victory') this.songSilentUntil = this.now() + len + 0.1;
     return len;
   }
-  // The LCD buzzer: setLcd({ track, wave, up, cut, vol }) plays only that track; setLcd(null) brings the song back.
-  setLcd(spec) { this.lcd = spec || null; }
+  // The handheld's sound chip: setChip([{ track, wave, up, cut, vol }, ...]) plays only those tracks, each as its
+  // own voice; setChip(null) brings the song back.
+  setChip(voices) { this.chip = voices ? [].concat(voices) : null; }
   // A short beep (HHH.beeps entry: { bpm, wave, vol, notes: [[midi, steps]] }), moved up `shift` semitones.
   // Played over everything, no ducking. at: game time to start (default now).
   beep(def, shift = 0, at = null) {
@@ -386,7 +390,7 @@ class AudioEngine {
     return {
       running: this.running, timer: !!this.timer, ctx: this.ctx ? this.ctx.state : null,
       muted: this.muted, master: this.master ? this.master.gain.value : null,
-      mode: this.mode, layers: [...this.layers], lcd: !!this.lcd, ...this.stats,
+      mode: this.mode, layers: [...this.layers], chip: !!this.chip, ...this.stats,
     };
   }
   songSilent() { return (this.songSilentUntil || 0) > this.now(); }

@@ -1,137 +1,121 @@
 // HUNGRY HUNGRY HANUKKAH: the hidden game behind the bullpen menorah. Owned by the designer. The engine reads, never edits.
-// Rules, words and the three designer's calls were approved by Jason on 1 Dec (docs/handoff.md, "Launch"). This file
-// is the look, the layout, the beeps and the numbers. Words are in COPY.hanukkah; art is ART.LCD and ICONS.sufganiyah.
+// Remade on 4 Dec as a Game Boy Color game (Jason: "remade on a Game Boy Color": full colour, smaller food, more
+// steps between the stove and the party). Jason approved the look from the still on 4 Dec and the new how-to line
+// the same day; he has not played it yet. Words are in COPY.hanukkah; art is ART.GBC (the room, the food, the pan,
+// the plate) and the team's own sprites; the prize is ICONS.sufganiyah.
 //
 // Finding it: use the bullpen menorah once and the flames leap, as they always have. Use it again and this opens.
 // No sign, no goal line, no skip button. Once it has been won the menorah only flares. Until Jason says go, it only
 // opens at all when the address carries ?hhh=1.
 //
 // How it plays:
-// 1. The room is swapped for an old handheld LCD screen: pale grey-green glass, everything on it a dark segment,
-//    and every place a segment can ever be faintly ghosted in (LCD.ghost) from the first frame.
-// 2. COPY.hanukkah.name comes up the way a fight's name does, with COPY.hanukkah.how under it, then
-//    COPY.hanukkah.count shows one entry per beat (3, 2, 1, EAT), and on the last one the first latke is on the shelf.
-// 3. Food appears on the right end of the menorah's shelf, drops off it, bounces three times across the room and is
-//    eaten. Every piece of food is in one of the eight places in `path`, and moves to the next on a beat: latkes on
-//    every beat, sufganiyot on every other beat. Places 2, 4 and 6 are the bounces, one over each plate spot.
-// 4. The leader (state.party[0]) holds the plate and stands at one of three spots. TAP THE SPOT to put them there:
-//    the screen is three columns (`spots[i].tap`), and a tap anywhere in a column, at any height, room or panel,
-//    counts. Keys: left / right step one spot, 1 2 3 go straight there. The move is instant; nothing is judged on
-//    the beat. The only question, asked on the beat a piece of food arrives at a bounce, is whether the plate is there.
-//    - It is: `bounce` beep, the plate dips a pixel for that beat, and the food carries on.
-//    - It isn't: the food is gone, a splat shows on the carpet under that spot for `splatBeats`, the next of the three
-//      marks along the top comes on, `splat` beep.
-// 5. Food that reaches place 7 is at a teammate's mouth (the three take turns, top to bottom, `mouths`). For that one
-//    beat the half-eaten shape shows there and the teammate hops `eatHop` pixels; the next candle's flame comes on,
-//    from the right, with the `candle` run (one note higher for each candle already lit).
+// 1. The room is swapped for a 160 x 144 Game Boy Color screen in the middle of the view, a plain dark bezel round
+//    it (`screen`). On it: the office kitchenette at night. Catering frying at the stove on the left, the window
+//    with the menorah on the sill (its flames are the score), the party table on the right with the three hungry
+//    teammates (state.party[1..3]) behind it, and the leader (state.party[0]) on the blue carpet with a plate on
+//    their head. No words and no numbers on the screen.
+// 2. COPY.hanukkah.name comes up in the panel the way a fight's name does, with COPY.hanukkah.how under it, then
+//    COPY.hanukkah.count, one entry a beat (3, 2, 1, EAT), big in the panel. On EAT the first latke goes up.
+// 3. Catering flips the pan and a piece goes up. It must come down on the plate at each of the five hops (`hops`,
+//    left to right), bouncing on from one to the next in an arc, and then it flies into a teammate's mouth (the three
+//    take turns, nearest first). A latke is low and fast: one beat a hop. A sufganiyah is high and slow: two beats a
+//    hop. So every bounce lands on a beat of the walking tune: a latke is 6 beats from pan to mouth, a sufganiyah 12.
+// 4. The leader runs with the plate. Slide a finger anywhere, room or panel: the leader runs toward it (the whole
+//    width of the touch is mapped onto the floor, so a thumb under the room steers the full span). A tap sets where
+//    to run the same way. Keys: left / right held to run, 1 to 5 run to that hop.
+//    On the beat a piece comes down at a hop it bounces if the plate's centre is within `catch` of the hop, or gets
+//    there within `grace` beats. Bounce: `bounce` beep, the plate dips a pixel. Miss: `splat` beep and the splat
+//    STAYS on the carpet where it fell. The splats are the only miss count; a second one at the same hop sits a
+//    little to one side (`splat.offsets`) so it reads as two.
+// 5. A piece that reaches a mouth: that teammate hops `eatHop` pixels with the bitten shape at their mouth for a beat,
+//    the next candle on the window menorah lights, from the right, with the `candle` run (one step higher each time).
 // 6. Eight candles: won. Every flame blinks together for `winBeats` while `win` plays, then COPY.hanukkah.win,
 //    'sufganiyah' is added to state.loot, and the usual loot line (COPY.chest with COPY.loot.sufganiyah).
 //    Three on the carpet: over. `over` plays, COPY.hanukkah.lose, and you are back in the bullpen. Use the menorah
 //    to try again, as many times as you like. Always eight to win, whatever night it is, all year.
 //
-// Feel: a toy from 1982 that somebody left in a desk drawer. Calm for four candles, then two things in the air and
-// it gets busy. A first-timer should lose once and win the second or third go; a win takes about 45 seconds from EAT.
-// Tune the numbers below by playing, and say what you changed.
+// Feel: calm for four candles, then two and three in the air and the leader running back and forth. A first-timer
+// should lose once and win the second or third go; a clean win takes about 50 seconds from EAT. Tuned by simulation
+// (test/hanukkah.test.mjs runs the bots); say what you change.
 
 export const HHH = {
   flag: 'hhh',               // ?hhh=1 on the address. Without it the second poke only flares, as now.
-  song: 'walk',              // the tick is the walking tune's beat (112 a minute, one every 0.54 s)
+  song: 'walk',              // the beat is the walking tune's (112 a minute, one every 0.54 s)
 
   // ---- the look -------------------------------------------------------------------------------------------
-  lcd: {
-    px: 2,                                   // one LCD pixel is this many view pixels (the view is 192 x 160)
-    glass: ['#c8d1b2', '#bdc7a5'],           // the glass, top to bottom
-    on: 'rgba(27,36,29,0.93)',               // a segment that is on
-    ghost: 'rgba(27,36,29,0.065)',           // a segment that is off: every place anything can be, always drawn
-    drop: { dx: 1, dy: 1, color: 'rgba(27,36,29,0.16)' },   // the shadow an on segment throws on the back of the glass
-    // The frame: the glass sits behind a bezel. Drawn over everything, inside the view.
-    bezel: { color: '#2a2d2b', width: 3, radius: 5, inner: 'rgba(20,26,20,0.28)', innerWidth: 2, shine: 'rgba(255,255,255,0.10)' },
-    // The team is not redrawn. Each sprite is darkened in code: every painted pixel becomes a segment, except
-    // pixels lighter than `cut` (skin, whites, pale cloth), which are cut out. The black outline always stays, so
-    // each of them comes out as the line drawing the old games used, and you can still tell who is who.
-    cut: 0.45,
-  },
-
-  // ---- where everything is, in view pixels ------------------------------------------------------------------
-  // Sprites and ART.LCD pieces are drawn at lcd.px. x, y are the top-left unless it says otherwise.
-  shelf: { x: 4, y: 46 },
-  menorah: { x: 4, y: 14 },                  // its foot stands on the shelf
-  floor: { x0: 4, x1: 154, y: 154 },         // ART.LCD.floor repeated: the carpet line the leader stands on
-  // The plate's three spots. cx: the centre of the leader and the plate. tap: the column of the screen that picks it.
-  spots: [
-    { cx: 76, tap: [0, 89] },
-    { cx: 102, tap: [89, 115] },
-    { cx: 128, tap: [115, 192] },
-  ],
-  leader: { feetY: 154, dir: 'down' },       // ART.sprite(job, 'down', 0), darkened
-  plate: { y: 102 },                         // top of ART.LCD.plate; it sits on the leader's head
-  startSpot: 1,
-  // The eight places a piece of food can be: x is the centre of its shape, y its bottom edge (the two foods are
-  // different heights and both must sit on the shelf and the plate). kind 'bounce' needs the plate at `spot`.
-  path: [
-    { x: 64, y: 46, kind: 'shelf' },
-    { x: 80, y: 80, kind: 'air' },
-    { x: 76, y: 100, kind: 'bounce', spot: 0 },
-    { x: 91, y: 60, kind: 'air' },
-    { x: 102, y: 100, kind: 'bounce', spot: 1 },
-    { x: 117, y: 60, kind: 'air' },
-    { x: 128, y: 100, kind: 'bounce', spot: 2 },
-    { kind: 'mouth' },                       // one of `mouths`, drawn with the Bite shape
-  ],
-  // The three hungry ones: state.party[1..3], ART.sprite(job, 'left', 0), darkened. Each waits behind a desk
-  // (ART.LCD.desk) that hides their legs: only the top `teamRows` rows of the sprite are drawn, and the desk goes
-  // straight under them. x, y: top-left of the sprite.
-  team: [{ x: 158, y: 12 }, { x: 158, y: 60 }, { x: 158, y: 108 }],
-  teamRows: 20,
-  desk: { x: 156 },
-  mouths: [{ x: 151, y: 44 }, { x: 151, y: 92 }, { x: 151, y: 140 }],   // the Bite shape, one per teammate: x centre, y bottom
+  // The screen sits in the middle of the 192 x 160 view; what's left round it is the bezel.
+  screen: { w: 160, h: 144, x: 16, y: 8, bezel: '#1d1b29', lip: '#0c0b14' },
+  // Everything below is in screen pixels (0..159, 0..143). ART.GBC.room is drawn whole at 0, 0.
+  catering: { x: 0, y: 100, dir: 'right' },               // ART.sprite('catering'), frame 1 for `flipBeats` after a flip
+  pan: { x: 18, y: 96 },                                   // ART.GBC.pan.rest top-left; the flip frame shares its bottom row
+  burner: { x: 21, y: 99 },
+  steam: { x: 19, y: 86 },
+  launch: { x: 26, y: 96 },                                // where a piece goes up from: x centre, y bottom (on the pan)
+  flipBeats: 0.35,
+  // The five hops: x of each, and the height the food's bottom is at when it is on the plate.
+  hops: [48, 64, 80, 96, 112],
+  hopY: 110,
+  // How high an arc goes over the straight line between two points, at its middle.
+  arc: { latke: 18, sufganiyah: 50 },
+  // The leader: sprite top at y, x is the centre of the sprite and the plate. Runs between min and max.
+  leader: { y: 114, min: 42, max: 118, start: 80, speed: 96, runFrame: 0.25 },   // speed: screen pixels a beat; runFrame: beats a walk frame lasts
+  plate: { y: 110, dip: 1, dipBeats: 0.4 },                // ART.GBC.plate top; dips a pixel for a moment after a bounce
+  // The three hungry ones, behind the table (ART.sprite(job, 'left'), only the top `rows` rows; the table hides the rest)
+  team: [{ x: 119, y: 87 }, { x: 132, y: 87 }, { x: 145, y: 87 }],
+  teamRows: 21,
+  table: { x: 118, y: 104 },                               // ART.GBC.table top-left, drawn over the team
+  mouths: [{ x: 115, y: 96 }, { x: 128, y: 96 }, { x: 141, y: 96 }],   // where a piece is eaten: x centre, y bottom
   eatHop: 2,
-  // A missed piece lands here (top-left of ART.LCD.splat), under the spot it missed.
-  splats: [{ x: 64, y: 146 }, { x: 90, y: 146 }, { x: 116, y: 146 }],
-  splatBeats: 2,
-  misses: [{ x: 82, y: 8 }, { x: 107, y: 8 }, { x: 132, y: 8 }],       // the three marks along the top (ART.LCD.splat)
+  biteBeats: 1,
+  // On the carpet. A missed piece falls straight down from its hop for `fallBeats`, then its splat stays.
+  splat: { y: 138, fallBeats: 0.3, offsets: [[0, 0], [-11, 1], [11, 0]] },  // top of ART.GBC.splat, centred on the hop; below the leader's feet so they never hide one
+  shadow: { y: 139, low: 25, high: 95 },                   // ART.GBC.shadows top row. `low` px up (on the plate) or lower: the biggest; `high` or higher: the smallest
+  touch: { edge: 0.06 },                                   // the outer 6% of the width at each side pins to the ends
 
   // ---- the numbers ----------------------------------------------------------------------------------------------
   nameBeats: 4,              // the name and the how-to line stay up this long, then the count (one entry a beat)
   need: 8,                   // candles to win
   drops: 3,                  // on the carpet and it's over
-  step: { latke: 1, sufganiyah: 2 },   // beats between moves. A piece moves on its own beats, counted from when it appeared
-  grace: 0.3,                // beats after a bounce beat that the plate can still arrive and save it (about 0.16 s)
+  step: { latke: 1, sufganiyah: 2 },   // beats a hop
+  catch: 7,                  // the plate's centre within this many pixels of the hop: it bounces
+  grace: 0.3,                // beats after the bounce beat that the plate can still arrive and save it (about 0.16 s)
   winBeats: 4,               // every flame blinks together this long before the win line
-  // What comes off the shelf, and when: `at` is the beat it appears on the shelf, counted from EAT (beat 0).
-  // It is the same every game, like the old ones, so a second go is a better go. A latke is eaten 7 beats after it
-  // appears and bounces at +2, +4, +6; a sufganiyah is eaten at +14 and bounces at +4, +8, +12.
-  // Rules this list keeps (the tests should check them): two pieces never need different spots on the same beat,
-  // and two pieces are never in the same place, so nothing ever overtakes (a latke behind a sufganiyah would have
-  // to pass through it). The piece's place in the list picks the mouth: top, middle, bottom, and round again.
+  // The menu: `at` is the beat the piece goes up, counted from EAT (beat 0). The same every game, like the old
+  // handhelds, so a second go is a better go. The place in the list picks the mouth (nearest, middle, far, again).
+  // Rules the tests hold it to: never two bounces on one beat; every move from one bounce to the next can be made
+  // by a person who sets off 0.2 s late and stops a few pixels off, with time to spare; nothing overtakes, and no
+  // two pieces ever overlap. `spare: true` only goes up if something has hit the carpet.
   menu: [
-    // one at a time: learn the three bounces, then learn that the round one is slow
+    // one at a time: two latkes to learn the five bounces, then two sufganiyot to learn the round one is slow
     { at: 0, food: 'latke' },
-    { at: 8, food: 'latke' },
-    { at: 16, food: 'sufganiyah' },
-    { at: 31, food: 'latke' },
-    // four candles lit. Two in the air, nose to tail: left left, middle middle, right right
-    { at: 40, food: 'latke' },
-    { at: 41, food: 'latke' },
-    // a slow one out in front and a fast one chasing it: the plate goes left, middle, left, right, middle, right
-    { at: 50, food: 'sufganiyah' },
-    { at: 59, food: 'latke' },
-    // only if something hit the carpet: two more, nose to tail, so a drop or two can still be made up
-    { at: 68, food: 'latke' },
-    { at: 69, food: 'latke' },
+    { at: 10, food: 'latke' },
+    { at: 20, food: 'sufganiyah' },
+    { at: 36, food: 'sufganiyah' },
+    // four candles lit. Two in the air, three beats apart: the plate steps left and right a hop at a time
+    { at: 52, food: 'sufganiyah' },
+    { at: 55, food: 'sufganiyah' },
+    // three in the air, five beats apart: a bounce every beat, the plate swinging two and three hops each way
+    { at: 67, food: 'sufganiyah' },
+    { at: 72, food: 'sufganiyah' },
+    { at: 77, food: 'sufganiyah' },   // still in the air when a clean game is won; it makes up a drop
+    // only if two have hit the carpet
+    { at: 91, food: 'latke', spare: true },
   ],
-  // A clean game is won on beat 66: about 35 seconds from EAT, about 41 from the second poke.
+  // A clean game is won on beat 84 (S at 72 is eaten): 45 seconds from EAT, about 49 from the second poke.
+  // Three in the air is the most there can be: a fourth would need the plate to cross the room in one beat.
 
   // ---- the sound --------------------------------------------------------------------------------------------------
-  // A piezo buzzer: one square wave, one note at a time, nothing sustained. While the game is open the song keeps
-  // its place and its clock (the beat is still the beat), but all that is heard of it is the tune below. No bass,
-  // no drums, none of the layers. Leaving the game brings the song back as it was.
-  tune: { track: 'lead', wave: 'pulse50', up: 12, cut: 0.45, vol: 0.2 },   // SONG.base's lead, an octave up, each note cut to under half its length
+  // The Game Boy plays the walking tune on two pulse voices: the lead an octave up, the bass as it is. No drums, no
+  // layers. While the game is open the song keeps its place and its clock (the beat is still the beat); leaving the
+  // game brings the song back as it was.
+  tune: [
+    { track: 'lead', wave: 'pulse50', up: 12, cut: 0.5, vol: 0.18 },
+    { track: 'bass', wave: 'pulse25', up: 0, cut: 0.7, vol: 0.2 },
+  ],
   // One-shots, in the shape SONG.stingers uses: [midi, steps] at `bpm`, four steps to a beat. They play over the
   // tune and do not duck it (they are short and higher).
   beeps: {
-    tick: { bpm: 480, wave: 'pulse50', vol: 0.1, notes: [[96, 1]] },                          // every beat anything moves
-    move: { bpm: 480, wave: 'pulse50', vol: 0.12, notes: [[84, 1]] },                         // the plate changes spot
+    tick: { bpm: 480, wave: 'pulse50', vol: 0.1, notes: [[96, 1]] },                          // a piece goes up off the pan
     count: { bpm: 240, wave: 'pulse50', vol: 0.28, notes: [[81, 1]] },                        // 3, 2, 1
     eat: { bpm: 240, wave: 'pulse50', vol: 0.3, notes: [[93, 3]] },                           // EAT
     bounce: { bpm: 480, wave: 'pulse50', vol: 0.3, notes: [[88, 1], [93, 1]] },               // off the plate

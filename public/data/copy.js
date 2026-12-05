@@ -124,9 +124,10 @@ export const COPY = {
 
   // HUNGRY HUNGRY HANUKKAH, the hidden game behind the bullpen menorah (data/hanukkah.js). All approved by Jason, 1 Dec.
   // The title is his. The loot line is the usual COPY.chest with the loot name SUFGANIYAH.
+  // `how` approved by Jason, 4 Dec, for the Game Boy Color remake (it replaces "Tap where the plate goes.").
   hanukkah: {
     name: 'HUNGRY HUNGRY HANUKKAH',
-    how: 'Tap where the plate goes.',
+    how: 'Don\'t let the food drop!',
     count: ['3', '2', '1', 'EAT'],
     win: 'All eight lit. Nobody\'s hungry.',
     lose: 'Three on the carpet. The carpet\'s full.',

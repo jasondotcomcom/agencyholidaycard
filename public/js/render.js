@@ -94,7 +94,8 @@ export function presentView() {
 
 // ---- grid -> canvas cache ---------------------------------------------------------
 const cache = new Map();
-export function gridCanvas(key, rows) {
+// pal: which palette the characters are in (ART.PALETTE unless the art has its own, as ART.GBC does).
+export function gridCanvas(key, rows, pal = ART.PALETTE) {
   let cv = cache.get(key);
   if (cv) return cv;
   const h = rows.length, w = rows[0] ? rows[0].length : 0;
@@ -107,7 +108,7 @@ export function gridCanvas(key, rows) {
     const row = rows[y];
     for (let x = 0; x < w; x++) {
       const ch = row[x];
-      const col = ART.PALETTE[ch];
+      const col = pal[ch];
       if (!col) continue;
       const c = rgb[ch] || (rgb[ch] = hexRgb(col));
       const i = (y * w + x) * 4;
