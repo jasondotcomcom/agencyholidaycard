@@ -1,8 +1,8 @@
 // Run: node test/hanukkah.test.mjs
 // HUNGRY HUNGRY HANUKKAH's rules (public/js/logic-hanukkah.js) against the numbers in public/data/hanukkah.js.
 import {
-  createGame, advance, setSpot, needs, eatBeat, flightAt, schedule, spotForX, inPan,
-  play, perfectBot, missBot, idleBot, humanBot, inAir, mouthOf, HOPS,
+  createGame, advance, setSpot, trip, legBeats, flightAt, schedule, fairness, cleanWin, makeMenu, inPan, inAir,
+  flick, flickStart, play, perfectBot, missBot, idleBot, flickBot, mouthOf, SPOTS,
 } from '../public/js/logic-hanukkah.js';
 import { HHH } from '../public/data/hanukkah.js';
 import { COPY } from '../public/data/copy.js';
@@ -10,128 +10,124 @@ import * as ART from '../public/data/art.js';
 
 let pass = 0, fail = 0;
 const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL', msg); } };
-const H = HHH, BD = 60 / 112;
-const live = (g) => g.pieces.filter((p) => !p.gone).length;
+const H = HHH, BD = 60 / 112, SEEDS = 200;
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-// ---- the trip ----
+// ---- a trip ----
 {
-  ok(H.hops.join(',') === '48,64,80,96,112' && HOPS === 5, 'five hops, 48 to 112');
-  const L = { at: 0, food: 'latke' }, S = { at: 0, food: 'sufganiyah' };
-  ok(eatBeat(H, L) === 6 && eatBeat(H, S) === 12, 'a latke is 6 beats pan to mouth, a sufganiyah 12');
-  ok(needs(H, L).map((n) => n.beat).join(',') === '1,2,3,4,5' && needs(H, S).map((n) => n.beat).join(',') === '2,4,6,8,10', 'every bounce is on a beat');
-  const top = (m) => { let y = 999; for (let b = 0; b < eatBeat(H, m); b += 1 / 32) y = Math.min(y, flightAt(H, m, 0, b).y); return y; };
-  ok(top(S) < top(L) - 20, `the sufganiyah flies high (${top(S).toFixed(0)}), the latke low (${top(L).toFixed(0)})`);
-  const f0 = flightAt(H, L, 0, 0), f1 = flightAt(H, L, 0, 1), f6 = flightAt(H, L, 0, 5.999);
-  ok(f0.x === H.launch.x && f0.y === H.launch.y, 'it goes up off the pan');
-  ok(f1.x === H.hops[0] && f1.y === H.hopY, 'on its first beat it is on the first hop');
-  ok(Math.abs(f6.x - H.mouths[0].x) < 0.1 && Math.abs(f6.y - H.mouths[0].y) < 0.1, 'and it ends at the mouth');
-  ok(flightAt(H, L, 0, -0.1) === null && flightAt(H, L, 0, 6) === null, 'not there before it goes up or after it is eaten');
+  const L = trip(H, 'latke', [0, 2, 4], 10);
+  ok(same(L.lands.map((l) => l.beat), [11, 13, 15]) && L.eat === 16, 'a latke skipping 1-3-5: a beat to the first spot, two beats for each two-spot skip, one to the mouth');
+  const S = trip(H, 'sufganiyah', [1, 2, 1, 3, 4], 0);
+  ok(same(S.lands.map((l) => l.beat), [2, 4, 6, 8, 10]) && S.eat === 12, 'a sufganiyah wandering 2-3-2-4-5: two beats a hop, back or skipping');
+  ok(H.routes.latke.every((r) => r.every((s, k) => k === 0 || Math.abs(s - r[k - 1]) >= 1)) && legBeats(H, 'latke', 1, 4) === 3, 'a longer latke skip takes longer');
+  const top = (food, route) => { const m = { food, route, at: 0, ...trip(H, food, route, 0) }; let y = 999; for (let b = 0; b < m.eat; b += 1 / 32) y = Math.min(y, flightAt(H, m, 0, b).y); return y; };
+  ok(top('sufganiyah', [0, 1, 2, 3, 4]) < top('latke', [0, 2, 4]) - 15, 'the sufganiyah flies high, the latke low');
+  const m = { food: 'latke', route: [1, 3], at: 0, ...trip(H, 'latke', [1, 3], 0) };
+  ok(flightAt(H, m, 0, 0).x === H.launch.x && flightAt(H, m, 0, 1).x === H.hops[1] && flightAt(H, m, 0, 1).y === H.hopY, 'off the pan, then on its first spot on its beat');
+  ok(flightAt(H, m, 0, 1.5).to === 3 && flightAt(H, m, 0, 3.5).to === 'mouth', 'it knows the spot it is coming down to');
+  ok(flightAt(H, m, 0, -0.1) === null && flightAt(H, m, 0, m.eat) === null, 'not there before it goes up or after it is eaten');
+  for (const food of ['latke', 'sufganiyah']) ok(H.routes[food].every((r) => r.length >= 2 && r.length <= 5 && r[0] <= 2 && r[r.length - 1] >= 2 && r.every((x) => x >= 0 && x < SPOTS)), `every ${food} route starts on spot 1 to 3 and ends on 3 to 5`);
+  ok(H.routes.sufganiyah.some((r) => r.some((x, k) => k > 0 && x < r[k - 1])), 'some sufganiyot bounce back a spot');
+  ok(H.routes.latke.every((r) => r.some((x, k) => k > 0 && x - r[k - 1] >= 2)), 'every latke skips');
 }
 
-// ---- an easy start ----
+// ---- the flick ----
 {
-  ok(H.startSpot === 0, 'the leader starts under the first hop');
-  ok(H.menu[0].at >= H.panBeats && inPan(H, 0) === 0, `the first piece is frying in the pan at EAT and goes up on beat ${H.menu[0].at}`);
-  const g = play(H, idleBot);
-  ok(g.bounces.some((x) => x.i === 0 && x.hop === 0), "never moving, the first piece still bounces at the first hop: where the leader began never drops it");
-  const first = H.menu.find((m) => !m.spare);
-  ok(H.menu.slice(1).every((m) => m.at >= eatBeat(H, first)), 'the first piece makes its whole trip alone');
+  const T = H.flick, go = (xs) => { const F = flickStart(xs[0]); const out = []; for (const x of xs.slice(1)) out.push(...flick(F, x, T)); return out; };
+  ok(same(go([100, 110, 100 + T.first - 1]), []), 'a small wobble moves nothing');
+  ok(same(go([100, 100 + T.first]), [1]) && same(go([100, 100 - T.first]), [-1]), 'one step right or left as soon as the finger has gone the threshold');
+  ok(same(go([100, 100 + T.first + T.next - 1]), [1]) && same(go([100, 100 + T.first + T.next]), [1, 1]), 'each further stretch without lifting is another step');
+  const long = go([20, 60, 120, 180, 240, 300, 360]);
+  ok(long.length >= 4 && long.every((d) => d === 1), `one long swipe crosses the room (${long.length} steps)`);
+  ok(same(go([100, 100 + T.first, 100 + T.first + 10, 100 + 10 - 1]), [1, -1]), 'turning back steps back once it has come the threshold from the turn');
+  ok(same(go([100, 140, 100, 100 + T.first - 2]), [1, -1]), 'and a wobble smaller than the threshold after that does not step again');
+  const g = createGame(H, makeMenu(H, 1));
+  setSpot(g, 9); ok(g.spot === SPOTS - 1, 'at the ends it just stops'); setSpot(g, -4); ok(g.spot === 0, 'at both ends');
 }
 
-// ---- the menu keeps its own rules ----
+// ---- the menu: new every game, always fair ----
+const menus = [];
 {
-  const all = schedule(H, true);
-  let twice = 0;
-  for (let k = 1; k < all.length; k++) if (all[k].beat === all[k - 1].beat) twice++;
-  ok(twice === 0, 'never two bounces on the same beat (spares included)');
-  ok(H.menu.every((m, i) => i === 0 || m.at > H.menu[i - 1].at), 'the menu is in order');
-  ok(H.menu.every((m) => H.step[m.food]), 'every food on the menu has a step');
-  ok(H.menu.filter((m) => !m.spare).length >= H.need + 1, 'enough food to win, and to make up a drop, without a spare');
-  ok(H.menu.length >= H.need + H.drops - 1, 'enough food to win with two on the carpet');
-  ok(H.menu.slice(4).filter((m) => !m.spare).some((m) => m.food === 'latke') && H.menu.slice(4).some((m) => m.food === 'sufganiyah'), 'latkes and sufganiyot both after the first four');
-  ok(H.grace > 0 && H.grace < 1, 'grace is under a beat');
-  let over = 0, lap = 0, closest = 99;
-  for (let b = 0; b < 140; b += 1 / 16) {
-    const f = H.menu.map((m, i) => ({ m, f: flightAt(H, m, i, b) })).filter((q) => q.f);
-    for (let a = 0; a < f.length; a++) for (let c = a + 1; c < f.length; c++) {
-      const A = f[a], C = f[c];
-      if ((b - C.m.at) / eatBeat(H, { ...C.m, at: 0 }) >= (b - A.m.at) / eatBeat(H, { ...A.m, at: 0 })) over++;
-      const dx = Math.abs(A.f.x - C.f.x), dy = Math.abs(A.f.y - C.f.y);
-      if (dx < 8 && dy < 8) lap++;
-      closest = Math.min(closest, Math.max(dx, dy));
-    }
+  const t0 = Date.now();
+  for (let seed = 1; seed <= SEEDS; seed++) menus.push(makeMenu(H, seed));
+  const ms = (Date.now() - t0) / SEEDS;
+  ok(menus.every(Boolean), `every seed makes a menu (${SEEDS} seeds)`);
+  ok(ms < 150, `quickly (${ms.toFixed(0)} ms a menu)`);
+  ok(same(makeMenu(H, 7), menus[6]), 'the same seed makes the same menu');
+  ok(new Set(menus.map((m) => JSON.stringify(m.map((q) => [q.at, q.food, q.route])))).size > SEEDS * 0.95, 'different seeds make different games');
+  const unfair = menus.map((m, k) => [k + 1, fairness(H, m)]).filter(([, b]) => b.length);
+  ok(unfair.length === 0, 'every menu is fair: never two landings on a beat, every move flickable in time, no overlaps, no mouth twice in a beat ' + JSON.stringify(unfair.slice(0, 2)));
+  const routeOk = (q) => H.routes[q.food].some((r) => same(r, q.route)) || same(q.route, H.gen.first.route);
+  ok(menus.every((m) => m.every(routeOk)), 'every route is one of the designer\'s');
+  ok(menus.every((m) => m[0].food === H.gen.first.food && same(m[0].route, H.gen.first.route) && m[0].at === H.gen.first.at), 'the first piece is the teaching trip: every spot in order');
+  ok(menus.every((m) => m[1].food === H.gen.second.food && H.gen.second.routes.some((r) => same(r, m[1].route))), 'the second is a gentle skipping latke');
+  ok(menus.every((m) => m[1].at >= m[0].eat && m[2].at >= m[1].eat), 'the first two each travel alone');
+  ok(menus.every((m) => inPan(H, m, 0) === 0 && m[0].route[0] === H.startSpot), 'the first is frying in the pan at EAT and lands first where the leader starts');
+  const wins = menus.map((m) => cleanWin(H, m));
+  ok(wins.every((w) => w * BD >= 45 && w * BD <= 55.5), `a clean win is 45 to 55 seconds from EAT (${(Math.min(...wins) * BD).toFixed(1)} to ${(Math.max(...wins) * BD).toFixed(1)} s)`);
+  ok(menus.every((m) => m.filter((q) => q.spare).length === H.gen.spares && m.filter((q) => !q.spare).length === H.gen.pieces), 'every menu has its pieces and its spares');
+  const late = menus.every((m) => { const w = cleanWin(H, m); for (let b = 0; b < w; b += 0.25) if (m.filter((q) => !q.spare && b >= q.at && b < q.eat).length >= 2) return true; return false; });
+  ok(late, 'every game is busy late on: two in the air at once');
+  const kinds = new Set(menus.flatMap((m) => m.slice(2).map((q) => q.food + q.route.join(''))));
+  ok(kinds.size > 12, `routes vary from game to game (${kinds.size} kinds after the first two)`);
+  ok(menus.some((m) => m.slice(2).some((q) => q.route.some((x, k) => k > 0 && x < q.route[k - 1]))), 'some games have a sufganiyah bouncing back');
+}
+
+// ---- playing ----
+{
+  let clean = 0, spare = 0, idleFirst = 0, idleOver = 0, oneDrop = 0;
+  menus.slice(0, 60).forEach((m) => {
+    const g = play(H, m, perfectBot);
+    if (g.result === 'win' && g.misses === 0 && !g.pieces.some((p) => m[p.i].spare)) clean++;
+    const gi = play(H, m, idleBot);
+    if (gi.bounces.some((x) => x.i === 0)) idleFirst++;
+    if (gi.result === 'over' && gi.misses === 3) idleOver++;
+    const g1 = play(H, m, missBot([3]));
+    if (g1.result === 'win' && g1.misses === 1) oneDrop++;
+    const g2 = play(H, m, missBot([6, 7]));
+    if (g2.result === 'win' && g2.pieces.some((p) => m[p.i].spare)) spare++;
+  });
+  ok(clean === 60, `perfect play wins clean with no spare (${clean}/60)`);
+  ok(idleFirst === 60 && idleOver === 60, `never moving: the first piece still bounces where the leader began, then three on the carpet (${idleFirst}, ${idleOver}/60)`);
+  ok(oneDrop === 60, `one drop is made up and still wins (${oneDrop}/60)`);
+  ok(spare > 0, `two drops late on bring a spare out (${spare}/60)`);
+  const g = play(H, menus[0], idleBot);
+  ok(g.drops.every((d) => d.spot === menus[0][d.i].route[g.bounces.filter((x) => x.i === d.i).length]), 'a drop says which spot it fell at');
+}
+
+// ---- people who flick ----
+const rates = {};
+{
+  for (const react of [0.25, 0.35, 0.45, 0.55, 0.7]) {
+    let w = 0;
+    menus.forEach((m, k) => { if (play(H, m, flickBot({ react, step: 0.14, seed: k + 1 })).result === 'win') w++; });
+    rates[react] = w / SEEDS;
   }
-  ok(over === 0, 'nothing overtakes');
-  ok(lap === 0, `no two pieces in the air ever overlap (closest ${closest.toFixed(0)} px apart)`);
-  const eats = H.menu.map((m, i) => eatBeat(H, m) + ':' + mouthOf(i));
-  ok(new Set(eats).size === eats.length, 'no two pieces reach the same mouth on the same beat');
+  console.log('flick players, wins over', SEEDS, 'games:', JSON.stringify(rates));
+  ok(rates[0.25] >= 0.9, `reacting in 0.25 s and flicking every 0.14 s nearly always wins (${rates[0.25]})`);
+  ok(rates[0.45] >= 0.25 && rates[0.45] <= 0.75, `0.45 s: wins some, loses some (${rates[0.45]})`);
+  ok(rates[0.7] <= 0.2, `0.7 s: usually loses (${rates[0.7]})`);
 }
 
-// ---- a clean game ----
+// ---- timing at a landing ----
 {
-  const g = play(H, perfectBot);
-  ok(g.result === 'win' && g.lit === 8 && g.misses === 0, 'perfect play wins with nothing on the carpet');
-  const secs = g.resultBeat * BD;
-  ok(secs >= 45 && secs <= 55, `a clean win is 45 to 55 seconds from EAT (${secs.toFixed(1)} s, beat ${g.resultBeat})`);
-  ok(g.eaten.map((e) => e.mouth).join('') === '01201201', 'the three take turns: ' + g.eaten.map((e) => e.mouth).join(''));
-  ok(!g.pieces.some((p) => H.menu[p.i].spare), 'no spare comes out in a clean game');
-  const most = {};
-  const g2 = createGame(H);
-  for (let b = 0; b < 150 && !g2.result; b += 1 / 8) { advance(g2, b); const s = perfectBot(g2); if (s !== null) setSpot(g2, s, b); most[g2.lit] = Math.max(most[g2.lit] || 0, live(g2)); }
-  ok([0, 1, 2, 3].every((n) => most[n] === 1), 'one at a time until four candles are lit: ' + JSON.stringify(most));
-  ok(Math.max(...Object.values(most)) === 3 && most[4] === 3, 'then two and three in the air');
-}
-
-// ---- people ----
-{
-  const rate = (o, N = 30) => { let w = 0; for (let s = 1; s <= N; s++) if (play(H, humanBot({ ...o, seed: s })).result === 'win') w++; return w / N; };
-  const quick = rate({ react: 0.25 }), mid = rate({ react: 0.5 }), slow = rate({ react: 0.6 });
-  ok(quick === 1, `a player who reacts in a quarter of a second always wins (${quick})`);
-  ok(mid > 0 && mid < 0.7, `one who reacts in half a second sometimes wins (${mid})`);
-  ok(slow === 0, `one who reacts in 0.6 s loses (${slow})`);
-}
-
-// ---- drops ----
-{
-  const g = play(H, idleBot);
-  ok(g.result === 'over' && g.misses === 3, 'never moving: three on the carpet, over');
-  ok(g.drops.every((d) => d.hop === 1) && g.drops.map((d) => d.n).join(',') === '0,1,2', 'never moving: each falls at the second hop, and each knows it is another one there');
-  const g1 = play(H, missBot([2]));
-  ok(g1.result === 'win' && g1.misses === 1 && !g1.pieces.some((p) => H.menu[p.i].spare), 'one drop: still a win, no spare');
-  const g2 = play(H, missBot([0, 1]));
-  ok(g2.result === 'win' && g2.misses === 2, 'two drops: still a win');
-  const g2b = play(H, missBot([6, 7]));
-  ok(g2b.result === 'win' && g2b.misses === 2 && g2b.pieces.some((p) => H.menu[p.i].spare), 'two drops late on: the spare comes out, and it is still a win');
-  const g3 = play(H, missBot([0, 3, 6]));
-  ok(g3.result === 'over' && g3.misses === 3, 'three drops: over');
-}
-
-// ---- timing at a bounce, and the spots ----
-{
-  const first = H.menu[0], t = first.at + 2;   // the first piece needs hop 1 here
-  const g = createGame(H);
-  advance(g, t - 0.5); setSpot(g, 1, t - 0.5); advance(g, t);
+  const m = menus[0], second = m[0].lands[1];   // the teaching trip's second landing (spot 1)
+  const g = createGame(H, m);
+  advance(g, second.beat - 0.5); setSpot(g, second.spot, second.beat - 0.5); advance(g, second.beat);
   ok(g.bounces.filter((x) => x.i === 0).length === 2 && g.bounces[1].late === 0, 'already there: it bounces on the beat');
-  const g2 = createGame(H);
-  advance(g2, t + H.grace * 0.8);
-  ok(g2.misses === 0 && g2.pieces[0].due === t, 'inside the grace it is still waiting');
-  const ev = setSpot(g2, 1, t + H.grace * 0.8);
-  ok(ev.some((e) => e.kind === 'move') && ev.some((e) => e.kind === 'bounce'), 'a move is instant: getting there inside the grace saves it');
-  const g3 = createGame(H);
-  advance(g3, t + H.grace + 0.01);
-  ok(g3.misses === 1 && g3.drops[0].hop === 1, 'past the grace it is on the carpet');
-  const g4 = createGame(H);
-  advance(g4, t - 0.5); setSpot(g4, 2, t - 0.5); advance(g4, t + 1);
-  ok(g4.misses === 1, 'the next spot over is a miss: a catch is yes or no');
-  const g5 = createGame(H);
-  ok(setSpot(g5, 0).length === 0, 'picking the spot you are on does nothing');
-  setSpot(g5, 9); ok(g5.spot === 4, 'spots are clamped to the five'); setSpot(g5, -3); ok(g5.spot === 0, 'at both ends');
-  const W = H.screen.w;
-  ok([0, 1, 2, 3, 4].every((i) => spotForX(H, (i + 0.5) * W / 5) === i), 'five equal columns across the screen');
-  ok(spotForX(H, -40) === 0 && spotForX(H, W + 40) === 4, 'the outer two run on to the page edges');
-  const g6 = createGame(H);
-  advance(g6, 0.5);
-  ok(inAir(g6, 0.5).length === 0 && inPan(H, 0.5) === 0, 'half a beat in, the first latke is still in the pan');
+  const g2 = createGame(H, m);
+  advance(g2, second.beat + H.grace * 0.8);
+  ok(g2.misses === 0, 'inside the grace it is still waiting');
+  const ev = setSpot(g2, second.spot, second.beat + H.grace * 0.8);
+  ok(ev.some((e) => e.kind === 'bounce'), 'a move is instant: getting there inside the grace saves it');
+  const g3 = createGame(H, m);
+  advance(g3, second.beat + H.grace + 0.01);
+  ok(g3.misses === 1 && g3.drops[0].spot === second.spot, 'past the grace it is on the carpet');
+  const g5 = createGame(H, m);
+  ok(setSpot(g5, H.startSpot).length === 0, 'moving to the spot you are on does nothing');
+  advance(g5, 0.5);
+  ok(inAir(g5, 0.5).length === 0 && inPan(H, m, 0.5) === 0, 'half a beat in, the first piece is still in the pan');
+  ok(mouthOf(4) === 1, 'the three take turns');
 }
 
 // ---- the data the scene draws ----
@@ -139,10 +135,11 @@ const live = (g) => g.pieces.filter((p) => !p.gone).length;
   const G = ART.GBC;
   const grid = (r) => Array.isArray(r) && r.length && r.every((row) => typeof row === 'string' && row.length === r[0].length);
   const inPal = (r) => r.every((row) => [...row].every((ch) => ch in G.pal));
-  for (const k of ['room', 'table', 'latke', 'sufganiyah', 'latkeBite', 'sufganiyahBite', 'plate']) ok(grid(G[k]) && inPal(G[k]), 'ART.GBC.' + k + ' is a grid in its own palette');
+  for (const k of ['room', 'table', 'latke', 'sufganiyah', 'latkeBite', 'sufganiyahBite', 'plate', 'ringLit']) ok(grid(G[k]) && inPal(G[k]), 'ART.GBC.' + k + ' is a grid in its own palette');
   ok(G.room.length === H.screen.h && G.room[0].length === H.screen.w, 'the room is the whole 160 x 144 screen');
   ok(G.latke[0].length === 8 && G.sufganiyah[0].length === 8, 'the food is 8 pixels across');
-  ok(G.room[140][H.hops[2] - 6] === 'M' && G.room[139][H.hops[2]] === 'M', 'a ring on the carpet under each hop');
+  ok(G.room[140][H.hops[2] - 6] === 'M' && G.room[139][H.hops[2]] === 'M', 'a ring on the carpet under each spot');
+  ok(G.ringLit.length === 3 && G.ringLit[1][0] === 'w', 'and a lit ring');
   for (const k of ['flame', 'burner', 'steam', 'shadows']) ok(G[k].every((r) => grid(r) && inPal(r)), 'ART.GBC.' + k + ' frames are grids');
   for (const k of ['rest', 'flip']) ok(grid(G.pan[k]) && inPal(G.pan[k]), 'ART.GBC.pan.' + k);
   for (const k of ['latke', 'sufganiyah']) ok(grid(G.splat[k]) && inPal(G.splat[k]), 'ART.GBC.splat.' + k);
@@ -158,7 +155,7 @@ const live = (g) => g.pieces.filter((p) => !p.gone).length;
   ok(Object.keys(c).sort().join(',') === 'count,how,lose,name,win', 'no other words');
   for (const b of ['tick', 'count', 'eat', 'bounce', 'splat', 'candle', 'win', 'over']) ok(H.beeps[b] && H.beeps[b].notes.length, 'beep ' + b);
   ok(H.beeps.candleSteps.length === 8, 'a step for every candle');
-  ok(Math.max(H.buttons.h, H.buttons.minH) >= 56, 'the plate buttons are at least 56 px tall');
+  ok(H.markers.h > 0 && H.flick.first > 0 && H.flick.next >= H.flick.first, 'the markers and the flick');
   ok(H.dashSecs > 0 && H.dashSecs < 0.1, 'the dash is well under a tenth of a second');
   ok(Array.isArray(H.tune) && H.tune.map((v) => v.track).join(',') === 'lead,bass', 'the tune is the lead and the bass');
 }

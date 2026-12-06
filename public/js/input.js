@@ -79,6 +79,8 @@ export const input = {
       if (!p.dragging && performance.now() - p.t0 < TAP_MS) this.call('onTap', p.start, audio.tapTime());
       this.call('onUp', p.last, audio.tapTime(), p.start);
     };
+    // Nothing the finger does on the game may scroll, bounce or zoom the page (touch-action: none in the CSS too).
+    canvas.addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
     canvas.addEventListener('pointerup', up);
     canvas.addEventListener('pointercancel', up);
 

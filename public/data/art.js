@@ -1886,7 +1886,8 @@ export const PICS = {
 //   burner        the gas under the pan, two frames. steam: three frames over the pan
 //   latke, sufganiyah        8 pixels across; x centre, y bottom is where the food is
 //   latkeBite, sufganiyahBite what is left at a teammate's mouth for a beat (they face left: the right side is gone)
-//   plate         on the leader's head
+//   plate         on the leader's head (and the five markers under the screen)
+//   ringLit       a ring lit up, while a piece is about to land in it
 //   splat         where a piece hit the carpet, one per food. It stays there: the carpet is the miss count
 //   shadows       the shadow under a piece in the air, biggest (on the floor) to smallest (highest)
 // ===================================================================================
@@ -1985,6 +1986,9 @@ export const GBC = {
   latkeBite: ['..eeee..', '.eayae..', 'eayae...', 'eaaoe.e.', '.eoaae..', '..eee...'],
   sufganiyahBite: ['..eeee..', '.ewwwe..', 'ewwre...', 'euwwe.e.', 'euuuue..', 'ezuuuze.', '.ezzzze.', '..eeee..'],
   plate: ['kwwwwwwwwwwwwwwk', 'kwwbbbbbbbbbbwwk', 'kkkkkkkkkkkkkkkk'],
+  // a ring on the carpet lit up: drawn over the room's ring (centred on the spot, top at HHH.shadow.y) while a piece
+  // is coming down to it
+  ringLit: ['..wwwwwwww..', 'ww........ww', '..wwwwwwww..'],
   splat: {
     latke: ['...eeeee....', '.eeaayaaee..', 'eaayaoaaaoe.', '.eooaaooee.a', 'a.eeee.e....'],
     sufganiyah: ['..r.eeee..r.', '.eeuwwwuee..', 'euuwrrrwuue.', '.ezuurruzze.', 'r..eeee.e..r'],

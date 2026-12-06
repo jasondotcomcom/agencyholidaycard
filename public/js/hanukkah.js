@@ -1,8 +1,8 @@
 // HUNGRY HUNGRY HANUKKAH: the hidden game behind the bullpen menorah (public/data/hanukkah.js, words in COPY.hanukkah).
-// The room becomes a Game Boy Color screen. The name, the count on the beat, then the plate goes to one of five set
-// places: five big plate buttons under the screen (a touch anywhere in a button's column picks it, sliding across
-// keeps picking; keys 1 to 5, left / right). The rules are in logic-hanukkah.js; this scene turns the song's beat
-// into game beats, feeds it the finger, and draws.
+// The room becomes a Game Boy Color screen. The name, the count on the beat, then the plate goes between five set
+// places by FLICKS: anywhere on the page, each swipe left or right moves it a spot (a long swipe, several). Keys 1 to
+// 5, left / right. Each game has its own menu of routes (makeMenu, from a seed; ?seed=N replays one). The rules are
+// in logic-hanukkah.js; this scene turns the song's beat into game beats, feeds it the flicks, and draws.
 // Contract: new HanukkahScene(game, after). after(how) runs when it's over: 'win' | 'over'.
 import { COPY } from '../data/copy.js';
 import { HHH } from '../data/hanukkah.js';
@@ -27,7 +27,12 @@ export class HanukkahScene {
     const party = game.state.party || [];
     this.leader = party[0] || ART.JOBS[0];
     this.hungry = [1, 2, 3].map((i) => party[i] || ART.JOBS.filter((j) => !party.includes(j))[i - 1] || ART.JOBS[i]);
-    this.g = R.createGame(H);
+    // A new menu every game. ?seed=N on the address replays one.
+    const q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('seed') : null;
+    this.seed = q !== null && /^\d+$/.test(q) ? Number(q) : Math.floor(Math.random() * 1e9) + 1;
+    this.menu = R.makeMenu(H, this.seed) || R.makeMenu(H, 1);
+    this.g = R.createGame(H, this.menu);
+    this.swipe = null;
     this.phase = 'name';
     this.log = [];
     this.fx = { flipAt: -9, dipAt: -9, bites: [], hopAt: [-9, -9, -9], falls: [], lastEatAt: -9, caught: [-9, -9, -9, -9, -9] };
@@ -146,7 +151,7 @@ export class HanukkahScene {
       this.log.push({ ...e, t: now });
       switch (e.kind) {
         case 'launch': audio.beep(H.beeps.tick); this.fx.flipAt = now; break;
-        case 'bounce': audio.beep(H.beeps.bounce); this.fx.dipAt = now; this.fx.caught[e.hop] = now; break;
+        case 'bounce': audio.beep(H.beeps.bounce); this.fx.dipAt = now; this.fx.caught[e.spot] = now; break;
         case 'move': {
           // the leader dashes over; the rules already have the plate there
           const from = this.leaderX(now);
@@ -169,17 +174,18 @@ export class HanukkahScene {
 
   // ---- input ------------------------------------------------------------------------------
   playing() { return this.phase === 'play' || this.phase === 'count'; }
-  // A finger anywhere, from the top of the screen to the bottom of the phone: its column picks the spot.
-  spotAt(p) {
-    const S = screen.L;
-    return R.spotForX(H, (p.x - S.viewX) / S.S - H.screen.x);
-  }
+  // A flick, anywhere on the page: each swipe sideways moves the plate one spot as it goes (never on release), a long
+  // swipe several, turning back steps back. Where the finger starts doesn't matter; a tap does nothing.
   pick(s) {
-    if (!this.playing()) return;
+    if (!this.playing() && this.phase !== 'name') return;   // the plate can be tried out while the name is up
     this.handle(R.setSpot(this.g, s, this.eatAt !== undefined ? Math.max(this.g.beat, this.beatNow()) : this.g.beat));
   }
-  onDown(p) { if (screen.L) this.pick(this.spotAt(p)); }
-  onMove(p) { if (screen.L) this.pick(this.spotAt(p)); }
+  onDown(p) { this.swipe = R.flickStart(p.x); }
+  onMove(p) {
+    if (!this.swipe) return;
+    for (const d of R.flick(this.swipe, p.x, H.flick)) { this.log.push({ flick: d, t: audio.now() }); this.pick(this.g.spot + d); }
+  }
+  onUp() { this.swipe = null; }
   advance() {
     const dl = this.game.dialogue;
     if (!dl.active) return false;
@@ -240,8 +246,8 @@ export class HanukkahScene {
       this.put(G.pan.rest, 'pan', H.pan.x, H.pan.y);
       // the next piece frying in the pan (the first one is in it from the name on), jumping a pixel in the oil
       const before = this.phase === 'name' || this.phase === 'count';
-      const fry = before ? 0 : (this.phase === 'play' ? R.inPan(H, b) : -1);
-      if (fry >= 0) this.food(H.menu[fry].food, H.launch.x, H.launch.y + 1 - (still ? 0 : Math.floor(beats * 4) % 2));
+      const fry = before ? 0 : (this.phase === 'play' ? R.inPan(H, this.menu, b) : -1);
+      if (fry >= 0) this.food(this.menu[fry].food, H.launch.x, H.launch.y + 1 - (still ? 0 : Math.floor(beats * 4) % 2));
     }
     // the hungry three behind the table; whoever just ate hops, with what's left of it at their mouth
     H.team.forEach((t, i) => {
@@ -258,25 +264,33 @@ export class HanukkahScene {
       const k = fall ? (at - fall.at) / (bd * H.splat.fallBeats) : 1;
       const [ox, oy] = H.splat.offsets[Math.min(d.n, H.splat.offsets.length - 1)];
       const rows = G.splat[d.food];
-      if (k >= 1 || still) this.put(rows, 'splat' + d.food, H.hops[d.hop] + ox - Math.floor(rows[0].length / 2), H.splat.y + oy);
-      else falling.push({ food: d.food, x: H.hops[d.hop] + ox, y: H.hopY + 3 + (H.splat.y + oy + 4 - H.hopY - 3) * k * k });
+      if (k >= 1 || still) this.put(rows, 'splat' + d.food, H.hops[d.spot] + ox - Math.floor(rows[0].length / 2), H.splat.y + oy);
+      else falling.push({ food: d.food, x: H.hops[d.spot] + ox, y: H.hopY + 3 + (H.splat.y + oy + 4 - H.hopY - 3) * k * k });
     }
     // what's in the air, and its shadow on the carpet (bigger nearer the floor)
     const air = [];
     if (this.phase === 'play' || this.result === 'over') {
-      for (const p of R.inAir(g, b)) air.push({ food: p.food, x: p.x, y: p.due ? H.hopY + Math.min(3, (p.wait / H.grace) * 3) : p.y, mark: p.hop < R.HOPS ? H.hops[p.hop] : null });
+      for (const p of R.inAir(g, b)) air.push({ food: p.food, x: p.x, y: p.due ? H.hopY + Math.min(3, (p.wait / H.grace) * 3) : p.y, mark: p.to === 'mouth' ? null : p.to, land: p.land });
     } else if (won) {
       // the ones still in the air when the eighth candle lit fly on into their mouths
-      for (const p of g.pieces) if (!p.gone) { const f = R.flightAt(H, H.menu[p.i], p.i, b); if (f) air.push({ food: p.food, x: f.x, y: f.y, mark: f.seg < R.HOPS ? H.hops[f.seg] : null }); }
+      for (const p of g.pieces) if (!p.gone) { const f = R.flightAt(H, this.menu[p.i], p.i, b); if (f) air.push({ food: p.food, x: f.x, y: f.y, mark: f.to === 'mouth' ? null : f.to, land: f.t1 }); }
     }
     air.push(...falling);
+    // the ring each piece is coming down to blinks as the landing nears, and is lit for the last moment
+    for (const p of air) {
+      if (p.mark === null || p.mark === undefined || p.land === undefined) continue;
+      const left = p.land - b, Rg = H.ring;
+      if (left > Rg.soonBeats || left < -H.grace) continue;
+      if (left > Rg.litBeats && !still && Math.floor(left * 8) % 2 === 1) continue;
+      this.put(G.ringLit, 'ringlit', H.hops[p.mark] - G.ringLit[0].length / 2, H.shadow.y);
+    }
     const S = H.shadow;
     for (const p of air) {
       const h = S.y - p.y, n = G.shadows.length;
       const k = Math.max(0, Math.min(n - 1, Math.round(((h - S.low) / (S.high - S.low)) * (n - 1))));
       const rows = G.shadows[k];
       // on the ring it is coming down to (on its way to a mouth: under it)
-      const sx = p.mark !== null && p.mark !== undefined ? p.mark : p.x;
+      const sx = p.mark !== null && p.mark !== undefined ? H.hops[p.mark] : p.x;
       this.put(rows, 'shadow' + k, Math.round(sx) - Math.floor(rows[0].length / 2), S.y);
     }
     // the leader, running, with the plate on their head (it dips a pixel when something bounces)
@@ -305,14 +319,14 @@ export class HanukkahScene {
     presentView();
     const g = this.game, pad = 8, X = S.panelX + pad, W = S.panelW - pad * 2, P0 = S.panelY, PH = S.panelH;
     const at = audio.now();
-    this.panel = { name: null, how: null, count: null, buttons: null, dialogue: null };
+    this.panel = { name: null, how: null, count: null, markers: null, dialogue: null };
     if (g.dialogue.active) {
       const topY = P0 + pad;
       const h = g.dialogue.draw(ctx, X, topY, W, Math.min(190, PH - 16), now);
       this.panel.dialogue = { x: X, y: topY, w: W, h };
       return;
     }
-    const below = this.drawButtons(ctx, at);
+    const below = this.drawMarkers(ctx, at);
     const c = COPY.hanukkah;
     // EAT is beat 0: it stays up through the first beat of play
     const eatUp = this.phase === 'play' && this.eatAt !== undefined && at < this.eatAt + this.bd();
@@ -345,31 +359,28 @@ export class HanukkahScene {
       }
     }
   }
-  // The five set places, right under the screen: one big plate button per hop, the width of the screen between
-  // them. The one in use is lit; one flashes white when its hop is caught. No words. Returns the y under them.
-  drawButtons(ctx, at) {
-    const S = screen.L, Bt = H.buttons, sc = H.screen;
-    const top = S.panelY + Bt.gap, h = Math.max(Bt.minH, Bt.h);
-    const colW = (sc.w / R.HOPS) * S.S, x0 = S.viewX + sc.x * S.S;
+  // The five set places, a quiet row right under the screen: a small plate for each, the one in use lit, one flashing
+  // when its spot catches. Display only (the flick works anywhere). No words. Returns the y under them.
+  drawMarkers(ctx, at) {
+    const S = screen.L, Mk = H.markers, sc = H.screen;
+    const top = S.panelY + Mk.gap, h = Mk.h;
+    const colW = (sc.w / R.SPOTS) * S.S, x0 = S.viewX + sc.x * S.S;
     const plate = gridCanvas('gbc:plate', G.plate, G.pal);
-    const k = Math.max(1, Math.floor((colW - 20) / G.plate[0].length));
+    const k = Math.max(1, Math.floor(Math.min((colW - 24) / G.plate[0].length, (h - 6) / G.plate.length)));
     const out = [];
-    for (let i = 0; i < R.HOPS; i++) {
-      const x = Math.round(x0 + i * colW + 3), w = Math.round(colW - 6);
-      const lit = i === this.g.spot;
-      const flash = !reducedMotion() && at - this.fx.caught[i] < this.bd() * Bt.flashBeats;
-      ctx.fillStyle = flash ? '#f8f8f8' : lit ? '#3a4a8a' : '#24223a';
-      ctx.fillRect(x, top, w, h);
-      ctx.fillStyle = lit ? C.yellow : '#4a4866';
-      ctx.fillRect(x, top, w, 3); ctx.fillRect(x, top + h - 3, w, 3); ctx.fillRect(x, top, 3, h); ctx.fillRect(x + w - 3, top, 3, h);
-      ctx.imageSmoothingEnabled = false;
-      ctx.save(); if (!lit && !flash) ctx.globalAlpha = 0.45;
-      const pw = G.plate[0].length * k, ph = G.plate.length * k;
-      ctx.drawImage(plate, Math.round(x + (w - pw) / 2), Math.round(top + (h - ph) / 2 + (lit ? 0 : 2)), pw, ph);
+    ctx.imageSmoothingEnabled = false;
+    for (let i = 0; i < R.SPOTS; i++) {
+      const cx = x0 + (i + 0.5) * colW, lit = i === this.g.spot;
+      const flash = !reducedMotion() && at - this.fx.caught[i] < this.bd() * Mk.flashBeats;
+      const pw = G.plate[0].length * k, ph = G.plate.length * k, x = Math.round(cx - pw / 2), y = Math.round(top + (h - ph) / 2);
+      if (flash) { ctx.fillStyle = '#f8f8f8'; ctx.fillRect(x - 4, y - 4, pw + 8, ph + 8); }
+      else if (lit) { ctx.fillStyle = C.yellow; ctx.fillRect(x - 3, y + ph + 2, pw + 6, 2); }
+      ctx.save(); if (!lit && !flash) ctx.globalAlpha = 0.35;
+      ctx.drawImage(plate, x, y, pw, ph);
       ctx.restore();
-      out.push({ x0: x, x1: x + w, y0: top, y1: top + h, lit, flash });
+      out.push({ x0: x, x1: x + pw, y0: y, y1: y + ph, lit, flash });
     }
-    this.panel.buttons = out;
+    this.panel.markers = out;
     return top + h;
   }
 
@@ -382,8 +393,9 @@ export class HanukkahScene {
       leader: this.leader, hungry: this.hungry.slice(), air: b === null ? [] : R.inAir(g, b),
       eaten: g.eaten.slice(), drops: g.drops.slice(), bounces: g.bounces.slice(),
       panel: this.panel ? JSON.parse(JSON.stringify(this.panel)) : null, log: this.log.slice(-60),
-      hops: H.hops.slice(),
-      next: b === null ? null : R.nextNeed(g, b),
+      hops: H.hops.slice(), seed: this.seed, swiping: !!this.swipe,
+      menu: this.menu.map((m) => ({ at: m.at, food: m.food, route: m.route.slice(), eat: m.eat, spare: !!m.spare })),
+      next: R.nextNeed(g),
     };
   }
 }

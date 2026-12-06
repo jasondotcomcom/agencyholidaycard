@@ -16,21 +16,25 @@
 //    their head. No words and no numbers on the screen.
 // 2. COPY.hanukkah.name comes up in the panel the way a fight's name does, with COPY.hanukkah.how under it, then
 //    COPY.hanukkah.count, one entry a beat (3, 2, 1, EAT), big in the panel. On EAT the first latke goes up.
-// 3. Each piece fries in the pan for `panBeats` first (so the first one is in the pan at EAT), then Catering flips
-//    the pan and it goes up. It must come down on the plate at each of the five hops (`hops`,
-//    left to right), bouncing on from one to the next in an arc, and then it flies into a teammate's mouth (the three
-//    take turns, nearest first). A latke is low and fast: one beat a hop. A sufganiyah is high and slow: two beats a
-//    hop. So every bounce lands on a beat of the walking tune: a latke is 6 beats from pan to mouth, a sufganiyah 12.
-// 4. Five set places (Jason, 5 Dec: "think of it as still there are set places to be, just more of them"). The
-//    plate is always at exactly one of the five hops. Under the screen, at the top of the panel, five big plate
-//    buttons, one per hop, left to right (`buttons`); the one in use is lit and a button flashes when its hop is
-//    caught. Touching down anywhere in a button's column, from the top of the screen to the bottom of the phone,
-//    picks that spot at once, and sliding across the columns keeps picking. The leader dashes there in `dashSecs`,
-//    but the rules count the move as made the moment the finger lands. Keys: 1 to 5, left / right one spot a press.
-//    On the beat a piece comes down at a hop it bounces if the plate is at that hop, or gets there within `grace`
-//    beats. Bounce: `bounce` beep, the plate dips a pixel. Miss: `splat` beep and the splat
-//    STAYS on the carpet where it fell. The splats are the only miss count; a second one at the same hop sits a
-//    little to one side (`splat.offsets`) so it reads as two.
+// 3. Each piece fries in the pan for `panBeats` first (the first one is in the pan at EAT), then Catering flips the
+//    pan and it goes up. It must come down on the plate at each spot of its ROUTE, in order, then flies into a
+//    teammate's mouth (the three take turns). Routes differ (Jason, 5 Dec evening: "They shouldn't all go in an
+//    expected manner all the way across stopping at each plate spot"): a latke is low and skips (two or three long
+//    hops, a longer skip a beat longer and a little higher); a sufganiyah is high and slow, two beats a hop, and
+//    wanders (sometimes every spot, sometimes skipping one, now and then one bounce back). Every landing is on a
+//    beat. A piece's shadow sits in the ring it is coming down to, and the ring blinks and then lights as it nears.
+//    Each game's menu is new, made from a seed (logic-hanukkah.js makeMenu) under the rules in `gen` and `fair`;
+//    ?seed=N on the address replays one.
+// 4. Five set places. The plate is always at exactly one of the five spots. FLICK to move it (Jason, 5 Dec
+//    evening: "I think we can use swiping but just keep the plate spots there" / "I think flick"): anywhere on the
+//    page, each swipe left or right moves it one spot as soon as the finger has gone `flick.first` px sideways,
+//    and every `flick.next` px more without lifting is another spot; turning back steps back. A tap does nothing.
+//    A quiet row of five plate markers under the screen shows where it is (display only), lit, flashing on a
+//    catch. The leader dashes in `dashSecs`; the rules count the move as made at once. Keys: 1 to 5, left / right.
+//    On the beat a piece lands it bounces if the plate is at that spot, or gets there within `grace` beats.
+//    Bounce: `bounce` beep, the plate dips a pixel. Miss: `splat` beep and the splat STAYS on the carpet where it
+//    fell. The splats are the only miss count; a second one at the same spot sits a little to one side
+//    (`splat.offsets`) so it reads as two.
 // 5. A piece that reaches a mouth: that teammate hops `eatHop` pixels with the bitten shape at their mouth for a beat,
 //    the next candle on the window menorah lights, from the right, with the `candle` run (one step higher each time).
 // 6. Eight candles: won. Every flame blinks together for `winBeats` while `win` plays, then COPY.hanukkah.win,
@@ -60,15 +64,19 @@ export const HHH = {
   // Each has a mark on the carpet (in ART.GBC.room) and a piece's shadow sits on the mark it is coming down to.
   hops: [48, 64, 80, 96, 112],
   hopY: 110,
-  // How high an arc goes over the straight line between two points, at its middle.
-  arc: { latke: 18, sufganiyah: 50 },
+  // How high an arc goes over the straight line between two points, at its middle. A latke leg longer than a beat
+  // goes `grow` higher for every extra beat.
+  arc: { latke: 16, sufganiyah: 46, grow: { latke: 0.5, sufganiyah: 0 } },
   // The leader: sprite top at y, under the hop they are at (the plate on their head). Starts under the first hop.
   leader: { y: 114 },
   startSpot: 0,
   dashSecs: 0.07,            // the leader's dash from one hop to another, drawn in a walk frame facing the way they went
-  // The five plate buttons, under the screen at the top of the panel. CSS pixels: `gap` below the screen, `h` tall
-  // (at least `minH`). Columns are fifths of the screen's width; the outer two run on to the page edges.
-  buttons: { gap: 6, h: 64, minH: 56, flashBeats: 0.5 },
+  // The five plate markers under the screen, at the top of the panel (display only). CSS pixels: `gap` below the
+  // view, `h` tall, each in a fifth of the screen's width.
+  markers: { gap: 6, h: 24, flashBeats: 0.5 },
+  // The flick, in CSS pixels of sideways travel: the first step, then each step after it in the same swipe.
+  flick: { first: 22, next: 36 },
+  ring: { soonBeats: 1, litBeats: 0.35 },   // a ring blinks when its piece is this close to landing, and stays lit at the end
   plate: { y: 110, dip: 1, dipBeats: 0.4 },                // ART.GBC.plate top; dips a pixel for a moment after a bounce
   // The three hungry ones, behind the table (ART.sprite(job, 'left'), only the top `rows` rows; the table hides the rest)
   team: [{ x: 119, y: 87 }, { x: 132, y: 87 }, { x: 145, y: 87 }],
@@ -85,36 +93,42 @@ export const HHH = {
   nameBeats: 4,              // the name and the how-to line stay up this long, then the count (one entry a beat)
   need: 8,                   // candles to win
   drops: 3,                  // on the carpet and it's over
-  step: { latke: 1, sufganiyah: 2 },   // beats a hop
+  // Beats a leg takes. pan[s]: pan to spot s. hop: spot to spot (a latke: per spot crossed). mouth[s]: spot s to a mouth.
+  legs: {
+    latke: { pan: [1, 1, 2], hop: 1, perSpot: true, mouth: [2, 2, 2, 1, 1] },
+    sufganiyah: { pan: [2, 2, 2], hop: 2, perSpot: false, mouth: [2, 2, 2, 2, 2] },
+  },
+  // The routes a piece can take: the spots (0..4) it lands on, in order. First landing 0..2, last 2..4.
+  routes: {
+    latke: [[0, 2, 4], [1, 3], [1, 4], [0, 3], [1, 3, 4], [0, 2, 3], [2, 4], [0, 3, 4], [1, 2, 4]],
+    sufganiyah: [[0, 1, 2, 3, 4], [1, 2, 3, 4], [0, 1, 3, 4], [1, 2, 1, 3, 4], [0, 2, 3, 4], [1, 3, 2, 4], [2, 3, 2, 4], [0, 1, 2, 1, 3], [1, 2, 4], [0, 2, 1, 3]],
+  },
   panBeats: 2,               // beats a piece fries in the pan before it goes up
   grace: 0.3,                // beats after the bounce beat that the plate can still arrive and save it (about 0.16 s)
   winBeats: 4,               // every flame blinks together this long before the win line
-  // The menu: `at` is the beat the piece goes up, counted from EAT (beat 0); it is in the pan `panBeats` before.
-  // The same every game, like the old handhelds, so a second go is a better go. The place in the list picks the
-  // mouth (nearest, middle, far, again). Rules the tests hold it to: never two bounces on one beat; a player who
-  // reacts in a quarter of a second makes every one; nothing overtakes, and no two pieces ever overlap.
-  // `spare: true` only goes up if two have hit the carpet.
-  menu: [
-    // one at a time. A latke that sits in the pan for two beats and comes down where the leader already is, so the
-    // first trip is free; a second latke; then two sufganiyot, to learn the round one is slow
-    { at: 2, food: 'latke' },
-    { at: 12, food: 'latke' },
-    { at: 22, food: 'sufganiyah' },
-    { at: 38, food: 'sufganiyah' },
-    // four candles lit. Three sufganiyot five beats apart: a bounce nearly every beat, the plate jumping back and
-    // forth, three in the air at once when the third goes up
-    { at: 52, food: 'sufganiyah' },
-    { at: 57, food: 'sufganiyah' },
-    { at: 62, food: 'sufganiyah' },
-    // a breath, then a latke dash for the last candle: five hops on five beats, with a sufganiyah going up behind it
-    { at: 79, food: 'latke' },
-    { at: 83, food: 'sufganiyah' },   // in the pan when a clean game is won; it makes up a drop
-    // only if two have hit the carpet
-    { at: 93, food: 'latke', spare: true },
-  ],
-  // A clean game is won on beat 85 (the latke at 79 is eaten): 45.5 seconds from EAT. Three in the air is the most:
-  // a fourth needs two pieces a beat apart on their last arc, and those overlap on the way into the mouths; and a
-  // latke needs five beats in a row to itself, so it can't share the air with two sufganiyot.
+  // Making a game's menu (logic-hanukkah.js makeMenu). The first piece is a teaching trip, every spot, alone; the
+  // second a gentle skipping latke, alone. Then `pieces` in all, each going up `gaps[k]` beats (a range) after the
+  // one before, sooner as the game goes on, food and route picked at random (`latke` is the chance of a latke), then
+  // `spares` that only go up if the candles still need them. A menu is kept only if it is fair (below), a clean game
+  // is won between beats `win` (45 to 55 seconds from EAT) and at least `busy` are in the air at once late on.
+  gen: {
+    first: { food: 'sufganiyah', route: [0, 1, 2, 3, 4], at: 2 },
+    second: { food: 'latke', routes: [[0, 2, 4], [1, 3, 4], [0, 3, 4]] },
+    alone: 2,
+    pieces: 9,
+    gaps: [[0, 0], [0, 0], [12, 16], [12, 16], [10, 14], [8, 12], [3, 7], [2, 6], [2, 6]],
+    latke: 0.45,
+    busyFrom: 5,               // from this piece on, `crowd` of the time the pick is one that puts the most in the air
+    crowd: 0.8,
+    slack: 6,                  // beats past a gap's range a piece may wait for a fair place
+    spares: 2,
+    win: [84, 103],
+    busy: 2,
+  },
+  // Fair: never two landings on one beat; between two landings the plate never has to move more spots than a
+  // player can flick, one every `beatsPerStep` beats after reacting in `react` seconds; no two pieces in the air ever
+  // closer than `apart` px both ways; no mouth gets two within a beat.
+  fair: { react: 0.25, beatsPerStep: 0.3, apart: 8 },
 
   // ---- the sound --------------------------------------------------------------------------------------------------
   // The Game Boy plays the walking tune on two pulse voices: the lead an octave up, the bass as it is. No drums, no
