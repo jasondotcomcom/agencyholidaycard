@@ -375,7 +375,7 @@ export class HanukkahScene {
       const pw = G.plate[0].length * k, ph = G.plate.length * k, x = Math.round(cx - pw / 2), y = Math.round(top + (h - ph) / 2);
       if (flash) { ctx.fillStyle = '#f8f8f8'; ctx.fillRect(x - 4, y - 4, pw + 8, ph + 8); }
       else if (lit) { ctx.fillStyle = C.yellow; ctx.fillRect(x - 3, y + ph + 2, pw + 6, 2); }
-      ctx.save(); if (!lit && !flash) ctx.globalAlpha = 0.35;
+      ctx.save(); if (!lit && !flash) ctx.globalAlpha = 0.5;
       ctx.drawImage(plate, x, y, pw, ph);
       ctx.restore();
       out.push({ x0: x, x1: x + pw, y0: y, y1: y + ph, lit, flash });
