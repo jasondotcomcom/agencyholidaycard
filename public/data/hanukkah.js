@@ -27,8 +27,9 @@
 //    ?seed=N on the address replays one.
 // 4. Five set places. The plate is always at exactly one of the five spots. FLICK to move it (Jason, 5 Dec
 //    evening: "I think we can use swiping but just keep the plate spots there" / "I think flick"): anywhere on the
-//    page, each swipe left or right moves it one spot as soon as the finger has gone `flick.first` px sideways,
-//    and every `flick.next` px more without lifting is another spot; turning back steps back. A tap does nothing.
+//    page, each swipe left or right moves it ONE spot as soon as the finger has gone `flick.first` px sideways,
+//    and that swipe is then spent: lift and flick again for the next spot (Jason, 7 Dec: "more like a one plate
+//    at a time flick, the flick physics are too loose"). A tap does nothing.
 //    A quiet row of five plate markers under the screen shows where it is (display only), lit, flashing on a
 //    catch. The leader dashes in `dashSecs`; the rules count the move as made at once. Keys: 1 to 5, left / right.
 //    On the beat a piece lands it bounces if the plate is at that spot, or gets there within `grace` beats.
@@ -74,8 +75,8 @@ export const HHH = {
   // The five plate markers under the screen, at the top of the panel (display only). CSS pixels: `gap` below the
   // view, `h` tall, each in a fifth of the screen's width.
   markers: { gap: 6, h: 24, flashBeats: 0.5 },
-  // The flick, in CSS pixels of sideways travel: the first step, then each step after it in the same swipe.
-  flick: { first: 22, next: 36 },
+  // The flick, in CSS pixels of sideways travel before the one step it makes. One swipe, one spot, never more.
+  flick: { first: 18 },
   ring: { soonBeats: 1, litBeats: 0.35 },   // a ring blinks when its piece is this close to landing, and stays lit at the end
   plate: { y: 110, dip: 1, dipBeats: 0.4 },                // ART.GBC.plate top; dips a pixel for a moment after a bounce
   // The three hungry ones, behind the table (ART.sprite(job, 'left'), only the top `rows` rows; the table hides the rest)
@@ -128,7 +129,7 @@ export const HHH = {
   // Fair: never two landings on one beat; between two landings the plate never has to move more spots than a
   // player can flick, one every `beatsPerStep` beats after reacting in `react` seconds; no two pieces in the air ever
   // closer than `apart` px both ways; no mouth gets two within a beat.
-  fair: { react: 0.25, beatsPerStep: 0.3, apart: 8 },
+  fair: { react: 0.25, beatsPerStep: 0.7, apart: 8 },
 
   // ---- the sound --------------------------------------------------------------------------------------------------
   // The Game Boy plays the walking tune on two pulse voices: the lead an octave up, the bass as it is. No drums, no

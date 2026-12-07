@@ -36,11 +36,10 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const T = H.flick, go = (xs) => { const F = flickStart(xs[0]); const out = []; for (const x of xs.slice(1)) out.push(...flick(F, x, T)); return out; };
   ok(same(go([100, 110, 100 + T.first - 1]), []), 'a small wobble moves nothing');
   ok(same(go([100, 100 + T.first]), [1]) && same(go([100, 100 - T.first]), [-1]), 'one step right or left as soon as the finger has gone the threshold');
-  ok(same(go([100, 100 + T.first + T.next - 1]), [1]) && same(go([100, 100 + T.first + T.next]), [1, 1]), 'each further stretch without lifting is another step');
   const long = go([20, 60, 120, 180, 240, 300, 360]);
-  ok(long.length >= 4 && long.every((d) => d === 1), `one long swipe crosses the room (${long.length} steps)`);
-  ok(same(go([100, 100 + T.first, 100 + T.first + 10, 100 + 10 - 1]), [1, -1]), 'turning back steps back once it has come the threshold from the turn');
-  ok(same(go([100, 140, 100, 100 + T.first - 2]), [1, -1]), 'and a wobble smaller than the threshold after that does not step again');
+  ok(same(long, [1]), `one long swipe is still one step (${long.length})`);
+  ok(same(go([100, 100 + T.first, 100 + T.first + 10, 40, 0]), [1]), 'turning back in the same swipe does nothing: lift and flick again');
+  ok(same(go([100, 100 + T.first]).concat(go([200, 200 + T.first])), [1, 1]), 'two flicks, two steps');
   const g = createGame(H, makeMenu(H, 1));
   setSpot(g, 9); ok(g.spot === SPOTS - 1, 'at the ends it just stops'); setSpot(g, -4); ok(g.spot === 0, 'at both ends');
 }
@@ -100,13 +99,13 @@ const rates = {};
 {
   for (const react of [0.25, 0.35, 0.45, 0.55, 0.7]) {
     let w = 0;
-    menus.forEach((m, k) => { if (play(H, m, flickBot({ react, step: 0.14, seed: k + 1 })).result === 'win') w++; });
+    menus.forEach((m, k) => { if (play(H, m, flickBot({ react, step: 0.22, seed: k + 1 })).result === 'win') w++; });
     rates[react] = w / SEEDS;
   }
   console.log('flick players, wins over', SEEDS, 'games:', JSON.stringify(rates));
-  ok(rates[0.25] >= 0.9, `reacting in 0.25 s and flicking every 0.14 s nearly always wins (${rates[0.25]})`);
+  ok(rates[0.25] >= 0.8, `reacting in 0.25 s with a separate flick every 0.22 s usually wins (${rates[0.25]})`);
   ok(rates[0.45] >= 0.25 && rates[0.45] <= 0.75, `0.45 s: wins some, loses some (${rates[0.45]})`);
-  ok(rates[0.7] <= 0.2, `0.7 s: usually loses (${rates[0.7]})`);
+  ok(rates[0.7] <= 0.35, `0.7 s: usually loses (${rates[0.7]})`);
 }
 
 // ---- timing at a landing ----
@@ -155,7 +154,7 @@ const rates = {};
   ok(Object.keys(c).sort().join(',') === 'count,how,lose,name,win', 'no other words');
   for (const b of ['tick', 'count', 'eat', 'bounce', 'splat', 'candle', 'win', 'over']) ok(H.beeps[b] && H.beeps[b].notes.length, 'beep ' + b);
   ok(H.beeps.candleSteps.length === 8, 'a step for every candle');
-  ok(H.markers.h > 0 && H.flick.first > 0 && H.flick.next >= H.flick.first, 'the markers and the flick');
+  ok(H.markers.h > 0 && H.flick.first > 0 && H.flick.next === undefined, 'the markers and the flick');
   ok(H.dashSecs > 0 && H.dashSecs < 0.1, 'the dash is well under a tenth of a second');
   ok(Array.isArray(H.tune) && H.tune.map((v) => v.track).join(',') === 'lead,bass', 'the tune is the lead and the bass');
 }

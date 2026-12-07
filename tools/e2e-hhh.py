@@ -4,7 +4,7 @@
 # wins, reading each piece's route from the game (one let fall on purpose: its splat stays and is made up; all eight
 # lit, the win line and the loot line, 'sufganiyah' in the loot, back to the bullpen); once won it only flares.
 # ?hhh=1&skip=hhh opens it straight away. At 390x740 and 402x780: a tap moves nothing, a flick moves one spot
-# anywhere on the page, one long swipe crosses the room, turning back steps back, the page never scrolls, the
+# anywhere on the page, one long swipe is still one spot, the page never scrolls, the
 # markers sit right under the screen, a whole game is won by flicking, and ?seed= replays a menu.
 # Screenshots go to $AHC_SHOTS/hhh (default /home/claude/shots/hhh).
 # Run from repo root:  python3 tools/e2e-hhh.py      (serves public/ itself on :8771)
@@ -66,16 +66,17 @@ class Finger:
         self.to(x, y); self.lift()
 
 def flick_steps(f, pg, n, y=None):
-    # One swipe that moves the plate n spots (negative: left), anywhere on the page, then lift.
+    # Move the plate n spots (negative: left): n separate flicks, one spot each, anywhere on the page.
     L = pg.evaluate('__game.layout()')
     T = pg.evaluate("(async () => (await import('/data/hanukkah.js')).HHH.flick)()")
     y = y if y is not None else L['panelY'] + 140
     d = 1 if n > 0 else -1
-    dist = T['first'] + (abs(n) - 1) * T['next'] + 8
+    dist = T['first'] + 8
     x0 = L['cssW'] / 2 - d * dist / 2
-    f.to(x0, y)
-    for k in range(1, 9): f.to(x0 + d * dist * k / 8, y + k)   # a little drift downward: vertical is ignored
-    f.lift()
+    for _ in range(abs(n)):
+        f.to(x0, y)
+        for k in range(1, 3): f.to(x0 + d * dist * k / 2, y + k)   # a little drift downward: vertical is ignored
+        f.lift()
 
 def play_well(pg, secs=90, let_fall=(), shots=None):
     # Flick the plate to wherever it is needed next (read from the game) as soon as the one before is done.
@@ -118,7 +119,7 @@ def check_markers(pg, tag):
     check(sum(1 for m in ms if m['lit']) == 1, '%s: one lit, the one in use' % tag)
 
 def flick_checks(pg, tag):
-    # While the name and the count are up: a tap moves nothing, one long swipe crosses the room, and the page never scrolls.
+    # While the name and the count are up: a tap moves nothing, one swipe is one spot however long, and the page never scrolls.
     f = Finger(pg)
     L = pg.evaluate('__game.layout()')
     s0 = pg.evaluate('__game.hhh.spot')
@@ -129,20 +130,18 @@ def flick_checks(pg, tag):
     check(pg.evaluate('__game.hhh.spot') == s0 + 1, '%s: a short flick on the game screen moves one spot' % tag)
     flick_steps(f, pg, -1); time.sleep(0.05)
     check(pg.evaluate('__game.hhh.spot') == s0, '%s: a flick back in the panel, one back' % tag)
-    flick_steps(f, pg, 4); time.sleep(0.05)
-    check(pg.evaluate('__game.hhh.spot') == 4, '%s: one long swipe crosses the room' % tag)
-    flick_steps(f, pg, 3); time.sleep(0.05)
-    check(pg.evaluate('__game.hhh.spot') == 4, '%s: at the end it just stops' % tag)
-    # a swipe that goes right two spots, then turns back one, without lifting
-    T = pg.evaluate("(async () => (await import('/data/hanukkah.js')).HHH.flick)()")
-    flick_steps(f, pg, -4); time.sleep(0.05)
-    y = L['panelY'] + 100; x = 60
-    f.to(x, y)
-    for k in range(1, 9): f.to(x + (T['first'] + T['next'] + 6) * k / 8, y)
-    xr = x + T['first'] + T['next'] + 6
-    for k in range(1, 6): f.to(xr - (T['first'] + 4) * k / 5, y)
+    # one long swipe right across the page, then back again without lifting: still one spot
+    y = L['panelY'] + 100
+    f.to(30, y)
+    for k in range(1, 13): f.to(30 + (L['cssW'] - 60) * k / 12, y)
+    check(pg.evaluate('__game.hhh.spot') == s0 + 1, '%s: one long swipe is one spot, not several' % tag)
+    for k in range(1, 13): f.to(L['cssW'] - 30 - (L['cssW'] - 60) * k / 12, y)
     f.lift(); time.sleep(0.05)
-    check(pg.evaluate('__game.hhh.spot') == 1, '%s: right two and back one in one swipe: spot 2 (%d)' % (tag, pg.evaluate('__game.hhh.spot') + 1))
+    check(pg.evaluate('__game.hhh.spot') == s0 + 1, '%s: turning back in the same swipe does nothing' % tag)
+    flick_steps(f, pg, 4); time.sleep(0.05)
+    check(pg.evaluate('__game.hhh.spot') == 4, '%s: flick, flick, flick to the far end, and there it stops' % tag)
+    flick_steps(f, pg, -3); time.sleep(0.05)
+    check(pg.evaluate('__game.hhh.spot') == 1, '%s: three flicks back' % tag)
     sc = pg.evaluate('[window.scrollX, window.scrollY, document.scrollingElement.scrollTop, visualViewport.offsetTop, visualViewport.scale]')
     check(sc[:4] == [0, 0, 0, 0] and sc[4] == 1, '%s: the page never scrolled or zoomed %s' % (tag, sc))
     flick_steps(f, pg, -1); time.sleep(0.05)
@@ -205,7 +204,7 @@ with sync_playwright() as p:
         if h['phase'] == 'play': break
         time.sleep(0.03)
     check(counts == COPY['hanukkah']['count'], 'the count is 3, 2, 1, EAT (%s)' % counts)
-    check(wait(pg, '__game.hhh && __game.hhh.phase === "end"', 20), 'never moving: it ends')
+    check(wait(pg, '__game.hhh && __game.hhh.phase === "end"', 32), 'never moving: it ends')
     h = pg.evaluate('__game.hhh')
     check(h['result'] == 'over' and h['misses'] == 3, 'three on the carpet: over (lit %d)' % h['lit'])
     check(h['bounces'] and h['bounces'][0]['i'] == 0, 'the first piece still bounced where the leader began; then three fell: %s' % [(d['spot'], d['n']) for d in h['drops']])
@@ -277,7 +276,7 @@ with sync_playwright() as p:
     check(not errs, 'no errors (direct link): %s' % errs[:3])
     pg.close()
 
-    # ---- 4b. flicks at 390 wide and at an iPhone-shaped 402x780 page: taps, long swipes, turning back, no scrolling,
+    # ---- 4b. flicks at 390 wide and at an iPhone-shaped 402x780 page: taps, one spot a swipe, no scrolling,
     # a whole game won by flicking; ?seed= replays a menu ----
     for (w, hgt, dpr) in ((390, 740, 2), (402, 780, 3)):
         tag = '%dx%d' % (w, hgt)

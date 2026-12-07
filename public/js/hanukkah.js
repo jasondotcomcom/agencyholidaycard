@@ -1,6 +1,6 @@
 // HUNGRY HUNGRY HANUKKAH: the hidden game behind the bullpen menorah (public/data/hanukkah.js, words in COPY.hanukkah).
 // The room becomes a Game Boy Color screen. The name, the count on the beat, then the plate goes between five set
-// places by FLICKS: anywhere on the page, each swipe left or right moves it a spot (a long swipe, several). Keys 1 to
+// places by FLICKS: anywhere on the page, each swipe left or right moves it one spot, never more. Keys 1 to
 // 5, left / right. Each game has its own menu of routes (makeMenu, from a seed; ?seed=N replays one). The rules are
 // in logic-hanukkah.js; this scene turns the song's beat into game beats, feeds it the flicks, and draws.
 // Contract: new HanukkahScene(game, after). after(how) runs when it's over: 'win' | 'over'.
@@ -174,8 +174,8 @@ export class HanukkahScene {
 
   // ---- input ------------------------------------------------------------------------------
   playing() { return this.phase === 'play' || this.phase === 'count'; }
-  // A flick, anywhere on the page: each swipe sideways moves the plate one spot as it goes (never on release), a long
-  // swipe several, turning back steps back. Where the finger starts doesn't matter; a tap does nothing.
+  // A flick, anywhere on the page: each swipe sideways moves the plate one spot as it goes (never on release) and is
+  // then spent until the finger lifts. Where the finger starts doesn't matter; a tap does nothing.
   pick(s) {
     if (!this.playing() && this.phase !== 'name') return;   // the plate can be tried out while the name is up
     this.handle(R.setSpot(this.g, s, this.eatAt !== undefined ? Math.max(this.g.beat, this.beatNow()) : this.g.beat));

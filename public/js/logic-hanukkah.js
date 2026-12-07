@@ -258,25 +258,16 @@ export function inAir(g, b) {
 }
 
 // ---- the flick ----
-// One finger's swipe, sideways only: the first step once it has travelled `first` CSS px, another for every `next`
-// px further without lifting, and turning back steps back once it has come `first` px from the turn.
-// flick(F, x, T) takes the finger's new x and returns the steps (+1 right, -1 left) it makes.
-export const flickStart = (x) => ({ anchor: x, ext: x, dir: 0 });
+// One finger's swipe, sideways only: ONE step, once it has travelled `first` CSS px, and then that swipe is spent.
+// Going further, or turning back, does nothing until the finger lifts: one flick, one plate (Jason, 7 Dec).
+// flick(F, x, T) takes the finger's new x and returns the step it makes, if any: [+1] right, [-1] left, or [].
+export const flickStart = (x) => ({ anchor: x, done: false });
 export function flick(F, x, T) {
-  const out = [];
-  if (F.dir === 0) {
-    const d = x - F.anchor;
-    if (Math.abs(d) >= T.first) { F.dir = Math.sign(d); out.push(F.dir); F.anchor += F.dir * T.first; F.ext = x; }
-    else return out;
-  }
-  if ((x - F.ext) * F.dir > 0) F.ext = x;
-  while ((F.ext - F.anchor) * F.dir >= T.next) { F.anchor += F.dir * T.next; out.push(F.dir); }
-  if ((F.ext - x) * F.dir >= T.first) {
-    F.dir = -F.dir; out.push(F.dir);
-    F.anchor = F.ext + F.dir * T.first; F.ext = x;
-    while ((F.ext - F.anchor) * F.dir >= T.next) { F.anchor += F.dir * T.next; out.push(F.dir); }
-  }
-  return out;
+  if (F.done) return [];
+  const d = x - F.anchor;
+  if (Math.abs(d) < T.first) return [];
+  F.done = true;
+  return [Math.sign(d)];
 }
 
 // ---- bots, for tests and tuning ----
