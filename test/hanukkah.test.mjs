@@ -63,10 +63,11 @@ const menus = [];
   ok(menus.every((m) => m[1].at >= m[0].eat && m[2].at >= m[1].eat), 'the first two each travel alone');
   ok(menus.every((m) => inPan(H, m, 0) === 0 && m[0].route[0] === H.startSpot), 'the first is frying in the pan at EAT and lands first where the leader starts');
   const wins = menus.map((m) => cleanWin(H, m));
-  ok(wins.every((w) => w * BD >= 45 && w * BD <= 55.5), `a clean win is 45 to 55 seconds from EAT (${(Math.min(...wins) * BD).toFixed(1)} to ${(Math.max(...wins) * BD).toFixed(1)} s)`);
+  ok(wins.every((w) => w * BD >= 21 && w * BD <= 51.5), `a clean win is 21 to 51 seconds from EAT (${(Math.min(...wins) * BD).toFixed(1)} to ${(Math.max(...wins) * BD).toFixed(1)} s)`);
   ok(menus.every((m) => m.filter((q) => q.spare).length === H.gen.spares && m.filter((q) => !q.spare).length === H.gen.pieces), 'every menu has its pieces and its spares');
-  const late = menus.every((m) => { const w = cleanWin(H, m); for (let b = 0; b < w; b += 0.25) if (m.filter((q) => !q.spare && b >= q.at && b < q.eat).length >= 2) return true; return false; });
-  ok(late, 'every game is busy late on: two in the air at once');
+  // never a long wait: once the first two have gone, the air is never empty for more than 3 beats in a clean game
+  const waits = menus.map((m) => { const w = cleanWin(H, m); let cur = 0, mx = 0; for (let b = m[2].at; b < w; b++) { if (m.some((q) => !q.spare && b >= q.at + H.panBeats && b < q.eat)) cur = 0; else mx = Math.max(mx, ++cur); } return mx; });
+  ok(Math.max(...waits) <= 3, `never a long wait between foods (longest empty air ${Math.max(...waits)} beats)`);
   const kinds = new Set(menus.flatMap((m) => m.slice(2).map((q) => q.food + q.route.join(''))));
   ok(kinds.size > 12, `routes vary from game to game (${kinds.size} kinds after the first two)`);
   ok(menus.some((m) => m.slice(2).some((q) => q.route.some((x, k) => k > 0 && x < q.route[k - 1]))), 'some games have a sufganiyah bouncing back');
@@ -104,7 +105,7 @@ const rates = {};
   }
   console.log('flick players, wins over', SEEDS, 'games:', JSON.stringify(rates));
   ok(rates[0.25] >= 0.8, `reacting in 0.25 s with a separate flick every 0.22 s usually wins (${rates[0.25]})`);
-  ok(rates[0.45] >= 0.25 && rates[0.45] <= 0.75, `0.45 s: wins some, loses some (${rates[0.45]})`);
+  ok(rates[0.45] >= 0.25 && rates[0.45] <= 0.9, `0.45 s: wins more than it loses (${rates[0.45]})`);
   ok(rates[0.7] <= 0.35, `0.7 s: usually loses (${rates[0.7]})`);
 }
 

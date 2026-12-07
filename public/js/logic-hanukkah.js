@@ -126,15 +126,18 @@ function tryMenu(H, r) {
     const prev = menu[menu.length - 1];
     const from = k === 2 ? Math.max(prev.at + lo, menu[1].eat) : prev.at + lo;   // the second travels alone too
     const cands = [];
-    for (let at = from; at <= from + (hi - lo) + G.slack; at++) for (const food of ['latke', 'sufganiyah']) for (const route of H.routes[food]) {
+    // never a long wait: the next piece is in the pan no later than `wait` beats after the air has emptied
+    const last = Math.max(...menu.map((q) => q.eat)) + (k === 2 ? Math.max(G.wait, 0) : G.wait);   // (the first two travel alone)
+    const start = Math.min(from, last);
+    for (let at = start; at <= Math.min(start + (hi - lo) + G.slack, last); at++) for (const food of ['latke', 'sufganiyah']) for (const route of H.routes[food]) {
       const m = { at, food, route, ...trip(H, food, route, at) };
       if (!fits(m)) continue;
-      const crowd = menu.filter((q) => at + 0.5 >= q.at && at + 0.5 < q.eat).length;
+      const crowd = menu.reduce((t, q) => t + Math.max(0, Math.min(q.eat, m.eat) - Math.max(q.at, m.at)), 0);   // beats shared in the air
       cands.push({ m, crowd, w: food === 'latke' ? G.latke : 1 - G.latke });
     }
     if (!cands.length) return fail('piece' + k);
     let pool = cands;
-    if (k >= G.busyFrom && r() < G.crowd) { const top = Math.max(...cands.map((c) => c.crowd)); pool = cands.filter((c) => c.crowd === top); }
+    if (k >= G.busyFrom && r() < G.crowd) { const top = Math.max(...cands.map((c) => c.crowd)); pool = cands.filter((c) => c.crowd >= top - 2); }
     // pick, a latke `latke` of the time
     let total = pool.reduce((t, c) => t + c.w, 0), x = r() * total, got = pool[pool.length - 1];
     for (const c of pool) { x -= c.w; if (x <= 0) { got = c; break; } }
@@ -143,7 +146,8 @@ function tryMenu(H, r) {
   // 4. spares, only for a game with drops in it
   for (let k = 0; k < G.spares; k++) {
     const prev = menu[menu.length - 1], food = r() < 0.5 ? 'latke' : 'sufganiyah';
-    if (!add(food, pick(r, H.routes[food]), prev.at + 3, prev.at + 16, true)) return fail('spare');
+    const lastEat = Math.max(...menu.map((q) => q.eat));   // no long wait before a spare either
+    if (!add(food, pick(r, H.routes[food]), Math.max(prev.at + 1, lastEat - 2), lastEat + Math.max(G.wait, 0) + 2, true)) return fail('spare');
   }
   const win = cleanWin(H, menu);
   if (win < G.win[0] || win > G.win[1]) return fail(win < G.win[0] ? 'early' : 'late');

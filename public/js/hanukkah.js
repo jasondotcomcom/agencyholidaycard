@@ -35,7 +35,7 @@ export class HanukkahScene {
     this.swipe = null;
     this.phase = 'name';
     this.log = [];
-    this.fx = { flipAt: -9, dipAt: -9, bites: [], hopAt: [-9, -9, -9], falls: [], lastEatAt: -9, caught: [-9, -9, -9, -9, -9] };
+    this.fx = { flipAt: -9, dipAt: -9, bites: [], hopAt: [-9, -9, -9], falls: [], lastEatAt: -9, sparks: [], caught: [-9, -9, -9, -9, -9] };
     this.dash = { from: H.hops[H.startSpot], to: H.hops[H.startSpot], at: -9, dir: 'down' };
     this.readKey = null; this.readAt = null;
     this.result = null;
@@ -164,6 +164,7 @@ export class HanukkahScene {
           this.fx.bites.push({ mouth: e.mouth, food: e.food, at: now });
           this.fx.hopAt[e.mouth] = now;
           this.fx.lastEatAt = now;
+          this.fx.sparks.push({ n: e.candle, mouth: e.mouth, at: now });   // a flame flies from the bite to the next candle
           break;
         case 'win': this.finish('win'); break;
         case 'over': this.finish('over'); break;
@@ -222,15 +223,35 @@ export class HanukkahScene {
     if (this.result === 'over') b = this.endBeat;
     v.clearRect(0, 0, SW, SH);
     this.put(G.room, 'room', 0, 0);
-    // the menorah: the flames are the score. In the win every flame blinks together; a candle that has just lit
-    // flickers for a beat so you see which one it was.
-    const won = this.result === 'win';
-    const lit = won && this.phase !== 'end' ? 8 : g.lit;
+    // The menorah: the flames are the score, and it has to read as one (Jason, 7 Dec: "It wasn't clear to me the
+    // menorah was the score"). So: a candle not yet lit is dark, the next one to light pulses, every bite sends a
+    // spark flying from the eater to that candle, the candle glows when it catches, and during the count all eight
+    // light up and go out once to show what there is to do.
+    const SC = H.score, won = this.result === 'win';
+    const sparkSecs = still ? 0 : SC.sparkBeats * bd;
+    const flying = this.fx.sparks.filter((k) => at - k.at < sparkSecs).length;
+    let lit = won && this.phase !== 'end' ? Math.max(g.lit - flying, 0) : g.lit - flying;
+    if (won && this.phase === 'end') lit = 8;
+    let sweep = false;
+    if (!still && (this.phase === 'count' || this.phase === 'name') && this.countAt !== undefined && this.eatAt !== undefined && at >= this.countAt && at < this.eatAt) {
+      const k = (at - this.countAt) / (this.eatAt - this.countAt);
+      lit = k < SC.sweep[0] ? Math.ceil(k / SC.sweep[0] * 8) : k < SC.sweep[1] ? 8 : 0;
+      sweep = true;
+    }
     const blinkOff = won && this.phase === 'end' && !still && Math.floor((at - this.endAt) / (bd / 2)) % 2 === 1;
-    const fresh = !still && at - this.fx.lastEatAt < bd && Math.floor((at - this.fx.lastEatAt) / (bd / 6)) % 2 === 1;
+    const candleOf = (n) => (n <= 4 ? 9 - n : 8 - n);   // which flame the nth candle is: they light from the right
+    const next = !sweep && !won && lit < 8 ? candleOf(lit + 1) : -1;
+    G.flames.forEach(([fx, fy], i) => {
+      if (i === 4 || (flameLit(i, lit) && !blinkOff)) return;
+      const pulse = i === next && !still && Math.floor(beats * 2) % 2 === 0;
+      v.fillStyle = pulse ? SC.next : SC.dark;
+      v.fillRect(fx, fy + SC.candle.dy, SC.candle.w, SC.candle.h);
+    });
     if (!blinkOff) G.flames.forEach(([fx, fy], i) => {
       if (!flameLit(i, lit)) return;
-      if (fresh && i !== 4 && !flameLit(i, lit - 1)) return;
+      const k = this.fx.sparks.find((q) => candleOf(q.n) === i);
+      const since = k ? (at - k.at - sparkSecs) / bd : 9;
+      if (i !== 4 && !still && since >= 0 && since < SC.glowBeats && Math.floor(since * 8) % 2 === 0) { v.fillStyle = SC.glow; v.fillRect(fx - 2, fy - 2, 6, 8); }
       const f = still ? 0 : Math.floor(beats * 3 + i * 1.7) % 2;
       this.put(G.flame[f], 'flame' + f, fx, fy);
     });
@@ -257,6 +278,17 @@ export class HanukkahScene {
     this.put(G.table, 'table', H.table.x, H.table.y);
     this.fx.bites = this.fx.bites.filter((e) => at - e.at < bd * H.biteBeats);
     for (const e of this.fx.bites) { const m = H.mouths[e.mouth]; this.food(e.food + 'Bite', m.x, m.y); }
+    // the spark on its way from the bite to its candle: a little flame on a high arc, with two dots trailing
+    this.fx.sparks = this.fx.sparks.filter((k) => at - k.at < (H.score.sparkBeats + H.score.glowBeats + 1) * bd);
+    if (!still) for (const k of this.fx.sparks) {
+      const t = (at - k.at) / (H.score.sparkBeats * bd);
+      if (t < 0 || t >= 1) continue;
+      const m = H.mouths[k.mouth], [tx, ty] = G.flames[k.n <= 4 ? 9 - k.n : 8 - k.n];
+      const pos = (u) => [m.x + (tx - m.x) * u, (m.y - 10) + (ty - (m.y - 10)) * u - H.score.arc * 4 * u * (1 - u)];
+      for (const [du, c] of [[0.16, H.score.trail[1]], [0.08, H.score.trail[0]]]) { if (t - du > 0) { const [x, y] = pos(t - du); v.fillStyle = c; v.fillRect(Math.round(x), Math.round(y) + 1, 1, 1); } }
+      const [x, y] = pos(t);
+      this.put(G.flame[Math.floor(t * 8) % 2], 'flame' + (Math.floor(t * 8) % 2), x, y);
+    }
     // the carpet keeps the count: every splat stays where it fell
     const falling = [];
     for (const d of g.drops) {

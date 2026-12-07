@@ -245,7 +245,7 @@ with sync_playwright() as p:
     check(h and h['result'] == 'win' and h['lit'] == 8 and h['misses'] == 1, 'flicking (seed %s): all eight lit with one let fall (lit %s, misses %s)' % (seed, h and h['lit'], h and h['misses']))
     check(max(b['late'] for b in h['bounces']) < 0.3, 'none later than the grace')
     secs = (h['eaten'][-1]['beat']) * 60 / 112 if h and h['eaten'] else 0
-    check(44 < secs < 62, 'about %.0f seconds from EAT to the eighth candle (one let fall)' % secs)
+    check(21 < secs < 58, 'about %.0f seconds from EAT to the eighth candle (one let fall)' % secs)
     check(len(set(tuple(m['route']) for m in h['menu'])) >= 4, 'the pieces took different routes: %s' % [''.join(str(x + 1) for x in m['route']) for m in h['menu']])
     sp = h['drops'][0]['spot'] if h and h['drops'] else 0
     px = pg.evaluate('''(spot) => { const c = __game.sceneObj.gb.getContext('2d'); const x = __game.hhh.hops[spot];

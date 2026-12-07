@@ -86,6 +86,12 @@ export const HHH = {
   mouths: [{ x: 115, y: 96 }, { x: 128, y: 96 }, { x: 141, y: 96 }],   // where a piece is eaten: x centre, y bottom
   eatHop: 2,
   biteBeats: 1,
+  // The menorah as the score (Jason, 7 Dec: "It wasn't clear to me the menorah was the score"). A candle not yet lit
+  // is `dark`; the next to light pulses `next`; every bite sends a spark from the eater to its candle, `sparkBeats`
+  // in the air on an arc `arc` px high, and the candle lights when it lands and glows `glow` for `glowBeats`. During
+  // the count all eight light up one by one (the first `sweep[0]` of it), hold (to `sweep[1]`), and go out at EAT.
+  // `candle` is where a candle's wax is, measured from its flame's top-left.
+  score: { dark: '#28305c', next: '#7890d8', glow: '#fff8b0', trail: ['#f8d868', '#f88018'], sparkBeats: 0.75, glowBeats: 1, arc: 16, sweep: [0.55, 0.85], candle: { dy: 4, w: 2, h: 5 } },
   // On the carpet. A missed piece falls straight down from its hop for `fallBeats`, then its splat stays.
   splat: { y: 138, fallBeats: 0.3, offsets: [[0, 0], [-11, 1], [11, 0]] },  // top of ART.GBC.splat, centred on the hop; below the leader's feet so they never hide one
   shadow: { y: 139, low: 25, high: 95 },                   // ART.GBC.shadows top row. `low` px up (on the plate) or lower: the biggest; `high` or higher: the smallest
@@ -108,28 +114,32 @@ export const HHH = {
   grace: 0.3,                // beats after the bounce beat that the plate can still arrive and save it (about 0.16 s)
   winBeats: 4,               // every flame blinks together this long before the win line
   // Making a game's menu (logic-hanukkah.js makeMenu). The first piece is a teaching trip, every spot, alone; the
-  // second a gentle skipping latke, alone. Then `pieces` in all, each going up `gaps[k]` beats (a range) after the
-  // one before, sooner as the game goes on, food and route picked at random (`latke` is the chance of a latke), then
-  // `spares` that only go up if the candles still need them. A menu is kept only if it is fair (below), a clean game
-  // is won between beats `win` (45 to 55 seconds from EAT) and at least `busy` are in the air at once late on.
+  // second a gentle skipping latke, alone, in the pan the moment the first is eaten. Then `pieces` in all, food and
+  // route picked at random (`latke` is the chance of a latke). NEVER A LONG WAIT (Jason, 7 Dec: "sometimes the wait
+  // between foods is too long"): each piece is in the pan no later than `wait` beats after the last one flying is
+  // eaten, and no sooner than `gaps[k][0]` beats after the one before it went in. From piece `busyFrom` on, `crowd`
+  // of the time the pick is one that shares the most beats in the air with the others. Then `spares` that only go
+  // up if the candles still need them. A menu is kept only if it is fair (below) and a clean game is won between
+  // beats `win` (about 21 to 51 seconds from EAT; most are 30 to 40).
   gen: {
     first: { food: 'sufganiyah', route: [0, 1, 2, 3, 4], at: 2 },
     second: { food: 'latke', routes: [[0, 2, 4], [1, 3, 4], [0, 3, 4]] },
-    alone: 2,
-    pieces: 9,
-    gaps: [[0, 0], [0, 0], [12, 16], [12, 16], [10, 14], [8, 12], [3, 7], [2, 6], [2, 6]],
+    alone: 0,
+    wait: 0,
+    pieces: 8,
+    gaps: [[0, 0], [0, 0], [5, 9], [4, 9], [1, 9], [1, 9], [1, 9], [1, 9]],
     latke: 0.45,
-    busyFrom: 5,               // from this piece on, `crowd` of the time the pick is one that puts the most in the air
-    crowd: 0.8,
-    slack: 6,                  // beats past a gap's range a piece may wait for a fair place
+    busyFrom: 3,
+    crowd: 0.7,
+    slack: 3,                  // beats past a gap's range a piece may wait for a fair place
     spares: 2,
-    win: [84, 103],
-    busy: 2,
+    win: [40, 95],
+    busy: 1,
   },
-  // Fair: never two landings on one beat; between two landings the plate never has to move more spots than a
-  // player can flick, one every `beatsPerStep` beats after reacting in `react` seconds; no two pieces in the air ever
-  // closer than `apart` px both ways; no mouth gets two within a beat.
-  fair: { react: 0.25, beatsPerStep: 0.7, apart: 8 },
+  // Fair: never two landings on one beat; between two landings the plate never has to move more than ONE SPOT A
+  // BEAT (one flick is one spot: `beatsPerStep`, after `react` seconds); no two pieces in the air ever closer than
+  // `apart` px both ways; no mouth gets two within a beat.
+  fair: { react: 0.1, beatsPerStep: 0.8, apart: 3 },
 
   // ---- the sound --------------------------------------------------------------------------------------------------
   // The Game Boy plays the walking tune on two pulse voices: the lead an octave up, the bass as it is. No drums, no
