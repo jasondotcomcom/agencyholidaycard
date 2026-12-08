@@ -27,6 +27,7 @@ class AudioEngine {
     this.layers = new Set();
     this.timer = null;
     this.maps = new Map();
+    this.chipMaps = new Map();   // a chip voice's own notes -> step map, built the first time it plays
     this.stats = {
       steps: 0, notes: 0, layerNotes: {}, stingers: [], errors: 0, lastError: null, unlocks: [],
       // Audio recovery: notes actually sent to the context, notes that would have been in the past,
@@ -241,8 +242,20 @@ class AudioEngine {
     const chip = this.chip;
     if (chip) {
       for (const v of chip) {
-        const t = SONG.base.find((x) => x.id === v.track);
-        const n = t && this.maps.get(t)[mode][pos];
+        // a voice is one of the song's tracks (`track`), its own line (`notes`, [midi | null, steps] adding up to
+        // the song's length), or its own drums (`drums`: { kick: [steps in a bar], ... })
+        if (v.drums) {
+          const s = pos % SONG.stepsPerBar;
+          // `bars: [every, which]`: only in that bar of every so many (fills, and the crash that opens a phrase)
+          if (v.bars && Math.floor(pos / SONG.stepsPerBar) % v.bars[0] !== v.bars[1]) continue;
+          if (sound) for (const [kind, steps] of Object.entries(v.drums)) if (steps.includes(s)) this.drum(kind, time, v.vol, this.songBus);
+          continue;
+        }
+        let n = null;
+        if (v.notes) {
+          if (!this.chipMaps.has(v.notes)) this.chipMaps.set(v.notes, buildNoteMap(v.notes, TOTAL));
+          n = this.chipMaps.get(v.notes)[pos];
+        } else { const t = SONG.base.find((x) => x.id === v.track); n = t && this.maps.get(t)[mode][pos]; }
         if (n && sound) this.tone(v.wave, n[0] + (v.up || 0), time, Math.max(0.03, n[1] * sd * v.cut), v.vol, this.songBus);
       }
       return;
@@ -312,6 +325,23 @@ class AudioEngine {
     const v = vol;
     switch (kind) {
       case 'kick': this.sweep(t, 150, 42, 0.2, 0.9 * v, dest); break;
+      // The big kit, for HUNGRY HUNGRY HANUKKAH (Jason, 8 Dec: "way more impactful drums"). Each is layered: a long
+      // low body, a hard front edge, and noise, so it hits on a phone speaker as well as in headphones.
+      case 'boom':
+        this.sweep(t, 210, 36, 0.36, 1.25 * v, dest);                                   // the body, long and low
+        this.sweep(t, 420, 70, 0.06, 0.5 * v, dest, 'square');                          // the punch a phone can play
+        this.noiseHit(t, 0.07, 0.5 * v, 'lowpass', 260, 0, dest);                       // the thump
+        break;
+      case 'crack':
+        this.noiseHit(t, 0.22, 0.85 * v, 'bandpass', 1900, 0.7, dest);                  // the body of the snare
+        this.noiseHit(t, 0.12, 0.45 * v, 'highpass', 5200, 0, dest);                    // the snap
+        this.sweep(t, 340, 170, 0.12, 0.55 * v, dest, 'triangle');                      // the drum under it
+        break;
+      case 'crash':
+        this.noiseHit(t, 1.1, 0.5 * v, 'highpass', 4200, 0, dest);
+        this.noiseHit(t, 0.5, 0.3 * v, 'bandpass', 8200, 1.5, dest);
+        break;
+      case 'bigtom': this.sweep(t, 190, 62, 0.32, 1.0 * v, dest); this.noiseHit(t, 0.04, 0.25 * v, 'lowpass', 600, 0, dest); break;
       case 'snare': this.noiseHit(t, 0.13, 0.5 * v, 'highpass', 1200, 0, dest); this.sweep(t, 220, 160, 0.07, 0.25 * v, dest, 'triangle'); break;
       case 'hat': this.noiseHit(t, 0.035, 0.22 * v, 'highpass', 7500, 0, dest); break;
       case 'bell': this.noiseHit(t, 0.05, 0.25 * v, 'bandpass', 9000, 4, dest); this.sweep(t, 2640, 2600, 0.09, 0.08 * v, dest, 'pulse50'); break;
@@ -384,6 +414,13 @@ class AudioEngine {
       t += l * sd;
     }
     return len;
+  }
+  // One drum hit right now, over everything (the crash when a candle lights).
+  hit(kind, vol = 0.3) {
+    this.stats.hits = (this.stats.hits || 0) + 1;
+    if (!this.audioRunning()) return;
+    this.measure();
+    this.drum(kind, this.ctx.currentTime + 0.005, vol, this.stingBus);
   }
   // Test hook: the scheduler and context as they are now.
   health() {

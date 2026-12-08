@@ -47,6 +47,46 @@
 // should lose once and win the second or third go; a clean win takes about 45 seconds from EAT. Tuned by simulation
 // (test/hanukkah.test.mjs runs the bots); say what you change.
 
+// ---- the tune, klezmerized ------------------------------------------------------------------------------------------
+// Jason, 7 Dec: "The chanukah song should ROOOOCCCK though. Super exciting boss music style... is there a way to
+// chiptuney klezmerize the track?" It is still the game's own tune, on the same clock (the beat is still the beat):
+//   - moved from C major into D freygish (D Eb F# G A Bb C), the klezmer mode, degree for degree;
+//   - long notes get a quick flick to the note above (a dreydl), the way a clarinet would play it;
+//   - the bass drives in sixteenths with the octave on 1, the "and" of 2, and 4 (3 + 3 + 2, the bulgar);
+//   - the chords are the mode's own (D, Gm, Cm, the flat-second Eb), not the song's;
+//   - oom-pah stabs on the off-beats, kick on the bulgar, snare on the backbeat, sixteenth hats.
+// The band grows with every candle (`lit` on a voice, and `lift` for the two key changes): see HHH.tune.
+import { SONG } from './song.js';
+
+const FREY = { 0: 2, 2: 1, 4: 2, 5: 2, 7: 2, 9: 1, 11: 1 };            // C major's notes -> D freygish, semitones up
+const SCALE = [2, 3, 6, 7, 9, 10, 0];                                    // D Eb F# G A Bb C as pitch classes
+const above = (m) => { for (let k = 1; k < 4; k++) if (SCALE.includes((m + k) % 12)) return m + k; return m + 1; };
+const songLead = SONG.base.find((t) => t.id === 'lead').notes;
+const KLEZ_LEAD = songLead.flatMap(([m, l]) => {
+  if (m === null) return [[null, l]];
+  const n = m + FREY[m % 12];
+  return l >= 4 ? [[n, 1], [above(n), 1], [n, l - 2]] : [[n, l]];     // the dreydl on every long note
+});
+// One chord per half bar, picked to sit under what the tune is doing there: D is home, Gm and Cm are the minor
+// chords of the mode, Eb is the flat second that makes it sound like a wedding, D7 turns it round.
+const KLEZ_CHORDS = [
+  'D', 'D', 'D+', 'Eb', 'Gm', 'Gm', 'Cm', 'Cm',
+  'D', 'D', 'Gm', 'D+', 'Gm', 'D7', 'D', 'D',
+  'Gm', 'Cm', 'Cm', 'D7', 'Cm', 'D7', 'D', 'Eb',
+  'Gm', 'Cm', 'Cm', 'D7', 'D', 'D', 'Cm', 'D7',
+];
+// bass note, and the two notes of the stab
+const KLEZ = { D: [38, 66, 69], 'D+': [42, 62, 66], Eb: [39, 67, 70], Gm: [43, 67, 70], Cm: [36, 63, 67], D7: [38, 66, 72] };
+const KLEZ_BASS = KLEZ_CHORDS.flatMap((c) => { const r = KLEZ[c][0]; return [r + 12, r, r, r + 12, r, r, r + 12, r].map((n) => [n, 1]); });
+const stab = (k) => KLEZ_CHORDS.flatMap((c) => [[null, 2], [KLEZ[c][k], 1], [null, 3], [KLEZ[c][k], 1], [null, 1]]);
+const KLEZ_STAB_LO = stab(1), KLEZ_STAB_HI = stab(2);
+// For the build: a steadier bass to start on (eighths, low then high), a second clarinet a third under the lead
+// (two notes down the mode), and a fast run up and down each chord for the last stretch.
+const KLEZ_BASS_8 = KLEZ_CHORDS.flatMap((c) => { const r = KLEZ[c][0]; return [r, r + 12, r, r + 12].map((n) => [n, 2]); });
+const under = (m) => { let n = m, k = 0; while (k < 2) { n--; if (SCALE.includes(((n % 12) + 12) % 12)) k++; } return n; };
+const KLEZ_THIRDS = KLEZ_LEAD.map(([m, l]) => [m === null ? null : under(m), l]);
+const KLEZ_RUN = KLEZ_CHORDS.flatMap((c) => { const [r, a, b] = KLEZ[c]; const t = [r + 36, a + 12, b + 12, r + 48]; return [0, 1, 2, 3, 2, 1, 0, 1].map((i) => [t[i], 1]); });
+
 export const HHH = {
   flag: 'hhh',               // live for everyone since 7 Dec. ?hhh=0 on the address switches it off (the second poke only flares).
   song: 'walk',              // the beat is the walking tune's (112 a minute, one every 0.54 s)
@@ -142,13 +182,37 @@ export const HHH = {
   fair: { react: 0.1, beatsPerStep: 0.8, apart: 3 },
 
   // ---- the sound --------------------------------------------------------------------------------------------------
-  // The Game Boy plays the walking tune on two pulse voices: the lead an octave up, the bass as it is. No drums, no
-  // layers. While the game is open the song keeps its place and its clock (the beat is still the beat); leaving the
-  // game brings the song back as it was.
+  // The Game Boy's band (see "the tune, klezmerized" above). A voice is `notes` of its own, or `drums` (steps 0-15 in a
+  // bar), or one of the song's own tracks (`track`). `lit`: joins once that many candles are lit; `until`: leaves then.
+  // IT INTENSIFIES WITH EVERY CANDLE (Jason, 8 Dec: "Can it intensify as you get more candles?"):
+  //   0 lead, steady bass, kick and snare, eighth hats    5 UP A SEMITONE, and a second clarinet a third under
+  //   1 + oom-pah stabs                                    6 the kick on every beat, with claps
+  //   2 the bass starts driving (sixteenths, the bulgar)   7 UP ANOTHER SEMITONE, and a fast run over each chord
+  //   3 sixteenth hats                                     8 (won)
+  //   4 + the lead doubled an octave up
+  // `lift` is how many semitones every note is raised once that many candles are lit.
+  // While the game is open the song keeps its place and its clock; leaving the game brings the song back as it was.
+  // THE DRUMS ARE THE BIG KIT (Jason, 8 Dec: "Any way to get way more impactful drums?"): `boom` and `crack` are
+  // layered kick and snare (audio.js), there is a crash at the top of every four bars and a tom-and-snare fill at the
+  // end of them, and every candle that lights lands with a crash of its own (`candleHit`).
   tune: [
-    { track: 'lead', wave: 'pulse50', up: 12, cut: 0.5, vol: 0.18 },
-    { track: 'bass', wave: 'pulse25', up: 0, cut: 0.7, vol: 0.2 },
+    { notes: KLEZ_LEAD, wave: 'pulse25', up: 0, cut: 0.82, vol: 0.2 },
+    { notes: KLEZ_BASS_8, wave: 'triangle', up: 0, cut: 0.8, vol: 0.3, until: 2 },
+    { drums: { boom: [0, 8], kick: [6, 14], crack: [4, 12] }, vol: 0.42, until: 6 },
+    { drums: { hat: [0, 2, 4, 6, 8, 10, 12, 14] }, vol: 0.3, until: 3 },
+    { drums: { crash: [0] }, vol: 0.36, bars: [4, 0] },
+    { drums: { bigtom: [8, 10, 11], crack: [13, 14, 15] }, vol: 0.4, bars: [4, 3] },
+    { notes: KLEZ_STAB_LO, wave: 'pulse12', up: 0, cut: 0.7, vol: 0.07, lit: 1 },
+    { notes: KLEZ_STAB_HI, wave: 'pulse12', up: 0, cut: 0.7, vol: 0.07, lit: 1 },
+    { notes: KLEZ_BASS, wave: 'triangle', up: 0, cut: 0.8, vol: 0.3, lit: 2 },
+    { drums: { hat: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] }, vol: 0.3, lit: 3 },
+    { notes: KLEZ_LEAD, wave: 'pulse12', up: 12, cut: 0.6, vol: 0.07, lit: 4 },
+    { notes: KLEZ_THIRDS, wave: 'pulse50', up: 0, cut: 0.8, vol: 0.09, lit: 5 },
+    { drums: { boom: [0, 4, 8, 12], kick: [6, 14], crack: [4, 12], clap: [4, 12] }, vol: 0.44, lit: 6 },
+    { notes: KLEZ_RUN, wave: 'pulse12', up: 0, cut: 0.6, vol: 0.05, lit: 7 },
   ],
+  candleHit: { kind: 'crash', vol: 0.34 },
+  lift: [0, 0, 0, 0, 0, 1, 1, 2, 2],
   // One-shots, in the shape SONG.stingers uses: [midi, steps] at `bpm`, four steps to a beat. They play over the
   // tune and do not duck it (they are short and higher).
   beeps: {

@@ -158,7 +158,21 @@ const rates = {};
   ok(H.beeps.candleSteps.length === 8, 'a step for every candle');
   ok(H.markers.h > 0 && H.flick.first > 0 && H.flick.next === undefined, 'the markers and the flick');
   ok(H.dashSecs > 0 && H.dashSecs < 0.1, 'the dash is well under a tenth of a second');
-  ok(Array.isArray(H.tune) && H.tune.map((v) => v.track).join(',') === 'lead,bass', 'the tune is the lead and the bass');
+  {
+    const KINDS = ['kick', 'snare', 'hat', 'clap', 'tom', 'bell', 'boom', 'crack', 'crash', 'bigtom'];
+    const fine = (v) => (v.notes ? v.notes.reduce((a, [, l]) => a + l, 0) === 256 && v.notes.every(([m, l]) => (m === null || (m >= 28 && m <= 96)) && l >= 1) && typeof v.wave === 'string'
+      : v.drums ? Object.entries(v.drums).every(([k, st]) => KINDS.includes(k) && st.every((x) => x >= 0 && x < 16))
+        : ['lead', 'bass', 'arp'].includes(v.track)) && v.vol > 0 && v.vol <= 0.5 && (!v.bars || (v.bars[0] > 0 && v.bars[1] < v.bars[0]));
+    ok(Array.isArray(H.tune) && H.tune.length >= 4 && H.tune.every(fine), 'the tune: every voice is a full 256-step line, a drum pattern or one of the song\'s tracks');
+    const at = (lit) => H.tune.filter((v) => (v.lit || 0) <= lit && (v.until === undefined || lit < v.until));
+    ok(at(0).some((v) => v.notes) && at(0).some((v) => v.drums && v.drums.boom && v.drums.crack), 'it rocks from the first beat: a lead and a kick before any candle');
+    ok(at(8).length > at(0).length, 'and the band grows as the candles light');
+    const sig = (lit) => at(lit).map((v) => H.tune.indexOf(v)).join(',') + '/' + H.lift[lit];
+    ok([1, 2, 3, 4, 5, 6, 7].every((n) => sig(n) !== sig(n - 1)), 'every candle from the first to the seventh changes the music');
+    ok(H.lift.length === 9 && H.lift.every((x, i) => i === 0 || x >= H.lift[i - 1]) && H.lift[8] === 2, 'the key only ever goes up: two semitones by the end');
+    const FREYGISH = [2, 3, 6, 7, 9, 10, 0];
+    ok(H.tune.filter((v) => v.notes).every((v) => v.notes.every(([m]) => m === null || FREYGISH.includes(m % 12))), 'no voice ever leaves D freygish');
+  }
 }
 
 console.log(`${pass} passed, ${fail} failed`);

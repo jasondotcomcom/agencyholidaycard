@@ -47,7 +47,12 @@ export class HanukkahScene {
     this.go('name');
     this.nameAt = audio.now();
     audio.setMode(H.song);
-    audio.setChip(H.tune);
+    this.setTune(0);
+  }
+  // The band grows as the candles light: a voice with `lit` joins at that many candles, one with `until` leaves.
+  setTune(lit) {
+    const lift = H.lift[Math.min(lit, H.lift.length - 1)] || 0;   // the key steps up twice near the end
+    audio.setChip(H.tune.filter((v) => (v.lit || 0) <= lit && (v.until === undefined || lit < v.until)).map((v) => (v.drums ? v : { ...v, up: (v.up || 0) + lift })));
   }
   exit() { audio.setChip(null); }
   go(phase) { this.phase = phase; this.phaseAt = audio.now(); this.log.push({ phase, t: this.phaseAt }); }
@@ -170,7 +175,9 @@ export class HanukkahScene {
           this.fx.bites.push({ mouth: e.mouth, food: e.food, at: now });
           this.fx.hopAt[e.mouth] = now;
           this.fx.lastEatAt = now;
-          this.fx.sparks.push({ n: e.candle, mouth: e.mouth, at: now });   // a flame flies from the bite to the next candle
+          this.fx.sparks.push({ n: e.candle, mouth: e.mouth, at: now });
+          this.setTune(e.candle);
+          if (H.candleHit) audio.hit(H.candleHit.kind, H.candleHit.vol);   // every candle lands with a crash   // a flame flies from the bite to the next candle
           break;
         case 'win': this.finish('win'); break;
         case 'over': this.finish('over'); break;
