@@ -161,21 +161,34 @@ with sync_playwright() as p:
     b = p.chromium.launch(executable_path=CHROME, args=['--autoplay-policy=no-user-gesture-required']) if CHROME else p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'])
     COPY = None
 
-    # ---- 1. no flag: the menorah only flares, however often it's poked; ?skip=hhh does nothing ----
+    # ---- 1. switched off with ?hhh=0: the menorah only flares, however often it's poked; ?skip=hhh does nothing ----
     pg, errs = new_page(b)
-    pg.goto(BASE + '?skip=room')
+    pg.goto(BASE + '?hhh=0&skip=room')
     wait(pg, '__game.scene === "room" && !__game.transitioning')
     COPY = pg.evaluate(COPYJS)
     pg.touchscreen.tap(195, 600)
     for _ in range(4): poke(pg)
     time.sleep(0.8)
-    check(pg.evaluate('__game.scene') == 'room', 'without ?hhh=1, four pokes leave you in the bullpen')
-    check(pg.evaluate('__game.hhhState.allowed') is False, 'without ?hhh=1 the game is not allowed')
+    check(pg.evaluate('__game.scene') == 'room', 'with ?hhh=0, four pokes leave you in the bullpen')
+    check(pg.evaluate('__game.hhhState.allowed') is False, 'with ?hhh=0 the game is not allowed')
     check(pg.evaluate('__game.debug.startHanukkah()') is False, 'and it cannot be started at all')
-    pg.goto(BASE + '?skip=hhh')
+    pg.goto(BASE + '?hhh=0&skip=hhh')
     time.sleep(1)
-    check(pg.evaluate('__game.scene') == 'title', '?skip=hhh without the flag opens the title as normal')
-    check(not errs, 'no errors (no flag): %s' % errs[:3])
+    check(pg.evaluate('__game.scene') == 'title', '?skip=hhh switched off opens the title as normal')
+    check(not errs, 'no errors (switched off): %s' % errs[:3])
+    pg.close()
+
+    # ---- 1b. LIVE, no flag at all: one poke only flares, the second opens the game ----
+    pg, errs = new_page(b)
+    pg.goto(BASE + '?skip=room')
+    wait(pg, '__game.scene === "room" && !__game.transitioning')
+    pg.touchscreen.tap(195, 600)
+    check(pg.evaluate('__game.hhhState.allowed') is True, 'with no flag the game is allowed: it is live')
+    poke(pg); time.sleep(0.8)
+    check(pg.evaluate('__game.scene') == 'room', 'no flag: one poke flares and you stay in the bullpen')
+    poke(pg)
+    check(wait(pg, '__game.scene === "hanukkah"', 6), 'no flag: the second poke opens the game')
+    check(not errs, 'no errors (live, no flag): %s' % errs[:3])
     pg.close()
 
     # ---- 2. with the flag: second poke opens it; never moving loses ----

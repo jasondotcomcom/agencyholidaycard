@@ -5,7 +5,7 @@
 // the plate) and the team's own sprites; the prize is ICONS.sufganiyah.
 //
 // Finding it: use the bullpen menorah once and the flames leap, as they always have. Use it again and this opens.
-// No sign, no goal line, no skip button. Once it has been won the menorah only flares. Until Jason says go, it only
+// No sign, no goal line, no skip button. Once it has been won the menorah only flares. Before 7 Dec it only
 // opens at all when the address carries ?hhh=1.
 //
 // How it plays:
@@ -48,7 +48,7 @@
 // (test/hanukkah.test.mjs runs the bots); say what you change.
 
 export const HHH = {
-  flag: 'hhh',               // ?hhh=1 on the address. Without it the second poke only flares, as now.
+  flag: 'hhh',               // live for everyone since 7 Dec. ?hhh=0 on the address switches it off (the second poke only flares).
   song: 'walk',              // the beat is the walking tune's (112 a minute, one every 0.54 s)
 
   // ---- the look -------------------------------------------------------------------------------------------

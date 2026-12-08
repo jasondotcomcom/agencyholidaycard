@@ -100,8 +100,9 @@ const game = {
     this.roomId = 'derby';
     this.transition(() => this.setScene(new DerbyScene(this, () => this.goRoom('boardroom'))));
   },
-  // HUNGRY HUNGRY HANUKKAH, behind the bullpen menorah. Hidden until Jason says go: only with ?hhh=1.
-  hhhAllowed: new URLSearchParams(location.search).get(HHH.flag) === '1',
+  // HUNGRY HUNGRY HANUKKAH, behind the bullpen menorah. LIVE for everyone since 7 Dec (Jason: "one tap on the
+  // menorah is the current interaction but double or second tap activates this game"). ?hhh=0 switches it off.
+  hhhAllowed: new URLSearchParams(location.search).get(HHH.flag) !== '0',
   hhhTried: false,   // played at least once this run: one poke opens it again
   hhhWon: false,     // once won, the menorah only flares
   canHanukkah() { return this.hhhAllowed && !this.hhhWon; },
@@ -282,7 +283,7 @@ if (linked) {
 } else if (skip === 'studio') {
   preset(1); game.goRoom('studio');
 } else if (skip === 'hhh' && game.hhhAllowed) {
-  // Straight into the Hanukkah game (?hhh=1&skip=hhh); it goes back to the bullpen when it's over.
+  // Straight into the Hanukkah game (?skip=hhh); it goes back to the bullpen when it's over.
   preset(0);
   game.room = new RoomScene(game, BULLPEN); game.roomId = 'bullpen';
   game.setScene(new HanukkahScene(game, () => game.returnToRoom()));
