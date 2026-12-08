@@ -151,7 +151,7 @@ const rates = {};
   ok(COPY.loot.sufganiyah === 'SUFGANIYAH', 'the loot name');
   ok(ART.ICONS.goldsufganiyah && ART.ICONS.goldsufganiyah.length === 16 && COPY.loot.goldsufganiyah === 'GOLDEN SUFGANIYAH', 'the golden one: a sticker icon and its name');
   const c = COPY.hanukkah;
-  ok(c.name === 'HUNGRY HUNGRY HANUKKAH' && c.how === "Don't let the food drop!" && c.count.join(',') === '3,2,1,EAT', 'the approved words');
+  ok(c.name === 'HUNGRY HUNGRY HANUKKAH' && c.how === "The holiday party needs latkes and donuts! Don't let them drop." && c.count.join(',') === '3,2,1,EAT', 'the approved words');
   ok(c.win === "All eight lit. Nobody's hungry." && c.lose === "Three on the carpet. The carpet's full.", 'the approved ending lines');
   ok(Object.keys(c).sort().join(',') === 'count,how,lose,name,win', 'no other words');
   for (const b of ['tick', 'count', 'eat', 'bounce', 'splat', 'candle', 'win', 'over']) ok(H.beeps[b] && H.beeps[b].notes.length, 'beep ' + b);
