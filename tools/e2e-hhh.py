@@ -2,7 +2,7 @@
 # flares. With it, the second poke opens the game; never moving loses (three splats on the carpet, the lose line,
 # back to the bullpen, nothing gained); after a go one poke opens it again; the keys pick the five spots; flicking
 # wins, reading each piece's route from the game (one let fall on purpose: its splat stays and is made up; all eight
-# lit, the win line and the loot line, 'sufganiyah' in the loot, back to the bullpen); once won it only flares.
+# lit, the win line and the loot line, 'sufganiyah' in the loot, back to the bullpen); won with a drop it opens again; won clean (the golden one) it only flares.
 # ?hhh=1&skip=hhh opens it straight away. At 390x740 and 402x780: a tap moves nothing, a flick moves one spot
 # anywhere on the page, one long swipe is still one spot, the page never scrolls, the
 # markers sit right under the screen, a whole game is won by flicking, and ?seed= replays a menu.
@@ -272,9 +272,26 @@ with sync_playwright() as p:
     check(lines == [COPY['hanukkah']['win'], loot_line], 'the win line, then "%s": %s' % (loot_line, lines))
     check(wait(pg, '__game.scene === "room" && !__game.transitioning', 4), 'back in the bullpen')
     check(pg.evaluate('__game.state.loot').count('sufganiyah') == 1, 'the sufganiyah is in the loot')
+    # won with one on the carpet: the plain one. The menorah flares on one poke and opens again on the second,
+    # so there is still the golden one to go for.
+    poke(pg); time.sleep(0.8)
+    check(pg.evaluate('__game.scene') == 'room', 'won with a drop: one poke only flares')
+    poke(pg)
+    check(wait(pg, '__game.scene === "hanukkah"', 6), 'won with a drop: the second poke opens it again')
+    pg.touchscreen.tap(195, 700)
+    wait(pg, '__game.hhh && __game.hhh.phase === "play"', 12)
+    h = play_well(pg)
+    check(h and h['result'] == 'win' and h['misses'] == 0, 'second go: all eight, nothing dropped (lit %s, misses %s)' % (h and h['lit'], h and h['misses']))
+    wait(pg, '__game.dialogue.active', 6)
+    lines = read_lines(pg, 2)
+    gold_line = COPY['chest'].replace('{loot}', COPY['loot']['goldsufganiyah'])
+    check(lines == [COPY['hanukkah']['win'], gold_line], 'the win line, then "%s": %s' % (gold_line, lines))
+    check(wait(pg, '__game.scene === "room" && !__game.transitioning', 4), 'back in the bullpen again')
+    loot = pg.evaluate('__game.state.loot')
+    check(loot.count('goldsufganiyah') == 1 and 'sufganiyah' not in loot, 'the golden one took the plain one\'s place: %s' % loot)
     for _ in range(3): poke(pg)
     time.sleep(0.8)
-    check(pg.evaluate('__game.scene') == 'room', 'once won, the menorah only flares')
+    check(pg.evaluate('__game.scene') == 'room', 'once the golden one is won, the menorah only flares')
     check(not errs, 'no errors (flag): %s' % errs[:3])
     pg.close()
 
@@ -323,6 +340,11 @@ with sync_playwright() as p:
     time.sleep(2)
     check(pg.evaluate('__game.state.loot').count('sufganiyah') == 1, 'a card link carries the sufganiyah')
     pg.screenshot(path=os.path.join(SHOTS, 'card-six.png'))
+    link = pg.evaluate('(() => { const s = __game.state; s.loot = ["snowflake", "invite", "ribbon", "star", "cup", "goldsufganiyah"]; return __game.toLink(); })()')
+    pg.goto(BASE + link.split('/', 3)[-1] if link.startswith('http') else BASE + link)
+    time.sleep(2)
+    check(pg.evaluate('__game.state.loot').count('goldsufganiyah') == 1, 'a card link carries the golden sufganiyah')
+    pg.screenshot(path=os.path.join(SHOTS, 'card-gold.png'))
     check(not errs, 'no errors (card): %s' % errs[:3])
     b.close()
 

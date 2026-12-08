@@ -104,8 +104,9 @@ const game = {
   // menorah is the current interaction but double or second tap activates this game"). ?hhh=0 switches it off.
   hhhAllowed: new URLSearchParams(location.search).get(HHH.flag) !== '0',
   hhhTried: false,   // played at least once this run: one poke opens it again
-  hhhWon: false,     // once won, the menorah only flares
-  canHanukkah() { return this.hhhAllowed && !this.hhhWon; },
+  hhhWon: false,     // won at least once this run
+  hhhGold: false,    // won with nothing dropped: the golden sufganiyah. Only then does the menorah go back to just flaring
+  canHanukkah() { return this.hhhAllowed && !this.hhhGold; },
   startHanukkah() {
     if (!this.canHanukkah()) return false;
     this.transition(() => this.setScene(new HanukkahScene(this, () => this.returnToRoom())));
@@ -327,7 +328,7 @@ window.__game = {
   get derbyDone() { return game.derbyDone; },
   // The Hanukkah game, while it's on (see HanukkahScene.debugInfo), and whether it can open / has been won.
   get hhh() { return game.scene && game.scene.name === 'hanukkah' ? game.scene.debugInfo() : null; },
-  get hhhState() { return { allowed: game.hhhAllowed, tried: game.hhhTried, won: game.hhhWon }; },
+  get hhhState() { return { allowed: game.hhhAllowed, tried: game.hhhTried, won: game.hhhWon, gold: game.hhhGold }; },
   consShown,
   // The Cons slots as last drawn in a room's panel: [{ id, state: 'empty' | 'named' | 'earned' }]
   // (null when the panel isn't showing them this frame).

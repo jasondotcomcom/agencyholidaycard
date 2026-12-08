@@ -149,6 +149,7 @@ const rates = {};
   ok(!('LCD' in ART), 'the LCD art is gone');
   ok(ART.ICONS.sufganiyah && ART.ICONS.sufganiyah.length === 16, 'the sticker icon is 16x16');
   ok(COPY.loot.sufganiyah === 'SUFGANIYAH', 'the loot name');
+  ok(ART.ICONS.goldsufganiyah && ART.ICONS.goldsufganiyah.length === 16 && COPY.loot.goldsufganiyah === 'GOLDEN SUFGANIYAH', 'the golden one: a sticker icon and its name');
   const c = COPY.hanukkah;
   ok(c.name === 'HUNGRY HUNGRY HANUKKAH' && c.how === "Don't let the food drop!" && c.count.join(',') === '3,2,1,EAT', 'the approved words');
   ok(c.win === "All eight lit. Nobody's hungry." && c.lose === "Three on the carpet. The carpet's full.", 'the approved ending lines');

@@ -5,7 +5,7 @@
 // the plate) and the team's own sprites; the prize is ICONS.sufganiyah.
 //
 // Finding it: use the bullpen menorah once and the flames leap, as they always have. Use it again and this opens.
-// No sign, no goal line, no skip button. Once it has been won the menorah only flares. Before 7 Dec it only
+// No sign, no goal line, no skip button. Win with a drop and it opens again the same way (flare, then open): all eight with nothing dropped earns the GOLDEN sufganiyah (Jason, 7 Dec), and only then does the menorah go back to only flaring. Before 7 Dec it only
 // opens at all when the address carries ?hhh=1.
 //
 // How it plays:

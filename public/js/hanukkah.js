@@ -76,23 +76,29 @@ export class HanukkahScene {
     if (kind === 'win') {
       audio.beep(H.beeps.win);
       const st = this.game.state;
-      if (!st.loot.includes('sufganiyah')) st.loot.push('sufganiyah');
+      // All eight with nothing on the carpet: the golden one, in the plain one's place (and its spot on the card).
+      // A win with a drop gives the plain one, and the game can be opened again to go for gold.
+      this.prize = this.g.misses === 0 ? 'goldsufganiyah' : 'sufganiyah';
+      const had = st.loot.indexOf('sufganiyah'), gold = st.loot.includes('goldsufganiyah');
+      if (this.prize === 'goldsufganiyah') { if (had >= 0) st.loot[had] = 'goldsufganiyah'; else if (!gold) st.loot.push('goldsufganiyah'); }
+      else if (had < 0 && !gold) st.loot.push('sufganiyah');
       this.game.hhhWon = true;
+      if (this.prize === 'goldsufganiyah') this.game.hhhGold = true;
     } else audio.beep(H.beeps.over);
   }
   speak() {
     this.go('result');
     const c = COPY.hanukkah;
     if (this.result === 'win') {
-      const lines = [c.win, String(COPY.chest).replace('{loot}', (COPY.loot && COPY.loot.sufganiyah) || 'SUFGANIYAH')];
-      this.game.dialogue.open(lines, { onDone: () => this.leave(), icon: 'sufganiyah' });
+      const lines = [c.win, String(COPY.chest).replace('{loot}', COPY.loot[this.prize])];
+      this.game.dialogue.open(lines, { onDone: () => this.leave(), icon: this.prize });
     } else this.game.dialogue.open([c.lose], { onDone: () => this.leave() });
   }
   leave() {
     if (this.phase === 'done') return;
     this.go('done');
     audio.setChip(null);
-    this.game.hhhTried = true;
+    this.game.hhhTried = this.result !== 'win';   // lost: one poke opens it again. Won without gold: flare first, then it opens
     if (this.after) this.after(this.result);
   }
 

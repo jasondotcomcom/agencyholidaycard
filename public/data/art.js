@@ -1997,8 +1997,9 @@ export const GBC = {
 };
 
 // The prize: a sufganiyah, as a sticker on the card and the icon beside "Obtained: SUFGANIYAH."
-function sufganiyahIcon() {
-  const t = paint(); const DOUGH = ['#f9d79c', '#e2a35a', '#b7712f', '#8a4f1e']; const BAND = '#fbe9c4';
+// And for all eight with nothing dropped (Jason, 7 Dec: "i want a golden sufganiyah"): the same one in gold, glinting.
+function sufganiyahIcon(gold = false) {
+  const t = paint(); const DOUGH = gold ? ['#fff3a8', '#f8c830', '#d89408', '#9a6204'] : ['#f9d79c', '#e2a35a', '#b7712f', '#8a4f1e']; const BAND = gold ? '#fffbe0' : '#fbe9c4';
   t.e(7.5, 9, 6.4, 5.2, DOUGH[1]);
   t.e(7.5, 9, 6.4, 5.2, DOUGH[2], (x, y) => y > 10.5 || (x > 11 && y > 8));
   t.e(7.5, 9, 6.4, 5.2, DOUGH[3], (x, y) => y > 12.5);
@@ -2006,9 +2007,11 @@ function sufganiyahIcon() {
   t.r(2, 9, 13, 9, BAND); t.p(1, 9, DOUGH[0]).p(14, 9, DOUGH[1]); t.r(11, 9, 13, 9, DOUGH[0]);         // the pale ring where it floated
   t.pts([[4, 6], [6, 5], [10, 5], [11, 6], [3, 7], [12, 7], [5, 7], [9, 7]], WHITE);                     // sugar
   t.r(7, 4, 8, 5, RED[1]); t.p(6, 5, RED[1]).p(9, 5, RED[2]).p(8, 6, RED[2]).p(7, 6, RED[1]).p(7, 4, RED[0]);   // the jelly, showing
+  if (gold) t.pts([[13, 2], [13, 3], [13, 4], [12, 3], [14, 3], [2, 12], [1, 12], [3, 12], [2, 11], [2, 13]], WHITE);   // two glints
   return t.ink();
 }
 ICONS.sufganiyah = sufganiyahIcon().rows();
+ICONS.goldsufganiyah = sufganiyahIcon(true).rows();
 
 // ---- every floor has its own colours (1 Dec) ----
 // Jason: the second floor looked too much like the first. Each room can wear a skin: the same tiles with the
