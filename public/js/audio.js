@@ -18,6 +18,53 @@ const STUCK_S = 1.0;
 
 const pageHidden = () => typeof document !== 'undefined' && !!document.hidden;
 
+// ---- play with the iPhone ringer switch on silent --------------------------------
+// iOS files Web Audio under "ambient" sound, which the silent switch mutes and the volume
+// buttons can't bring back. Asking for "playback" (music/video) makes the game play like a video.
+// Newer Safari: navigator.audioSession. Older: a looping silent <audio> element started in a tap
+// moves the page into playback, and Web Audio follows it.
+let keepAlive = null;
+function silentWavUrl() {
+  const rate = 8000, n = rate / 2;           // half a second of silence, 8-bit mono
+  const buf = new ArrayBuffer(44 + n), v = new DataView(buf);
+  const str = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  str(0, 'RIFF'); v.setUint32(4, 36 + n, true); str(8, 'WAVE'); str(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate, true); v.setUint16(32, 1, true);
+  v.setUint16(34, 8, true); str(36, 'data'); v.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+  return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+}
+function ignoreSilentSwitch() {
+  if (typeof navigator === 'undefined' || typeof document === 'undefined') return;
+  try {
+    if (navigator.audioSession) {
+      if (navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback';
+      return;
+    }
+  } catch (e) { /* fall through to the old way */ }
+  const iOS = /iP(hone|ad|od)/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (!iOS) return;
+  try {
+    if (!keepAlive) {
+      keepAlive = document.createElement('audio');
+      keepAlive.setAttribute('x-webkit-airplay', 'deny');
+      keepAlive.preload = 'auto';
+      keepAlive.loop = true;
+      keepAlive.playsInline = true;
+      keepAlive.src = silentWavUrl();
+    }
+    if (keepAlive.paused && !pageHidden()) {
+      const p = keepAlive.play();
+      if (p && p.catch) p.catch(() => {});
+    }
+  } catch (e) { /* ignore */ }
+}
+function releaseSilentSwitch() {
+  try { if (keepAlive && !keepAlive.paused) keepAlive.pause(); } catch (e) { /* ignore */ }
+}
+
 class AudioEngine {
   constructor() {
     this.ctx = null;
@@ -79,6 +126,7 @@ class AudioEngine {
   // Call from inside every user gesture. Safe to call again and again: makes the context,
   // replaces it if it is stuck, resumes it inside the gesture, and restarts the song's timer.
   unlock() {
+    ignoreSilentSwitch();
     if (this.ctx && this.ctx.state !== 'running' && this.stuck()) this.rebuild();
     if (!this.ctx) this.makeContext();
     if (this.ctx && this.ctx.state !== 'running') {
@@ -209,6 +257,7 @@ class AudioEngine {
   }
   pause() {
     clearInterval(this.timer); this.timer = null;
+    releaseSilentSwitch();
     if (this.ctx && this.ctx.state === 'running') this.ctx.suspend().catch(() => {});
   }
   resume() { this.wake(); }
