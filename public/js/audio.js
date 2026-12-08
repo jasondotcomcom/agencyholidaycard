@@ -464,6 +464,25 @@ class AudioEngine {
     }
     return len;
   }
+  // A fanfare, right now, over everything: { bpm, tracks: [{ wave, vol, cut, notes: [[midi | null, steps]] }],
+  // drums: [[step, kind]], drumVol }, four steps to a beat, every note moved up `shift` semitones. Returns its length.
+  fanfare(def, shift = 0) {
+    const sd = 60 / def.bpm / 4;
+    const len = Math.max(...def.tracks.map((tr) => tr.notes.reduce((a, [, l]) => a + l, 0))) * sd;
+    this.stats.fanfares = (this.stats.fanfares || 0) + 1;
+    if (!this.audioRunning()) return len;
+    this.measure();
+    const t0 = this.ctx.currentTime + 0.02;
+    for (const tr of def.tracks) {
+      let s = 0;
+      for (const [m, l] of tr.notes) {
+        if (m !== null) this.tone(tr.wave, m + shift, t0 + s * sd, Math.max(0.03, l * sd * (tr.cut || 0.9)), tr.vol, this.stingBus);
+        s += l;
+      }
+    }
+    for (const [step, kind] of def.drums || []) this.drum(kind, t0 + step * sd, def.drumVol || 0.4, this.stingBus);
+    return len;
+  }
   // One drum hit right now, over everything (the crash when a candle lights).
   hit(kind, vol = 0.3) {
     this.stats.hits = (this.stats.hits || 0) + 1;

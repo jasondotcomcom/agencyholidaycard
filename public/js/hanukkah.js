@@ -79,7 +79,6 @@ export class HanukkahScene {
     this.endBeat = this.beatNow();
     this.go('end');
     if (kind === 'win') {
-      audio.beep(H.beeps.win);
       const st = this.game.state;
       // All eight with nothing on the carpet: the golden one, in the plain one's place (and its spot on the card).
       // A win with a drop gives the plain one, and the game can be opened again to go for gold.
@@ -89,12 +88,18 @@ export class HanukkahScene {
       else if (had < 0 && !gold) st.loot.push('sufganiyah');
       this.game.hhhWon = true;
       if (this.prize === 'goldsufganiyah') this.game.hhhGold = true;
+      // The band stops dead and the fanfare takes over, in the key the band had climbed to. The golden win gets
+      // its glitter on top. The band comes back, everyone in, under the win line.
+      audio.setChip([]);
+      const F = H.fanfare, lift = H.lift[H.lift.length - 1] || 0;
+      audio.fanfare(this.prize === 'goldsufganiyah' ? { ...F, tracks: [...F.tracks, ...F.gold] } : F, lift);
     } else audio.beep(H.beeps.over);
   }
   speak() {
     this.go('result');
     const c = COPY.hanukkah;
     if (this.result === 'win') {
+      this.setTune(8);
       const lines = [c.win, String(COPY.chest).replace('{loot}', COPY.loot[this.prize])];
       this.game.dialogue.open(lines, { onDone: () => this.leave(), icon: this.prize });
     } else this.game.dialogue.open([c.lose], { onDone: () => this.leave() });

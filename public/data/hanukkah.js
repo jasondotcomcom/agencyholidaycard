@@ -38,7 +38,7 @@
 //    (`splat.offsets`) so it reads as two.
 // 5. A piece that reaches a mouth: that teammate hops `eatHop` pixels with the bitten shape at their mouth for a beat,
 //    the next candle on the window menorah lights, from the right, with the `candle` run (one step higher each time).
-// 6. Eight candles: won. Every flame blinks together for `winBeats` while `win` plays, then COPY.hanukkah.win,
+// 6. Eight candles: won. Every flame blinks together for `winBeats` while the fanfare plays, then COPY.hanukkah.win,
 //    'sufganiyah' is added to state.loot, and the usual loot line (COPY.chest with COPY.loot.sufganiyah).
 //    Three on the carpet: over. `over` plays, COPY.hanukkah.lose, and you are back in the bullpen. Use the menorah
 //    to try again, as many times as you like. Always eight to win, whatever night it is, all year.
@@ -86,6 +86,34 @@ const KLEZ_BASS_8 = KLEZ_CHORDS.flatMap((c) => { const r = KLEZ[c][0]; return [r
 const under = (m) => { let n = m, k = 0; while (k < 2) { n--; if (SCALE.includes(((n % 12) + 12) % 12)) k++; } return n; };
 const KLEZ_THIRDS = KLEZ_LEAD.map(([m, l]) => [m === null ? null : under(m), l]);
 const KLEZ_RUN = KLEZ_CHORDS.flatMap((c) => { const [r, a, b] = KLEZ[c]; const t = [r + 36, a + 12, b + 12, r + 48]; return [0, 1, 2, 3, 2, 1, 0, 1].map((i) => [t[i], 1]); });
+
+// ---- the win ----------------------------------------------------------------------------------------------------------
+// Jason, 8 Dec: "The level completion celebration music isn't big and dramatic enough". So the band stops dead and
+// this plays, nine and a half beats of it, four steps to a beat on the game's own tempo:
+//   a snare roll under a run up the whole mode  ->  three big chord hits  ->  a long clarinet trill over rolling toms
+//   ->  the klezmer ending: the flat-second chord twice, then home. Bom, bom, BOM.
+const rep = (n, f) => Array.from({ length: n }, (_, k) => f(k));
+const WIN = {
+  bpm: 112,
+  tracks: [
+    { wave: 'pulse25', vol: 0.36, cut: 0.9, notes: [[74, 1], [75, 1], [78, 1], [79, 1], [81, 1], [82, 1], [84, 1], [86, 1], [86, 3], [86, 1], [86, 4], ...rep(12, (k) => [k % 2 ? 87 : 86, 1]), [87, 2], [87, 2], [86, 6]] },
+    { wave: 'pulse50', vol: 0.2, cut: 0.9, notes: [[null, 8], [81, 3], [81, 1], [81, 4], [78, 12], [79, 2], [79, 2], [81, 6]] },
+    { wave: 'pulse12', vol: 0.16, cut: 0.9, notes: [[62, 1], [63, 1], [66, 1], [67, 1], [69, 1], [70, 1], [72, 1], [74, 1], [78, 3], [78, 1], [78, 4], [81, 12], [82, 2], [82, 2], [78, 6]] },
+    { wave: 'triangle', vol: 0.5, cut: 0.85, notes: [[38, 8], [50, 3], [50, 1], [50, 4], ...rep(12, () => [38, 1]), [39, 2], [39, 2], [38, 6]] },
+  ],
+  // only when nothing was dropped: glitter over the last chord
+  gold: [
+    { wave: 'pulse12', vol: 0.12, cut: 0.6, notes: [[null, 32], [86, 1], [90, 1], [93, 1], [98, 1], [93, 1], [98, 1]] },
+  ],
+  drums: [
+    [0, 'crash'], [0, 'boom'], ...rep(8, (k) => [k, 'crack']),
+    [8, 'boom'], [8, 'crash'], [11, 'crack'], [12, 'boom'], [12, 'crash'],
+    ...rep(12, (k) => [16 + k, 'tom']), [16, 'boom'], [20, 'boom'], [24, 'boom'], [26, 'crack'], [27, 'crack'],
+    [28, 'boom'], [28, 'crack'], [30, 'boom'], [30, 'crack'],
+    [32, 'boom'], [32, 'crack'], [32, 'crash'], [32, 'bigtom'],
+  ],
+  drumVol: 0.46,
+};
 
 export const HHH = {
   flag: 'hhh',               // live for everyone since 7 Dec. ?hhh=0 on the address switches it off (the second poke only flares).
@@ -152,7 +180,7 @@ export const HHH = {
   },
   panBeats: 2,               // beats a piece fries in the pan before it goes up
   grace: 0.3,                // beats after the bounce beat that the plate can still arrive and save it (about 0.16 s)
-  winBeats: 4,               // every flame blinks together this long before the win line
+  winBeats: 9.5,             // every flame blinks together this long, while the fanfare plays, before the win line
   // Making a game's menu (logic-hanukkah.js makeMenu). The first piece is a teaching trip, every spot, alone; the
   // second a gentle skipping latke, alone, in the pan the moment the first is eaten. Then `pieces` in all, food and
   // route picked at random (`latke` is the chance of a latke). NEVER A LONG WAIT (Jason, 7 Dec: "sometimes the wait
@@ -212,6 +240,7 @@ export const HHH = {
     { notes: KLEZ_RUN, wave: 'pulse12', up: 0, cut: 0.6, vol: 0.05, lit: 7 },
   ],
   candleHit: { kind: 'crash', vol: 0.34 },
+  fanfare: WIN,              // the win: see "the win" above. It replaced the little `beeps.win` run.
   lift: [0, 0, 0, 0, 0, 1, 1, 2, 2],
   // One-shots, in the shape SONG.stingers uses: [midi, steps] at `bpm`, four steps to a beat. They play over the
   // tune and do not duck it (they are short and higher).
@@ -224,7 +253,6 @@ export const HHH = {
     // A candle lights: this run, moved up candleSteps[n] semitones, where n is how many were lit before it.
     candle: { bpm: 480, wave: 'pulse50', vol: 0.3, notes: [[84, 1], [88, 1], [91, 1], [96, 2]] },
     candleSteps: [0, 2, 4, 5, 7, 9, 11, 12],
-    win: { bpm: 240, wave: 'pulse50', vol: 0.32, notes: [[84, 1], [88, 1], [91, 1], [96, 1], [91, 1], [96, 1], [100, 1], [103, 4]] },
     over: { bpm: 120, wave: 'pulse50', vol: 0.3, notes: [[79, 1], [76, 1], [72, 3]] },
   },
 };
