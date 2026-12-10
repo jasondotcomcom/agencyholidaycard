@@ -186,7 +186,7 @@ export function runSentences(run, words = COPY.card && COPY.card.run) {
   return out;
 }
 export const runText = (run, words) => runSentences(run, words).join(' ');
-// The counter under every card: "1,204 holiday cards made". '' for anything that isn't a count of at least one.
+// The counter under every card: "1,204 holiday cards". '' for anything that isn't a count of at least one.
 export function countText(n, words = COPY.card) {
   const v = Math.floor(Number(n));
   if (!Number.isFinite(v) || v < 1 || !words || !words.made) return '';

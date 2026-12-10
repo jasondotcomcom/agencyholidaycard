@@ -212,10 +212,10 @@ export const COPY = {
     open: 'tap to open',
     makeYours: 'MAKE YOUR OWN',
     // Under every card, never on it. Approved 30 Nov.
-    madeBy: 'Made by playing happyholidaysfrom.com',
-    // The counter above the made-by line, under every card. Jason's words, 1 Dec. {n} is written with commas (1,204).
-    made: '{n} holiday cards made',
-    madeOne: '1 holiday card made',   // only ever true for the very first card
+    madeBy: 'made by playing happyholidaysfrom.com',
+    // The counter above the made-by line, under every card. Jason, 10 Dec: no "made" here and a lower-case "made" below, so the two read as one sentence. {n} is written with commas (1,204).
+    made: '{n} holiday cards',
+    madeOne: '1 holiday card',   // only ever true for the very first card
     credit: [   // small, one line: "another toy by jasondotcom.com", each linked word its own link
       { text: 'another', url: 'https://agencyrpg.com' },
       { text: 'toy', url: 'https://adlib.live' },

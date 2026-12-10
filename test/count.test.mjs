@@ -7,12 +7,12 @@ let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
 
 // ---- words ----
-ok(COPY.card.made === '{n} holiday cards made' && COPY.card.madeOne === '1 holiday card made', "Jason's words, as written");
-ok(countText(1204) === '1,204 holiday cards made', '1,204');
-ok(countText(12) === '12 holiday cards made' && countText(999) === '999 holiday cards made' && countText(1000) === '1,000 holiday cards made', 'commas only from a thousand');
-ok(countText(1234567) === '1,234,567 holiday cards made', 'millions');
-ok(countText(1) === '1 holiday card made', 'the first card is singular');
-ok(countText('37') === '37 holiday cards made' && countText(37.9) === '37 holiday cards made', 'a number in a string, a fraction');
+ok(COPY.card.made === '{n} holiday cards' && COPY.card.madeOne === '1 holiday card', "Jason's words, as written");
+ok(countText(1204) === '1,204 holiday cards', '1,204');
+ok(countText(12) === '12 holiday cards' && countText(999) === '999 holiday cards' && countText(1000) === '1,000 holiday cards', 'commas only from a thousand');
+ok(countText(1234567) === '1,234,567 holiday cards', 'millions');
+ok(countText(1) === '1 holiday card', 'the first card is singular');
+ok(countText('37') === '37 holiday cards' && countText(37.9) === '37 holiday cards', 'a number in a string, a fraction');
 for (const bad of [0, -3, null, undefined, NaN, 'x', {}, Infinity]) ok(countText(bad) === '', 'no count shown for ' + String(bad));
 
 // ---- rules ----

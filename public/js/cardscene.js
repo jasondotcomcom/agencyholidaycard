@@ -26,7 +26,7 @@ const TITLE_IN = 0.55;     // the title coming back on the signing screen
 const BLINK = 1.6;         // "tap to open", as the title screen's "tap to start"
 const ROW = 32;            // tap height of each footer link line
 const SAVE_SCALE = 8;      // the saved picture: 160x112 card pixels, each eight across
-const COUNT_H = 20;       // the "N holiday cards made" line above the footer, when the count is known
+const COUNT_H = 20;       // the "N holiday cards" line above the footer, when the count is known
 // Where the count lives. Nothing is asked on a local address (the playthroughs have no server behind them)
 // unless a test sets window.__countUrl.
 const countUrl = () => {
@@ -144,7 +144,7 @@ export class CardScene {
   constructor(game, { received = false } = {}) {
     this.game = game;
     this.received = !!received;
-    this.countStr = '';      // "N holiday cards made", once the counter has answered
+    this.countStr = '';      // "N holiday cards", once the counter has answered
     this.name = 'card';
     // name -> rise -> shown (in-game);  envelope -> opening -> shown (received)
     this.phase = this.received ? 'envelope' : 'name';
